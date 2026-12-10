@@ -70,11 +70,20 @@ class Shop {
         .where((c) => !(c.unique && ownedIds.contains(c.id)))
         .toList();
     final picked = <CardDef>[];
+    // Every shop has at least one common, so there is always something
+    // cheap to buy (vault target: 1-2 cards per shop).
+    final commons = pool.where((c) => c.rarity == Rarity.common).toList();
+    if (commons.isNotEmpty && balance.shopOfferCount > 0) {
+      final card = commons[_random.nextInt(commons.length)];
+      picked.add(card);
+      pool.remove(card);
+    }
     while (picked.length < balance.shopOfferCount && pool.isNotEmpty) {
       final card = _pick(pool);
       picked.add(card);
       pool.remove(card);
     }
+    picked.shuffle(_random);
     _offers = [for (final c in picked) ShopOffer(c, priceOf(c))];
   }
 

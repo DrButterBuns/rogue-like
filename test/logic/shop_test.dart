@@ -231,6 +231,38 @@ void main() {
       expect(at(50).rarityWeights[Rarity.common]!, greaterThan(0));
     });
 
+    test('every shop offers at least one common card', () {
+      for (var seed = 0; seed < 500; seed++) {
+        for (final number in [1, 5, 20]) {
+          final shop = Shop(
+            number: number,
+            balance: Balance.standard,
+            random: Random(seed),
+            owned: const [],
+          );
+          expect(
+            shop.offers.map((o) => o.card.rarity),
+            contains(Rarity.common),
+            reason: 'seed $seed, shop $number',
+          );
+        }
+      }
+    });
+
+    test('the first shop always has a card the player can afford', () {
+      for (var seed = 0; seed < 200; seed++) {
+        final run = Run(random: Random(seed));
+        while (!run.inShop) {
+          run.tap();
+        }
+        expect(
+          run.shop!.offers.any((o) => o.price <= run.gold),
+          isTrue,
+          reason: 'seed $seed, gold ${run.gold}',
+        );
+      }
+    });
+
     test('unique cards the player owns are not offered again', () {
       for (var seed = 0; seed < 100; seed++) {
         final shop = Shop(
