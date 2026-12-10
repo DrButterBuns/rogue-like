@@ -33,6 +33,21 @@ class Hud extends PositionComponent {
     ),
   );
 
+  static final _goldText = TextPaint(
+    style: const TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w900,
+      color: Color(0xFFFFCA28),
+    ),
+  );
+  static final _cardsText = TextPaint(
+    style: const TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFFB0BEC5),
+    ),
+  );
+
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
 
@@ -57,6 +72,25 @@ class Hud extends PositionComponent {
         'BOSS',
         Vector2(w / 2, safeTop + 40),
         anchor: Anchor.topCenter,
+      );
+    }
+
+    // Gold, top left, with a drawn coin.
+    final coin = Offset(28, safeTop - 34);
+    canvas.drawCircle(coin, 11, Paint()..color = const Color(0xFFFFB300));
+    canvas.drawCircle(coin, 7, Paint()..color = const Color(0xFFFFD54F));
+    _goldText.render(
+      canvas,
+      '${run.gold}',
+      Vector2(coin.dx + 18, coin.dy),
+      anchor: Anchor.centerLeft,
+    );
+    if (run.cards.isNotEmpty) {
+      _cardsText.render(
+        canvas,
+        '${run.cards.length} card${run.cards.length == 1 ? '' : 's'}',
+        Vector2(w - 16, coin.dy),
+        anchor: Anchor.centerRight,
       );
     }
 

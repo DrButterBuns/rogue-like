@@ -105,6 +105,7 @@ void main() {
     final run = Run(random: Random(1));
     var seconds = 0.0;
     while (!run.isOver && seconds < 3600) {
+      run.leaveShop(); // skip every shop: no cards
       run.tap();
       run.tick(1 / 8);
       seconds += 1 / 8;

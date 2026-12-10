@@ -9,7 +9,30 @@ A roguelike tapper for phones, built with Flutter and the Flame game engine.
 - Every 5th stage is a boss (red, horned, 2.5x HP, 20 seconds instead of 10).
 - When the timer hits zero the run is over. The run-over screen shows the stage you reached, kills, taps, damage and your best stage this session.
 
-No shops, cards or upgrades yet, and all art is drawn with shapes in code.
+## Milestone 2: gold and the card shop
+
+- Every kill drops gold (15 at stage 1, +10% per stage, bosses drop 3x). Gold resets every run.
+- After every 3rd stage the run pauses at the shop. It offers 3 random cards; buy what you can afford, reroll the offers (10 gold, then 20, 30...), then tap **Fight** to start the next stage with a full timer.
+- Prices start at 40 / 90 / 150 for common / uncommon / rare and go up 12% per shop. Rare cards get more likely deeper in the run.
+- Cards last until the run ends. Most stack if you buy them twice; Echo Strike and Greedy Gauntlet are one per run.
+
+| Card | Rarity | Effect |
+|---|---|---|
+| Whetstone | Common | +15% tap damage |
+| Keen Eye | Common | +5% crit chance |
+| Hourglass | Common | +2 seconds on every stage timer |
+| Coin Purse | Common | +25% gold from kills |
+| Echo Strike | Uncommon | Every 10th tap hits twice |
+| Brutal Edge | Uncommon | Crits deal x2.5 instead of x2 |
+| Giant Slayer | Uncommon | +40% damage against bosses |
+| Greedy Gauntlet | Rare | +50% gold, but -2 seconds on every stage timer |
+| Ogre Grip | Rare | +40% tap damage |
+
+Whetstone, Echo Strike and Greedy Gauntlet come from the design vault. Monsters don't attack yet, so Greedy Gauntlet's downside is a shorter timer instead of extra damage taken.
+
+Cards are defined in `lib/logic/cards.dart`; gold and shop numbers are in `lib/logic/balance.dart`.
+
+No permanent upgrades yet, and all art is drawn with shapes in code.
 
 All the tuning numbers are in `lib/logic/balance.dart`, so balance changes are one-line edits.
 
@@ -48,12 +71,14 @@ Or build an APK you can copy over and install: `flutter build apk --release`. Th
 ```
 lib/
   main.dart            app entry, wires the game to its screens
-  logic/               plain Dart game rules (no Flutter): balance numbers, a run
+  logic/               plain Dart game rules (no Flutter): balance numbers, a run,
+                       cards, the shop
   game/                Flame components: monster, damage numbers, HUD, the game
-  ui/                  Flutter screens on top of the game: start, run over
+  ui/                  Flutter screens on top of the game: start, shop, run over
 test/
   logic/               unit tests for the rules
   game_smoke_test.dart start a run, tap, lose, try again
+  shop_smoke_test.dart reach the shop, buy a card, fight on
 ```
 
 ## Play in a phone browser

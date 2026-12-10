@@ -8,11 +8,15 @@ class DamageNumber extends PositionComponent {
     required this.damage,
     required this.isCrit,
     required super.position,
+    this.isEcho = false,
     this.drift = 0,
   }) : super(anchor: Anchor.center, priority: 10);
 
   final int damage;
   final bool isCrit;
+
+  /// The tap hit twice (Echo Strike): shown with an "x2" in light blue.
+  final bool isEcho;
 
   /// Sideways speed, so rapid taps don't stack on top of each other.
   final double drift;
@@ -44,7 +48,11 @@ class DamageNumber extends PositionComponent {
     // Pop in slightly larger, then settle.
     final pop = 1 + 0.4 * (1 - (t * 5).clamp(0.0, 1.0));
     final baseSize = isCrit ? 40.0 : 28.0;
-    final color = isCrit ? const Color(0xFFFFD54F) : const Color(0xFFFFFFFF);
+    final color = isCrit
+        ? const Color(0xFFFFD54F)
+        : isEcho
+        ? const Color(0xFF80DEEA)
+        : const Color(0xFFFFFFFF);
     final paint = TextPaint(
       style: TextStyle(
         fontSize: baseSize * pop,
@@ -61,7 +69,7 @@ class DamageNumber extends PositionComponent {
     );
     paint.render(
       canvas,
-      isCrit ? '$damage!' : '$damage',
+      '$damage${isCrit ? '!' : ''}${isEcho ? ' x2' : ''}',
       Vector2.zero(),
       anchor: Anchor.center,
     );
