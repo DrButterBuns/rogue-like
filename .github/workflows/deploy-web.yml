@@ -26,7 +26,20 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build web --release --base-href /${{ github.event.repository.name }}/
+      # The build label in the bottom-left corner: version from pubspec.yaml,
+      # this workflow's run number and the short commit hash.
+      - name: Build web
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          COMMIT=${GITHUB_SHA::7}
+          flutter build web --release --base-href "/$REPO_NAME/" \
+            --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
+            --dart-define=APP_VERSION="$VERSION" \
+            --dart-define=APP_BUILD="$BUILD_NUMBER" \
+            --dart-define=APP_COMMIT="$COMMIT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
