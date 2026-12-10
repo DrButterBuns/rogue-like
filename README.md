@@ -55,3 +55,11 @@ test/
   logic/               unit tests for the rules
   game_smoke_test.dart start a run, tap, lose, try again
 ```
+
+## Play in a phone browser
+
+Every push to `main` builds the web version and publishes it to GitHub Pages:
+https://drbutterbuns.github.io/rogue-like/
+
+Open it in Safari or Chrome on your phone. For a full-screen feel, use Share > Add to Home Screen.
+The web version is for quick playtesting; the real game will ship as an app.
