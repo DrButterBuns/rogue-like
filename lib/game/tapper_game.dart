@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../logic/run.dart';
 import 'damage_number.dart';
+import 'gold_popup.dart';
 import 'hud.dart';
 import 'monster.dart';
 
@@ -11,6 +12,7 @@ import 'monster.dart';
 class TapperGame extends FlameGame {
   static const startOverlay = 'start';
   static const runOverOverlay = 'runOver';
+  static const shopOverlay = 'shop';
 
   Run? _run;
   Run? get run => _run;
@@ -52,26 +54,48 @@ class TapperGame extends FlameGame {
     _run = Run();
     _monster.showStage(1, isBoss: _run!.isBoss);
     children.whereType<DamageNumber>().forEach((d) => d.removeFromParent());
+    children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
     overlays
       ..remove(startOverlay)
-      ..remove(runOverOverlay);
+      ..remove(runOverOverlay)
+      ..remove(shopOverlay);
+  }
+
+  /// Closes the shop and starts the next fight.
+  void leaveShop() {
+    final run = _run;
+    if (run == null) return;
+    run.leaveShop();
+    overlays.remove(shopOverlay);
+    _monster.showStage(run.stage, isBoss: run.isBoss);
   }
 
   void _onMonsterTapped(Vector2 at) {
     final run = _run;
-    if (run == null || run.isOver) return;
+    if (run == null || run.isOver || run.inShop) return;
     final result = run.tap();
     add(
       DamageNumber(
         damage: result.damage,
         isCrit: result.isCrit,
+        isEcho: result.isEcho,
         position: at,
         drift: ((_tapCount++ * 37) % 80) - 40.0,
       ),
     );
     if (result.killed) {
       HapticFeedback.mediumImpact();
-      _monster.showStage(run.stage, isBoss: run.isBoss);
+      add(
+        GoldPopup(
+          gold: result.gold,
+          position: _monster.position - Vector2(0, _monster.size.y * 0.42),
+        ),
+      );
+      if (result.shopOpened) {
+        overlays.add(shopOverlay);
+      } else {
+        _monster.showStage(run.stage, isBoss: run.isBoss);
+      }
     } else {
       _monster.hit(isCrit: result.isCrit);
     }

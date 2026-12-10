@@ -14,6 +14,15 @@ class Balance {
     this.damageSpread = 0.2,
     this.critChance = 0.1,
     this.critMultiplier = 2.0,
+    this.minStageSeconds = 3,
+    this.baseGold = 15,
+    this.goldGrowthPerStage = 1.10,
+    this.bossGoldMultiplier = 3,
+    this.shopEvery = 3,
+    this.shopOfferCount = 3,
+    this.priceGrowthPerShop = 0.12,
+    this.rerollBaseCost = 10,
+    this.rerollCostStep = 10,
   });
 
   /// HP of the stage 1 monster.
@@ -46,6 +55,34 @@ class Balance {
   /// Damage multiplier on a critical hit.
   final double critMultiplier;
 
+  /// Cards can shorten the timer, but never below this.
+  final double minStageSeconds;
+
+  /// Gold for killing the stage 1 monster.
+  final double baseGold;
+
+  /// Gold per kill is multiplied by this every stage. Grows slower than
+  /// monster HP, so cards matter (vault: Balance & Formulas).
+  final double goldGrowthPerStage;
+
+  /// Bosses drop this many times the normal gold.
+  final double bossGoldMultiplier;
+
+  /// A shop opens after every Nth stage is cleared (0 = no shops).
+  final int shopEvery;
+
+  /// Cards offered per shop visit.
+  final int shopOfferCount;
+
+  /// Card price = rarity base x (1 + this x (shop number - 1)).
+  final double priceGrowthPerShop;
+
+  /// Cost of the first reroll in a shop.
+  final int rerollBaseCost;
+
+  /// Each further reroll in the same shop costs this much more.
+  final int rerollCostStep;
+
   static const standard = Balance();
 
   bool isBossStage(int stage) => bossEvery > 0 && stage % bossEvery == 0;
@@ -64,4 +101,22 @@ class Balance {
   /// Seconds on the clock for [stage].
   double timeForStage(int stage) =>
       isBossStage(stage) ? bossStageSeconds : stageSeconds;
+
+  /// Gold dropped by the monster on [stage], before card bonuses.
+  double goldForStage(int stage) {
+    assert(stage >= 1);
+    var gold = baseGold;
+    for (var i = 1; i < stage; i++) {
+      gold *= goldGrowthPerStage;
+    }
+    if (isBossStage(stage)) gold *= bossGoldMultiplier;
+    return gold;
+  }
+
+  /// True if a shop opens after clearing [stage].
+  bool shopAfterStage(int stage) => shopEvery > 0 && stage % shopEvery == 0;
+
+  /// Price of a card with [basePrice] at the [shopNumber]th shop (from 1).
+  int cardPrice(int basePrice, int shopNumber) =>
+      (basePrice * (1 + priceGrowthPerShop * (shopNumber - 1))).round();
 }

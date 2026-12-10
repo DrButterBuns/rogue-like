@@ -39,6 +39,7 @@ class RogueLikeAppState extends State<RogueLikeApp> {
                 StartOverlay(game: game),
             TapperGame.runOverOverlay: (context, game) =>
                 RunOverOverlay(game: game),
+            TapperGame.shopOverlay: (context, game) => ShopOverlay(game: game),
           },
         ),
       ),
