@@ -1,0 +1,47 @@
+import 'package:flame/game.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'game/tapper_game.dart';
+import 'ui/overlays.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  runApp(const RogueLikeApp());
+}
+
+class RogueLikeApp extends StatefulWidget {
+  const RogueLikeApp({super.key});
+
+  @override
+  State<RogueLikeApp> createState() => RogueLikeAppState();
+}
+
+class RogueLikeAppState extends State<RogueLikeApp> {
+  final game = TapperGame();
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Roguelike Tapper',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        colorSchemeSeed: const Color(0xFF7E57C2),
+      ),
+      home: Scaffold(
+        body: GameWidget<TapperGame>(
+          game: game,
+          initialActiveOverlays: const [TapperGame.startOverlay],
+          overlayBuilderMap: {
+            TapperGame.startOverlay: (context, game) =>
+                StartOverlay(game: game),
+            TapperGame.runOverOverlay: (context, game) =>
+                RunOverOverlay(game: game),
+          },
+        ),
+      ),
+    );
+  }
+}
