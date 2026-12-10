@@ -36,7 +36,7 @@ void main() {
     expect(run.timeLeft, timeLeft);
     expect(run.isOver, isFalse);
 
-    // Buy the cheapest offer (the first shop can always afford a common).
+    // Buy the cheapest offer (every shop has a common, and 3 kills pay for one).
     final cheapest = run.shop!.offers.reduce(
       (a, b) => a.price <= b.price ? a : b,
     );
