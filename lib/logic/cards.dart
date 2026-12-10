@@ -183,6 +183,18 @@ class CardCatalog {
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
 }
 
+/// [cards] with duplicates merged, in the order each card was first bought.
+/// Used to show "Whetstone x2" instead of the same card twice.
+List<({CardDef card, int count})> groupCards(Iterable<CardDef> cards) {
+  final counts = <String, int>{};
+  final order = <CardDef>[];
+  for (final c in cards) {
+    if (!counts.containsKey(c.id)) order.add(c);
+    counts[c.id] = (counts[c.id] ?? 0) + 1;
+  }
+  return [for (final c in order) (card: c, count: counts[c.id]!)];
+}
+
 /// The combined effect of every card the player owns.
 class CardStats {
   const CardStats({

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'balance.dart';
 import 'cards.dart';
+import 'meta.dart';
 import 'shop.dart';
 
 /// What happened when the player tapped the monster.
@@ -42,12 +43,19 @@ class TapResult {
 /// Every [Balance.shopEvery] stages the run pauses at a [Shop]: taps and the
 /// timer do nothing until [leaveShop]. Cards bought there last for this run.
 class Run {
-  Run({this.balance = Balance.standard, Random? random})
-    : _random = random ?? Random() {
+  Run({
+    this.balance = Balance.standard,
+    this.meta = MetaBonuses.none,
+    Random? random,
+  }) : _random = random ?? Random() {
+    _gold = meta.startingGold;
     _startStage(1);
   }
 
   final Balance balance;
+
+  /// Permanent upgrades bought between runs.
+  final MetaBonuses meta;
   final Random _random;
 
   int _stage = 1;
@@ -57,6 +65,7 @@ class Run {
   int _kills = 0;
   int _taps = 0;
   int _totalDamage = 0;
+  int _bossesKilled = 0;
   bool _isOver = false;
   int _gold = 0;
   int _goldEarned = 0;
@@ -71,11 +80,12 @@ class Run {
   double get timeLeft => _timeLeft;
   double get stageTime => max(
     balance.minStageSeconds,
-    balance.timeForStage(_stage) + _stats.bonusSeconds,
+    balance.timeForStage(_stage) + _stats.bonusSeconds + meta.bonusSeconds,
   );
   int get kills => _kills;
   int get taps => _taps;
   int get totalDamage => _totalDamage;
+  int get bossesKilled => _bossesKilled;
   bool get isOver => _isOver;
   bool get isBoss => balance.isBossStage(_stage);
 
@@ -95,14 +105,18 @@ class Run {
   Shop? get shop => _shop;
   bool get inShop => _shop != null;
 
-  double get critChance =>
-      min(1.0, balance.critChance + _stats.critChanceBonus);
+  double get critChance => min(
+    1.0,
+    balance.critChance + _stats.critChanceBonus + meta.critChanceBonus,
+  );
   double get critMultiplier =>
       balance.critMultiplier + _stats.critMultiplierBonus;
 
-  /// Average tap damage before spread and crits, with card bonuses.
+  /// Average tap damage before spread and crits, with card and upgrade
+  /// bonuses (they add together).
   double get tapDamage {
-    var dmg = balance.baseTapDamage * (1 + _stats.damageBonus);
+    var dmg =
+        balance.baseTapDamage * (1 + _stats.damageBonus + meta.damageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus;
     return dmg;
   }
@@ -152,6 +166,7 @@ class Run {
       );
     }
     _kills++;
+    if (isBoss) _bossesKilled++;
     final cleared = _stage;
     final gold = goldForKill(cleared);
     _gold += gold;
@@ -177,9 +192,12 @@ class Run {
     );
   }
 
-  /// Gold for killing the monster on [stage], with card bonuses.
-  int goldForKill(int stage) =>
-      max(1, (balance.goldForStage(stage) * (1 + _stats.goldBonus)).round());
+  /// Gold for killing the monster on [stage], with card and upgrade bonuses.
+  int goldForKill(int stage) => max(
+    1,
+    (balance.goldForStage(stage) * (1 + _stats.goldBonus + meta.goldBonus))
+        .round(),
+  );
 
   /// Buys the shop offer at [index]. Returns false if it can't be bought.
   bool buy(int index) {

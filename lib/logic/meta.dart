@@ -1,0 +1,257 @@
+/// Permanent progress between runs: Shards (the meta currency) and the
+/// upgrades they buy (vault: 02 Systems/Meta Currency, Permanent Upgrades).
+///
+/// Plain Dart. Saving to the device is done elsewhere through [toJson] and
+/// [MetaProgress.fromJson].
+library;
+
+import 'dart:math';
+
+/// Shards paid out when a run ends.
+///
+/// Vault formula: floor(stage_reached^1.3 / 4) + 5 x bosses_killed, and
+/// always at least 1 so a bad run still buys something small.
+int shardsForRun({required int stageReached, required int bossesKilled}) {
+  final base = (pow(max(stageReached, 1), 1.3) / 4).floor();
+  return max(1, base + 5 * bossesKilled);
+}
+
+/// One permanent upgrade. Each level adds the same amount; each level costs
+/// [costGrowth] times the one before.
+class UpgradeDef {
+  const UpgradeDef({
+    required this.id,
+    required this.name,
+    required this.maxLevel,
+    required this.baseCost,
+    required this.costGrowth,
+    required this.describe,
+    this.damagePerLevel = 0,
+    this.critChancePerLevel = 0,
+    this.secondsPerLevel = 0,
+    this.startingGoldPerLevel = 0,
+    this.goldBonusPerLevel = 0,
+  });
+
+  final String id;
+  final String name;
+  final int maxLevel;
+
+  /// Cost of the first level.
+  final int baseCost;
+
+  /// Each level costs this many times the previous one.
+  final double costGrowth;
+
+  /// Text for the total effect at a given level, e.g. "+15% tap damage".
+  final String Function(int level) describe;
+
+  final double damagePerLevel;
+  final double critChancePerLevel;
+  final double secondsPerLevel;
+  final int startingGoldPerLevel;
+  final double goldBonusPerLevel;
+
+  /// Shards to go from [level] to [level] + 1.
+  int costAt(int level) => (baseCost * pow(costGrowth, level)).round();
+
+  @override
+  String toString() => 'UpgradeDef($id)';
+}
+
+String _pct(double v) => '${(v * 100).round()}%';
+String _secs(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+class UpgradeCatalog {
+  /// Vault: Sharpened Edge, +5% tap damage per level, max 20.
+  static final sharpenedEdge = UpgradeDef(
+    id: 'sharpened_edge',
+    name: 'Sharpened Edge',
+    maxLevel: 20,
+    baseCost: 5,
+    costGrowth: 1.25,
+    damagePerLevel: 0.05,
+    describe: (l) => '+${_pct(0.05 * l)} tap damage',
+  );
+
+  static final luckyStrike = UpgradeDef(
+    id: 'lucky_strike',
+    name: 'Lucky Strike',
+    maxLevel: 10,
+    baseCost: 8,
+    costGrowth: 1.35,
+    critChancePerLevel: 0.01,
+    describe: (l) => '+${_pct(0.01 * l)} crit chance',
+  );
+
+  static final patience = UpgradeDef(
+    id: 'patience',
+    name: 'Patience',
+    maxLevel: 10,
+    baseCost: 10,
+    costGrowth: 1.4,
+    secondsPerLevel: 0.5,
+    describe: (l) => '+${_secs(0.5 * l)}s on every stage timer',
+  );
+
+  /// Vault: Head Start, start runs with extra gold, max 10.
+  static final headStart = UpgradeDef(
+    id: 'head_start',
+    name: 'Head Start',
+    maxLevel: 10,
+    baseCost: 6,
+    costGrowth: 1.3,
+    startingGoldPerLevel: 15,
+    describe: (l) => 'Start runs with ${15 * l} gold',
+  );
+
+  /// Vault: Deep Pockets, +5% gold from kills, max 10.
+  static final deepPockets = UpgradeDef(
+    id: 'deep_pockets',
+    name: 'Deep Pockets',
+    maxLevel: 10,
+    baseCost: 6,
+    costGrowth: 1.3,
+    goldBonusPerLevel: 0.05,
+    describe: (l) => '+${_pct(0.05 * l)} gold from kills',
+  );
+
+  static final all = <UpgradeDef>[
+    sharpenedEdge,
+    luckyStrike,
+    patience,
+    headStart,
+    deepPockets,
+  ];
+
+  static UpgradeDef? byId(String id) {
+    for (final u in all) {
+      if (u.id == id) return u;
+    }
+    return null;
+  }
+}
+
+/// What all owned upgrades add to a run.
+class MetaBonuses {
+  const MetaBonuses({
+    this.damageBonus = 0,
+    this.critChanceBonus = 0,
+    this.bonusSeconds = 0,
+    this.startingGold = 0,
+    this.goldBonus = 0,
+  });
+
+  static const none = MetaBonuses();
+
+  /// +0.10 means +10% tap damage. Adds to card bonuses.
+  final double damageBonus;
+  final double critChanceBonus;
+  final double bonusSeconds;
+  final int startingGold;
+  final double goldBonus;
+}
+
+/// The player's saved Shards and upgrade levels.
+class MetaProgress {
+  MetaProgress({
+    this.shards = 0,
+    this.bestStage = 0,
+    this.runs = 0,
+    Map<String, int>? levels,
+  }) : _levels = {...?levels};
+
+  factory MetaProgress.fromJson(Map<String, dynamic> json) {
+    final levels = <String, int>{};
+    final raw = json['levels'];
+    if (raw is Map) {
+      raw.forEach((k, v) {
+        final def = UpgradeCatalog.byId('$k');
+        if (def != null && v is num) {
+          levels[def.id] = v.toInt().clamp(0, def.maxLevel);
+        }
+      });
+    }
+    int intOf(String key) =>
+        (json[key] is num) ? (json[key] as num).toInt() : 0;
+    return MetaProgress(
+      shards: max(0, intOf('shards')),
+      bestStage: max(0, intOf('bestStage')),
+      runs: max(0, intOf('runs')),
+      levels: levels,
+    );
+  }
+
+  int shards;
+
+  /// Highest stage ever reached.
+  int bestStage;
+
+  /// Runs finished.
+  int runs;
+
+  final Map<String, int> _levels;
+
+  int levelOf(UpgradeDef u) => _levels[u.id] ?? 0;
+  bool isMaxed(UpgradeDef u) => levelOf(u) >= u.maxLevel;
+
+  /// Cost of the next level, or null if maxed.
+  int? nextCost(UpgradeDef u) => isMaxed(u) ? null : u.costAt(levelOf(u));
+
+  bool canBuy(UpgradeDef u) {
+    final cost = nextCost(u);
+    return cost != null && cost <= shards;
+  }
+
+  /// Buys the next level of [u]. Returns false if maxed or too expensive.
+  bool buy(UpgradeDef u) {
+    final cost = nextCost(u);
+    if (cost == null || cost > shards) return false;
+    shards -= cost;
+    _levels[u.id] = levelOf(u) + 1;
+    return true;
+  }
+
+  /// Records a finished run and pays out its Shards. Returns the payout.
+  int finishRun({required int stageReached, required int bossesKilled}) {
+    final earned = shardsForRun(
+      stageReached: stageReached,
+      bossesKilled: bossesKilled,
+    );
+    shards += earned;
+    runs++;
+    if (stageReached > bestStage) bestStage = stageReached;
+    return earned;
+  }
+
+  MetaBonuses get bonuses {
+    var damage = 0.0, crit = 0.0, seconds = 0.0, goldBonus = 0.0;
+    var startGold = 0;
+    for (final u in UpgradeCatalog.all) {
+      final l = levelOf(u);
+      damage += u.damagePerLevel * l;
+      crit += u.critChancePerLevel * l;
+      seconds += u.secondsPerLevel * l;
+      startGold += u.startingGoldPerLevel * l;
+      goldBonus += u.goldBonusPerLevel * l;
+    }
+    return MetaBonuses(
+      damageBonus: damage,
+      critChanceBonus: crit,
+      bonusSeconds: seconds,
+      startingGold: startGold,
+      goldBonus: goldBonus,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'shards': shards,
+    'bestStage': bestStage,
+    'runs': runs,
+    'levels': {
+      for (final e in _levels.entries)
+        if (e.value > 0) e.key: e.value,
+    },
+  };
+}

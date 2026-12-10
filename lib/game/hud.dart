@@ -48,6 +48,22 @@ class Hud extends PositionComponent {
     ),
   );
 
+  static final _statLabel = TextPaint(
+    style: const TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFF90A4AE),
+      letterSpacing: 2,
+    ),
+  );
+  static final _statValue = TextPaint(
+    style: const TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w900,
+      color: Color(0xFFFFFFFF),
+    ),
+  );
+
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
 
@@ -127,6 +143,27 @@ class Hud extends PositionComponent {
       Vector2(w / 2, hpY + 11),
       anchor: Anchor.center,
     );
+
+    // Attack and crit chance, bottom of the screen, so the effect of cards
+    // and upgrades is visible.
+    final statsY = game.size.y - 52;
+    _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.3, statsY);
+    _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.7, statsY);
+  }
+
+  static String _pct(double v) {
+    final p = v * 100;
+    return p == p.roundToDouble() ? p.toStringAsFixed(0) : p.toStringAsFixed(1);
+  }
+
+  void _stat(Canvas canvas, String label, String value, double x, double y) {
+    _statLabel.render(
+      canvas,
+      label,
+      Vector2(x, y - 2),
+      anchor: Anchor.bottomCenter,
+    );
+    _statValue.render(canvas, value, Vector2(x, y), anchor: Anchor.topCenter);
   }
 
   void _bar(Canvas canvas, Rect rect, double frac, Color color) {

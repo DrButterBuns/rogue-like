@@ -32,7 +32,23 @@ Whetstone, Echo Strike and Greedy Gauntlet come from the design vault. Monsters 
 
 Cards are defined in `lib/logic/cards.dart`; gold and shop numbers are in `lib/logic/balance.dart`.
 
-No permanent upgrades yet, and all art is drawn with shapes in code.
+## Milestone 3: permanent upgrades
+
+- Every run ends with a payout of **Shards**, the meta currency: `floor(stage_reached^1.3 / 4) + 5 per boss killed`, at least 1 (vault formula).
+- Tap **Upgrades** on the start or run-over screen to spend Shards. Upgrades last forever and each level costs more than the last.
+- Shards, upgrade levels and best stage are saved on the device (shared_preferences, which is localStorage in the browser), so they survive closing the app or tab.
+
+| Upgrade | Per level | Max | First level costs |
+|---|---|---|---|
+| Sharpened Edge | +5% tap damage | 20 | 5 (x1.25 per level) |
+| Lucky Strike | +1% crit chance | 10 | 8 (x1.35) |
+| Patience | +0.5s on every stage timer | 10 | 10 (x1.4) |
+| Head Start | Start runs with +15 gold | 10 | 6 (x1.3) |
+| Deep Pockets | +5% gold from kills | 10 | 6 (x1.3) |
+
+Upgrades are in `lib/logic/meta.dart`. Also new: the bottom of the combat screen shows current attack and crit chance, the shop groups duplicate cards ("Whetstone x2"), and the bottom-left corner shows the build (version from `pubspec.yaml`, the deploy run number and the commit hash, filled in by the deploy workflow; local builds say "dev build").
+
+All art is drawn with shapes in code.
 
 All the tuning numbers are in `lib/logic/balance.dart`, so balance changes are one-line edits.
 

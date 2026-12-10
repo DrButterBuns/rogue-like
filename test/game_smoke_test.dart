@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/game/damage_number.dart';
 import 'package:rogue_like/game/tapper_game.dart';
 import 'package:rogue_like/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('start a run, tap the monster, run out of time', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
     expect(find.text('Start run'), findsOneWidget);

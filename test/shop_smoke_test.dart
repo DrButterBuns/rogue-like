@@ -1,11 +1,13 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('kill 3 monsters, the shop opens, buy a card, fight on', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     // A phone-sized portrait screen.
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

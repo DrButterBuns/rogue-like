@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/tapper_game.dart';
 import 'ui/overlays.dart';
+import 'version.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,18 +32,46 @@ class RogueLikeAppState extends State<RogueLikeApp> {
         colorSchemeSeed: const Color(0xFF7E57C2),
       ),
       home: Scaffold(
-        body: GameWidget<TapperGame>(
-          game: game,
-          initialActiveOverlays: const [TapperGame.startOverlay],
-          overlayBuilderMap: {
-            TapperGame.startOverlay: (context, game) =>
-                StartOverlay(game: game),
-            TapperGame.runOverOverlay: (context, game) =>
-                RunOverOverlay(game: game),
-            TapperGame.shopOverlay: (context, game) => ShopOverlay(game: game),
-          },
+        body: Stack(
+          children: [
+            Positioned.fill(child: _game()),
+            // Build label, bottom left, above every screen.
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: SafeArea(
+                child: IgnorePointer(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                    child: Text(
+                      versionLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0x99FFFFFF),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _game() {
+    return GameWidget<TapperGame>(
+      game: game,
+      initialActiveOverlays: const [TapperGame.startOverlay],
+      overlayBuilderMap: {
+        TapperGame.startOverlay: (context, game) => StartOverlay(game: game),
+        TapperGame.runOverOverlay: (context, game) =>
+            RunOverOverlay(game: game),
+        TapperGame.shopOverlay: (context, game) => ShopOverlay(game: game),
+        TapperGame.upgradesOverlay: (context, game) =>
+            UpgradesOverlay(game: game),
+      },
     );
   }
 }
