@@ -1,0 +1,246 @@
+/// Companions: pets that fight alongside the hero (vault: 02 Systems/
+/// Companions & Pets, 03 Content/Companions).
+///
+/// One companion can be active per run. They are unlocked for good with
+/// Shards, or found after killing a boss, and levelled up with Shards.
+///
+/// Plain Dart. [MetaProgress] keeps which ones are owned and their levels.
+library;
+
+import 'dart:math';
+
+/// What a companion mainly does, shown as a tag in the roster.
+enum CompanionRole {
+  attacker('Attacker'),
+  healer('Healer'),
+  crit('Crits'),
+  gold('Gold');
+
+  const CompanionRole(this.label);
+  final String label;
+}
+
+/// One companion. Every effect is "base + perLevel x (level - 1)", so level 1
+/// is what you get right after unlocking.
+class CompanionDef {
+  const CompanionDef({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.flavor,
+    required this.unlockCost,
+    required this.describe,
+    this.maxLevel = 10,
+    this.levelBaseCost = 10,
+    this.levelCostGrowth = 1.35,
+    this.actionSeconds = 0,
+    this.attackShare = 0,
+    this.attackSharePerLevel = 0,
+    this.healShare = 0,
+    this.healSharePerLevel = 0,
+    this.critChance = 0,
+    this.critChancePerLevel = 0,
+    this.critMultiplier = 0,
+    this.critMultiplierPerLevel = 0,
+    this.goldBonus = 0,
+    this.goldBonusPerLevel = 0,
+  });
+
+  final String id;
+  final String name;
+  final CompanionRole role;
+
+  /// One line about how it looks or behaves.
+  final String flavor;
+
+  /// Shards to unlock it (it starts at level 1).
+  final int unlockCost;
+  final int maxLevel;
+
+  /// Shards to go from level 1 to 2. Each further level costs
+  /// [levelCostGrowth] times more.
+  final int levelBaseCost;
+  final double levelCostGrowth;
+
+  /// Text for the total effect at a level.
+  final String Function(int level) describe;
+
+  /// Seconds between the companion's actions (attack or heal). 0 = passive.
+  final double actionSeconds;
+
+  /// Each attack deals this share of the hero's average tap damage.
+  final double attackShare;
+  final double attackSharePerLevel;
+
+  /// Each heal restores this share of the hero's max HP.
+  final double healShare;
+  final double healSharePerLevel;
+
+  final double critChance;
+  final double critChancePerLevel;
+  final double critMultiplier;
+  final double critMultiplierPerLevel;
+  final double goldBonus;
+  final double goldBonusPerLevel;
+
+  /// Shards to go from [level] to [level] + 1.
+  int levelUpCost(int level) =>
+      (levelBaseCost * pow(levelCostGrowth, max(0, level - 1))).round();
+
+  /// What this companion does at [level], for a run.
+  CompanionStats statsAt(int level) {
+    final n = (level.clamp(1, maxLevel) - 1).toDouble();
+    return CompanionStats(
+      actionSeconds: actionSeconds,
+      attackShare: attackShare + attackSharePerLevel * n,
+      healShare: healShare + healSharePerLevel * n,
+      critChance: critChance + critChancePerLevel * n,
+      critMultiplier: critMultiplier + critMultiplierPerLevel * n,
+      goldBonus: goldBonus + goldBonusPerLevel * n,
+    );
+  }
+
+  @override
+  String toString() => 'CompanionDef($id)';
+}
+
+/// A companion's effect at one level.
+class CompanionStats {
+  const CompanionStats({
+    this.actionSeconds = 0,
+    this.attackShare = 0,
+    this.healShare = 0,
+    this.critChance = 0,
+    this.critMultiplier = 0,
+    this.goldBonus = 0,
+  });
+
+  final double actionSeconds;
+  final double attackShare;
+  final double healShare;
+  final double critChance;
+  final double critMultiplier;
+  final double goldBonus;
+
+  bool get acts => actionSeconds > 0 && (attackShare > 0 || healShare > 0);
+}
+
+/// The companion taken on a run, with its level.
+class ActiveCompanion {
+  const ActiveCompanion(this.def, this.level);
+
+  final CompanionDef def;
+  final int level;
+
+  CompanionStats get stats => def.statsAt(level);
+
+  @override
+  String toString() => 'ActiveCompanion(${def.id} L$level)';
+}
+
+String _pct(double v) => '${(v * 100).round()}%';
+
+class CompanionCatalog {
+  /// Vault: Ember Fox, "deals a % of your tap damage every second".
+  static final CompanionDef emberFox = CompanionDef(
+    id: 'ember_fox',
+    name: 'Ember Fox',
+    role: CompanionRole.attacker,
+    flavor: 'A small fox with a flickering flame tail.',
+    unlockCost: 15,
+    actionSeconds: 1,
+    attackShare: 0.4,
+    attackSharePerLevel: 0.1,
+    describe: (l) {
+      final s = emberFox.statsAt(l);
+      return 'Bites for ${_pct(s.attackShare)} of your tap damage every second';
+    },
+  );
+
+  static final CompanionDef mossSprite = CompanionDef(
+    id: 'moss_sprite',
+    name: 'Moss Sprite',
+    role: CompanionRole.healer,
+    flavor: 'A sleepy bundle of moss that hums while you fight.',
+    unlockCost: 25,
+    actionSeconds: 4,
+    healShare: 0.04,
+    healSharePerLevel: 0.005,
+    describe: (l) {
+      final s = mossSprite.statsAt(l);
+      final pct = (s.healShare * 100).toStringAsFixed(
+        s.healShare * 100 == (s.healShare * 100).roundToDouble() ? 0 : 1,
+      );
+      return 'Heals $pct% of your max HP every 4 seconds';
+    },
+  );
+
+  static final CompanionDef shadowOwl = CompanionDef(
+    id: 'shadow_owl',
+    name: 'Shadow Owl',
+    role: CompanionRole.crit,
+    flavor: 'It spots the weak point before you do.',
+    unlockCost: 25,
+    critChance: 0.05,
+    critChancePerLevel: 0.01,
+    critMultiplier: 0.25,
+    critMultiplierPerLevel: 0.05,
+    describe: (l) {
+      final s = shadowOwl.statsAt(l);
+      return '+${_pct(s.critChance)} crit chance, '
+          '+${s.critMultiplier.toStringAsFixed(2)}x crit damage';
+    },
+  );
+
+  static final CompanionDef goldMagpie = CompanionDef(
+    id: 'gold_magpie',
+    name: 'Gold Magpie',
+    role: CompanionRole.gold,
+    flavor: 'Steals shiny things. Today, for you.',
+    unlockCost: 20,
+    goldBonus: 0.2,
+    goldBonusPerLevel: 0.05,
+    describe: (l) =>
+        '+${_pct(goldMagpie.statsAt(l).goldBonus)} gold from kills',
+  );
+
+  static final all = <CompanionDef>[
+    emberFox,
+    mossSprite,
+    shadowOwl,
+    goldMagpie,
+  ];
+
+  static CompanionDef? byId(String? id) {
+    for (final c in all) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+}
+
+/// Something the active companion did during [Run.tick], for the screen.
+class CompanionAction {
+  const CompanionAction.attack({
+    required this.amount,
+    this.killed = false,
+    this.gold = 0,
+    this.shopOpened = false,
+  }) : isHeal = false;
+
+  const CompanionAction.heal(this.amount)
+    : isHeal = true,
+      killed = false,
+      gold = 0,
+      shopOpened = false;
+
+  final bool isHeal;
+
+  /// Damage dealt or HP restored.
+  final int amount;
+
+  /// The attack killed the monster (the run moved to the next stage).
+  final bool killed;
+  final int gold;
+  final bool shopOpened;
+}

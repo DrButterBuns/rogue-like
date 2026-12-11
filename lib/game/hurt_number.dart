@@ -9,18 +9,25 @@ class HurtNumber extends PositionComponent {
     required this.text,
     required super.position,
     this.blocked = false,
+    this.color,
+    this.fontSize = 30,
+    this.lifetime = 0.9,
   }) : super(anchor: Anchor.center, priority: 10);
 
   final String text;
   final bool blocked;
 
-  static const _lifetime = 0.9;
+  /// Overrides the red / blue color (companion bites, heals, finds).
+  final Color? color;
+  final double fontSize;
+  final double lifetime;
+
   double _age = 0;
 
   @override
   void update(double dt) {
     _age += dt;
-    if (_age >= _lifetime) {
+    if (_age >= lifetime) {
       removeFromParent();
       return;
     }
@@ -29,13 +36,15 @@ class HurtNumber extends PositionComponent {
 
   @override
   void render(Canvas canvas) {
-    final t = _age / _lifetime;
+    final t = _age / lifetime;
     final opacity = (1 - t * t).clamp(0.0, 1.0);
     final pop = 1 + 0.4 * (1 - (t * 5).clamp(0.0, 1.0));
-    final color = blocked ? const Color(0xFF80DEEA) : const Color(0xFFFF5252);
+    final color =
+        this.color ??
+        (blocked ? const Color(0xFF80DEEA) : const Color(0xFFFF5252));
     TextPaint(
       style: TextStyle(
-        fontSize: 30 * pop,
+        fontSize: fontSize * pop,
         fontWeight: FontWeight.w900,
         color: color.withValues(alpha: opacity),
         shadows: [
