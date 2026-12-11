@@ -35,7 +35,37 @@ class TapResult {
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
 
-/// One run of the game: stages in a row until the timer beats the player.
+/// Why a run ended.
+enum RunEnd { timeUp, defeated }
+
+/// What the monster did to the hero during one [Run.tick]. Usually nothing.
+class MonsterAttack {
+  const MonsterAttack({
+    this.hits = 0,
+    this.damage = 0,
+    this.blocked = 0,
+    this.revived = false,
+  });
+
+  /// Attacks that landed (blocked ones not counted).
+  final int hits;
+
+  /// HP lost.
+  final int damage;
+
+  /// Attacks stopped by a block (Buckler).
+  final int blocked;
+
+  /// True if Second Wind saved the hero during this tick.
+  final bool revived;
+
+  bool get happened => hits > 0 || blocked > 0;
+
+  static const none = MonsterAttack();
+}
+
+/// One run of the game: stages in a row until the hero dies or the timer
+/// beats the player.
 ///
 /// Plain Dart so the rules can be tested without a phone. The Flame game
 /// calls [tap] when the monster is tapped and [tick] every frame.
@@ -49,6 +79,8 @@ class Run {
     Random? random,
   }) : _random = random ?? Random() {
     _gold = meta.startingGold;
+    _revivesLeft = meta.revives;
+    _hp = playerMaxHp;
     _startStage(1);
   }
 
@@ -67,6 +99,13 @@ class Run {
   int _totalDamage = 0;
   int _bossesKilled = 0;
   bool _isOver = false;
+  RunEnd? _endReason;
+  int _hp = 0;
+  double _attackTimer = 0;
+  int _blocksLeft = 0;
+  int _revivesLeft = 0;
+  int _damageTaken = 0;
+  int _healed = 0;
   int _gold = 0;
   int _goldEarned = 0;
   int _shopsVisited = 0;
@@ -87,6 +126,46 @@ class Run {
   int get totalDamage => _totalDamage;
   int get bossesKilled => _bossesKilled;
   bool get isOver => _isOver;
+
+  /// Why the run ended, or null while it's going.
+  RunEnd? get endReason => _endReason;
+
+  /// The hero's HP right now.
+  int get hp => _hp;
+
+  /// The hero's max HP, with Thick Hide and card bonuses.
+  int get playerMaxHp => max(
+    1,
+    (balance.playerBaseHp * (1 + meta.maxHpBonus) + _stats.bonusMaxHp).round(),
+  );
+
+  /// Seconds until the monster attacks next.
+  double get attackTimer => _attackTimer;
+  double get attackSeconds => balance.attackSecondsForStage(_stage);
+
+  /// Blocks left this stage (Buckler).
+  int get blocksLeft => _blocksLeft;
+
+  /// Second Wind revives left this run.
+  int get revivesLeft => _revivesLeft;
+
+  int get damageTaken => _damageTaken;
+
+  /// HP restored this run (kills, shops, cards).
+  int get healed => _healed;
+
+  /// Share of incoming damage removed by cards (0.15 = 15%).
+  double get damageReduction =>
+      min(balance.maxDamageReduction, _stats.damageReduction);
+
+  /// Damage one hit from the current monster deals, after card effects.
+  int get monsterDamage => max(
+    1,
+    (balance.monsterDamageForStage(_stage) *
+            (1 + _stats.damageTakenBonus) *
+            (1 - damageReduction))
+        .round(),
+  );
   bool get isBoss => balance.isBossStage(_stage);
 
   /// Gold in the player's pocket right now.
@@ -129,6 +208,15 @@ class Run {
     _monsterMaxHp = balance.monsterHpForStage(stage);
     _monsterHp = _monsterMaxHp;
     _timeLeft = stageTime;
+    _attackTimer = attackSeconds;
+    _blocksLeft = _stats.blocksPerStage;
+  }
+
+  void _heal(int amount) {
+    final gained = min(amount, playerMaxHp - _hp);
+    if (gained <= 0) return;
+    _hp += gained;
+    _healed += gained;
   }
 
   /// Rolls the damage for one tap.
@@ -171,6 +259,9 @@ class Run {
     final gold = goldForKill(cleared);
     _gold += gold;
     _goldEarned += gold;
+    if (_stats.healOnKill > 0) {
+      _heal((playerMaxHp * _stats.healOnKill).round());
+    }
     _startStage(cleared + 1);
     final shopOpened = balance.shopAfterStage(cleared);
     if (shopOpened) {
@@ -181,6 +272,7 @@ class Run {
         random: _random,
         owned: _cards,
       );
+      _heal((playerMaxHp * balance.shopHealFraction).round());
     }
     return TapResult(
       damage: roll.damage,
@@ -209,8 +301,12 @@ class Run {
     if (offer.sold || offer.price > _gold) return false;
     _gold -= offer.price;
     offer.sold = true;
+    final oldMax = playerMaxHp;
     _cards.add(offer.card);
     _stats = CardStats.of(_cards);
+    // Extra max HP comes in full, so a Vital Charm also heals.
+    if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
+    _hp = min(_hp, playerMaxHp);
     return true;
   }
 
@@ -229,15 +325,60 @@ class Run {
     if (_shop == null) return;
     _shop = null;
     _timeLeft = stageTime;
+    _attackTimer = attackSeconds;
+    _blocksLeft = _stats.blocksPerStage;
   }
 
-  /// Advances the stage timer by [dt] seconds. Ends the run at zero.
-  void tick(double dt) {
-    if (_isOver || inShop) return;
-    _timeLeft -= dt;
-    if (_timeLeft <= 0) {
-      _timeLeft = 0;
-      _isOver = true;
+  /// Advances the stage timer and the monster's attack timer by [dt]
+  /// seconds. The run ends when the hero's HP or the timer reaches zero.
+  MonsterAttack tick(double dt) {
+    if (_isOver || inShop) return MonsterAttack.none;
+    var hits = 0, damage = 0, blocked = 0;
+    var revived = false;
+    // Attacks that land before the timer runs out still count.
+    var attackTime = min(dt, _timeLeft);
+    while (!_isOver && _attackTimer <= attackTime) {
+      attackTime -= _attackTimer;
+      _attackTimer = attackSeconds;
+      if (_blocksLeft > 0) {
+        _blocksLeft--;
+        blocked++;
+        continue;
+      }
+      final dmg = min(monsterDamage, _hp);
+      _hp -= dmg;
+      _damageTaken += dmg;
+      damage += dmg;
+      hits++;
+      if (_hp <= 0) {
+        if (_revivesLeft > 0) {
+          _revivesLeft--;
+          _hp = max(1, (playerMaxHp * balance.secondWindHealFraction).round());
+          _healed += _hp;
+          revived = true;
+        } else {
+          _end(RunEnd.defeated);
+        }
+      }
     }
+    if (!_isOver) {
+      _attackTimer -= attackTime;
+      _timeLeft -= dt;
+      if (_timeLeft <= 0) {
+        _timeLeft = 0;
+        _end(RunEnd.timeUp);
+      }
+    }
+    return MonsterAttack(
+      hits: hits,
+      damage: damage,
+      blocked: blocked,
+      revived: revived,
+    );
+  }
+
+  void _end(RunEnd reason) {
+    _isOver = true;
+    _endReason = reason;
   }
 }

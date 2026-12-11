@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/tapper_game.dart';
 import '../logic/cards.dart';
 import '../logic/meta.dart';
+import '../logic/run.dart';
 import '../logic/shop.dart';
 
 /// Shown when the app opens.
@@ -23,7 +24,7 @@ class StartOverlay extends StatelessWidget {
         const SizedBox(height: 12),
         const Text(
           'Tap the monster as fast as you can.\n'
-          'Kill it before the timer runs out.\n'
+          'Kill it before the timer or your HP runs out.\n'
           'Every 5th stage is a boss.\n'
           'Every 3 stages, spend your gold on cards.\n'
           'Every run earns Shards for permanent upgrades.',
@@ -50,7 +51,7 @@ class StartOverlay extends StatelessWidget {
   }
 }
 
-/// Shown when the timer beats the player.
+/// Shown when the hero dies or the timer beats the player.
 class RunOverOverlay extends StatelessWidget {
   const RunOverOverlay({super.key, required this.game});
 
@@ -65,6 +66,16 @@ class RunOverOverlay extends StatelessWidget {
         const Text(
           'Run over',
           style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900),
+        ),
+        Text(
+          run.endReason == RunEnd.defeated
+              ? 'You were defeated'
+              : 'Out of time',
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFFFF8A80),
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -97,6 +108,7 @@ class RunOverOverlay extends StatelessWidget {
         _Stat('Bosses killed', '${run.bossesKilled}'),
         _Stat('Taps', '${run.taps}'),
         _Stat('Damage dealt', '${run.totalDamage}'),
+        _Stat('Damage taken', '${run.damageTaken}'),
         _Stat('Gold earned', '${run.goldEarned}'),
         _Stat('Cards bought', '${run.cards.length}'),
         _Stat('Best stage', '${game.bestStage}'),
@@ -169,6 +181,20 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       fontWeight: FontWeight.w900,
                       color: _gold,
                     ),
+                  ),
+                  Text(
+                    'HP ${run.hp} / ${run.playerMaxHp}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFEF5350),
+                    ),
+                  ),
+                  Text(
+                    'You rest and heal ${(run.balance.shopHealFraction * 100).round()}% of max HP.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.grey[400]),
                   ),
                   const SizedBox(height: 16),
                   for (final (i, offer) in shop.offers.indexed)

@@ -61,8 +61,9 @@ void main() {
       CardCatalog.greedyGauntlet,
     ]);
     expect(s.damageBonus, closeTo(0.7, 1e-9));
-    expect(s.bonusSeconds, 0);
+    expect(s.bonusSeconds, 2);
     expect(s.goldBonus, 0.5);
+    expect(s.damageTakenBonus, 0.15);
   });
 
   test('Whetstone: +15% tap damage', () {
@@ -129,26 +130,14 @@ void main() {
     expect(run.timeLeft, 12);
   });
 
-  test('Greedy Gauntlet: more gold, less time, never under the minimum', () {
+  test('Greedy Gauntlet: more gold, but monsters hit 15% harder', () {
     final run = runWith(const [CardCatalog.greedyGauntlet]);
     expect(run.goldForKill(2), 15000);
-    expect(run.stageTime, 8);
-
-    const short = Balance(
-      baseMonsterHp: 10,
-      hpGrowthPerStage: 100,
-      bossEvery: 0,
-      baseTapDamage: 10,
-      damageSpread: 0,
-      critChance: 0,
-      stageSeconds: 4,
-      baseGold: 10000,
-      goldGrowthPerStage: 1,
-      shopEvery: 1,
-    );
+    expect(run.stageTime, 10);
+    final plain = runWith(const []);
     expect(
-      runWith(const [CardCatalog.greedyGauntlet], balance: short).stageTime,
-      3,
+      run.monsterDamage,
+      (plain.balance.monsterDamageForStage(run.stage) * 1.15).round(),
     );
   });
 

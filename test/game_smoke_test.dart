@@ -35,6 +35,8 @@ void main() {
     expect(game.run!.isOver, isTrue);
     expect(find.text('Run over'), findsOneWidget);
     expect(find.text('You reached stage 1'), findsOneWidget);
+    expect(find.text('Out of time'), findsOneWidget);
+    expect(game.run!.damageTaken, greaterThan(0));
 
     await tester.tap(find.text('Try again'));
     await tester.pump();
