@@ -157,7 +157,11 @@ void main() {
 
     test('a companion kill moves to the next stage and pays gold', () {
       final run = Run(
-        balance: const Balance(baseMonsterHp: 2),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          baseMonsterHp: 2,
+        ),
         companion: ActiveCompanion(fox, 1),
         random: _FixedRandom(0.5),
       );
@@ -172,7 +176,12 @@ void main() {
 
     test('a companion kill can open the shop, which pauses everything', () {
       final run = Run(
-        balance: const Balance(baseMonsterHp: 1, shopEvery: 1),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          baseMonsterHp: 1,
+          shopEvery: 1,
+        ),
         companion: ActiveCompanion(fox, 1),
         random: _FixedRandom(0.5),
       );
@@ -185,7 +194,11 @@ void main() {
 
     test('Moss Sprite heals every 4 seconds, never above max', () {
       final run = Run(
-        balance: const Balance(baseMonsterDamage: 20),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          baseMonsterDamage: 20,
+        ),
         companion: ActiveCompanion(sprite, 1),
         random: _FixedRandom(0.5),
       );
@@ -196,7 +209,11 @@ void main() {
       expect(run.takeCompanionActions().single.isHeal, isTrue);
 
       final full = Run(
-        balance: const Balance(monsterAttackSeconds: 100),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          monsterAttackSeconds: 100,
+        ),
         companion: ActiveCompanion(sprite, 1),
         random: _FixedRandom(0.5),
       );
@@ -241,7 +258,13 @@ void main() {
   group('boss finds', () {
     Run bossRun(double roll, List<CompanionDef> findable) {
       final run = Run(
-        balance: const Balance(bossEvery: 1, baseMonsterHp: 1, shopEvery: 0),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          bossEvery: 1,
+          baseMonsterHp: 1,
+          shopEvery: 0,
+        ),
         findableCompanions: findable,
         random: _FixedRandom(roll),
       );

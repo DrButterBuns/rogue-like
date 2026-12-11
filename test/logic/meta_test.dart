@@ -7,6 +7,8 @@ import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
 const fixed = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 30,
   hpGrowthPerStage: 2,
   bossEvery: 0,
@@ -21,11 +23,12 @@ const fixed = Balance(
 void main() {
   group('shardsForRun', () {
     test('follows the vault formula', () {
-      // floor(10^1.3 / 4) = floor(19.95 / 4) = 4, plus 5 per boss.
+      // floor(10^1.3 / 4) = floor(19.95 / 4) = 4, plus 10 per boss (bosses
+      // are every 10 stages since 0.10.0).
       expect(shardsForRun(stageReached: 10, bossesKilled: 0), 4);
-      expect(shardsForRun(stageReached: 10, bossesKilled: 1), 9);
-      // floor(25^1.3 / 4) = floor(65.66 / 4) = 16, plus 5 x 4 bosses.
-      expect(shardsForRun(stageReached: 25, bossesKilled: 4), 36);
+      expect(shardsForRun(stageReached: 10, bossesKilled: 1), 14);
+      // floor(25^1.3 / 4) = floor(65.66 / 4) = 16, plus 10 x 2 bosses.
+      expect(shardsForRun(stageReached: 25, bossesKilled: 2), 36);
     });
 
     test('a bad run still pays at least 1', () {
@@ -183,12 +186,20 @@ void main() {
 
     test('finishRun pays shards, counts runs and tracks best stage', () {
       final meta = MetaProgress();
-      expect(meta.finishRun(stageReached: 10, bossesKilled: 1), 9);
-      expect(meta.shards, 9);
+      expect(meta.finishRun(stageReached: 10, bossesKilled: 1), 14);
+      expect(meta.shards, 14);
       expect(meta.bestStage, 10);
       meta.finishRun(stageReached: 4, bossesKilled: 0);
       expect(meta.bestStage, 10);
       expect(meta.runs, 2);
+    });
+
+    test('Shard Cache Shards are added on top', () {
+      final meta = MetaProgress();
+      expect(
+        meta.finishRun(stageReached: 10, bossesKilled: 1, bonusShards: 8),
+        22,
+      );
     });
 
     test('bonuses from every worn piece add up', () {
@@ -267,6 +278,8 @@ void main() {
 
     test('counts bosses killed', () {
       const bossy = Balance(
+        autoAttackSeconds: 0,
+        surpriseEvery: 0,
         baseMonsterHp: 10,
         hpGrowthPerStage: 1,
         bossEvery: 2,

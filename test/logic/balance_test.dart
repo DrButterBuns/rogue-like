@@ -15,16 +15,57 @@ void main() {
     }
   });
 
-  test('every fifth stage is a boss with more HP that hits harder', () {
-    expect(b.isBossStage(5), isTrue);
+  test('every tenth stage is a boss with more HP that hits harder', () {
     expect(b.isBossStage(10), isTrue);
-    expect(b.isBossStage(4), isFalse);
-    expect(b.monsterHpForStage(5), greaterThan(b.monsterHpForStage(6)));
-    expect(b.monsterDamageForStage(5), greaterThan(b.monsterDamageForStage(6)));
+    expect(b.isBossStage(20), isTrue);
+    expect(b.isBossStage(5), isFalse);
+    expect(b.monsterHpForStage(10), greaterThan(b.monsterHpForStage(11)));
+    expect(
+      b.monsterDamageForStage(10),
+      greaterThan(b.monsterDamageForStage(11)),
+    );
+  });
+
+  test('stages ending in 5 are surprise rounds', () {
+    expect(
+      [
+        for (var s = 1; s <= 40; s++)
+          if (b.isSurpriseStage(s)) s,
+      ],
+      [5, 15, 25, 35],
+    );
+  });
+
+  test('shops open only after surprise rounds and bosses', () {
+    expect(
+      [
+        for (var s = 1; s <= 30; s++)
+          if (b.shopAfterStage(s)) s,
+      ],
+      [5, 10, 15, 20, 25, 30],
+    );
+    for (var s = 1; s <= 60; s++) {
+      expect(
+        b.shopAfterStage(s),
+        b.isSurpriseStage(s) || b.isBossStage(s),
+        reason: 'stage $s',
+      );
+    }
+  });
+
+  test('basic card prices rise with every basic card owned', () {
+    expect(b.basicPrice(0), 12);
+    expect(b.basicPrice(1), 15);
+    expect(b.basicPrice(4), greaterThan(b.basicPrice(3)));
+    expect(b.basicPrice(10), greaterThan(100));
   });
 
   test('a boss can be turned off', () {
-    const noBoss = Balance(bossEvery: 0);
+    const noBoss = Balance(
+      autoAttackSeconds: 0,
+      surpriseEvery: 0,
+      bossEvery: 0,
+    );
     expect(noBoss.isBossStage(5), isFalse);
   });
 }

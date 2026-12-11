@@ -6,6 +6,8 @@ import 'package:rogue_like/logic/run.dart';
 
 /// Balance with no randomness: every tap deals exactly 10.
 const fixed = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 30,
   hpGrowthPerStage: 2,
   bossEvery: 0,
@@ -53,6 +55,8 @@ void main() {
   test('overkill damage does not carry into the next monster', () {
     final run = Run(
       balance: const Balance(
+        autoAttackSeconds: 0,
+        surpriseEvery: 0,
         baseMonsterHp: 15,
         hpGrowthPerStage: 1,
         bossEvery: 0,

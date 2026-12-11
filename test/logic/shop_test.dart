@@ -9,6 +9,8 @@ import 'package:rogue_like/logic/shop.dart';
 /// No randomness, no bosses: every tap deals 10, every monster has 10 HP and
 /// drops 20 gold, and a shop opens after every 2nd stage.
 const simple = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 1,
   bossEvery: 0,
@@ -43,9 +45,9 @@ void main() {
     test('every monster pays the same gold, bosses pay 3x', () {
       const b = Balance.standard;
       expect(b.goldForStage(1), 10);
-      expect(b.goldForStage(4), 10);
+      expect(b.goldForStage(5), 10);
       expect(b.goldForStage(29), 10);
-      expect(b.goldForStage(5), 30);
+      expect(b.goldForStage(10), 30);
       expect(b.goldForStage(50), 30);
     });
 
@@ -61,7 +63,12 @@ void main() {
 
     test('hits that do not kill drop no gold', () {
       final run = Run(
-        balance: const Balance(baseTapDamage: 1, damageSpread: 0),
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          baseTapDamage: 1,
+          damageSpread: 0,
+        ),
       );
       expect(run.tap().gold, 0);
       expect(run.gold, 0);
@@ -95,7 +102,14 @@ void main() {
     });
 
     test('shops can be turned off', () {
-      final run = Run(balance: const Balance(shopEvery: 0, baseTapDamage: 1e6));
+      final run = Run(
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          shopEvery: 0,
+          baseTapDamage: 1e6,
+        ),
+      );
       for (var i = 0; i < 20; i++) {
         expect(run.tap().shopOpened, isFalse);
       }
@@ -131,6 +145,8 @@ void main() {
     test('is refused without enough gold', () {
       final run = runAtShop(
         balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -166,6 +182,8 @@ void main() {
   group('rerolling', () {
     test('costs more each time and replaces the offers', () {
       final rich = const Balance(
+        autoAttackSeconds: 0,
+        surpriseEvery: 0,
         baseMonsterHp: 10,
         hpGrowthPerStage: 1,
         bossEvery: 0,
@@ -191,6 +209,8 @@ void main() {
     test('is refused without enough gold', () {
       final run = runAtShop(
         balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -242,21 +262,18 @@ void main() {
       expect(at(50).rarityWeights[Rarity.common]!, greaterThan(0));
     });
 
-    test('every shop offers at least one common card', () {
-      for (var seed = 0; seed < 500; seed++) {
-        for (final number in [1, 5, 20]) {
-          final shop = Shop(
-            number: number,
-            balance: Balance.standard,
-            random: Random(seed),
-            owned: const [],
-          );
-          expect(
-            shop.offers.map((o) => o.card.rarity),
-            contains(Rarity.common),
-            reason: 'seed $seed, shop $number',
-          );
-        }
+    test('every shop offers deck cards and basic cards', () {
+      for (var seed = 0; seed < 200; seed++) {
+        final shop = Shop(
+          number: 1,
+          balance: Balance.standard,
+          random: Random(seed),
+          owned: const [],
+        );
+        expect(shop.offers, hasLength(3));
+        expect(shop.offers.every((o) => !o.card.isBasic), isTrue);
+        expect(shop.basicOffers, hasLength(2));
+        expect(shop.basicOffers.every((o) => o.card.isBasic), isTrue);
       }
     });
 

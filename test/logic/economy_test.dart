@@ -5,9 +5,13 @@ import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/run.dart';
 
+import 'helpers.dart';
+
 /// Taps deal exactly 10, monsters have 10 HP and pay [gold], shop after
 /// every stage.
-Balance shopEveryStage({double gold = 10000, double hpGrowth = 1}) => Balance(
+Balance shopEveryStage({double gold = 1000000, double hpGrowth = 1}) => Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: hpGrowth,
   bossEvery: 0,
@@ -18,26 +22,23 @@ Balance shopEveryStage({double gold = 10000, double hpGrowth = 1}) => Balance(
   shopEvery: 1,
 );
 
-/// Rerolls until [card] is offered, then buys it.
-bool buyCard(Run run, CardDef card) {
-  var guard = 0;
-  while (!run.shop!.offers.any((o) => o.card == card && !o.sold)) {
-    run.reroll();
-    if (++guard > 500) fail('never offered ${card.id}');
-  }
-  return run.buy(run.shop!.offers.indexWhere((o) => o.card == card && !o.sold));
-}
-
 void main() {
   group('card slots', () {
-    test('buying stops at 6 cards until one is sold', () {
+    test('buying deck cards stops at 6 until one is sold', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      for (var i = 0; i < 6; i++) {
-        expect(buyCard(run, CardCatalog.whetstone), isTrue);
+      for (final c in const [
+        CardCatalog.coinPurse,
+        CardCatalog.piggyBank,
+        CardCatalog.luckyStreak,
+        CardCatalog.echoStrike,
+        CardCatalog.buckler,
+        CardCatalog.hoardersBlade,
+      ]) {
+        expect(buyCard(run, c), isTrue);
       }
       expect(run.slotsFull, isTrue);
-      expect(buyCard(run, CardCatalog.keenEye), isFalse);
+      expect(buyCard(run, CardCatalog.vampiricFang), isFalse);
       expect(run.cards, hasLength(6));
 
       final gold = run.gold;
@@ -46,25 +47,66 @@ void main() {
       expect(run.sell(0), isTrue);
       expect(run.gold, gold + value);
       expect(run.cards, hasLength(5));
-      expect(buyCard(run, CardCatalog.keenEye), isTrue);
+      expect(buyCard(run, CardCatalog.vampiricFang), isTrue);
+    });
+
+    test('basic cards never take a deck slot', () {
+      final run = Run(balance: shopEveryStage(), random: Random(2));
+      run.tap();
+      for (var i = 0; i < 10; i++) {
+        expect(buyCard(run, CardCatalog.whetstone), isTrue);
+      }
+      expect(run.basicCards, hasLength(10));
+      expect(run.cards, isEmpty);
+      expect(run.slotsFull, isFalse);
+      expect(run.tapDamage, closeTo(10 * 1.8, 1e-9));
+    });
+
+    test('each basic card costs more than the last', () {
+      final run = Run(balance: shopEveryStage(), random: Random(2));
+      run.tap();
+      final prices = <int>[];
+      for (var i = 0; i < 6; i++) {
+        prices.add(run.basicPrice);
+        final before = run.gold;
+        buyCard(run, CardCatalog.keenEye);
+        // Rerolls cost gold too, so only check the price was paid.
+        expect(run.gold, lessThanOrEqualTo(before - prices.last));
+      }
+      expect(prices, [12, 15, 19, 23, 29, 37]);
+    });
+
+    test('a deck card can only be owned once', () {
+      final run = Run(balance: shopEveryStage(), random: Random(2));
+      run.tap();
+      buyCard(run, CardCatalog.momentum);
+      for (var i = 0; i < 50; i++) {
+        run.reroll();
+        expect(
+          run.shop!.offers.any((o) => o.card == CardCatalog.momentum),
+          isFalse,
+        );
+      }
     });
 
     test('selling only works in the shop', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      buyCard(run, CardCatalog.whetstone);
+      buyCard(run, CardCatalog.coinPurse);
       run.leaveShop();
       expect(run.sell(0), isFalse);
       expect(run.cards, hasLength(1));
     });
 
-    test('selling a max HP card lowers HP to the new max', () {
+    test('selling Glass Cannon gives back max HP, not HP', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      buyCard(run, CardCatalog.vitalCharm);
-      expect(run.hp, 130);
+      buyCard(run, CardCatalog.glassCannon);
+      expect(run.playerMaxHp, 60);
+      expect(run.hp, 60);
       run.sell(0);
-      expect(run.hp, 100);
+      expect(run.playerMaxHp, 100);
+      expect(run.hp, 60);
     });
   });
 
@@ -75,7 +117,22 @@ void main() {
       buyCard(rich, CardCatalog.hoardersBlade);
       expect(rich.comboDamageBonus, closeTo(0.45, 1e-9));
 
-      final poor = Run(balance: shopEveryStage(gold: 100), random: Random(2));
+      // Every deck card on offer, so no rerolls are needed.
+      final poor = Run(
+        balance: Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
+          baseMonsterHp: 10,
+          bossEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+          baseGold: 100,
+          shopEvery: 1,
+          shopOfferCount: CardCatalog.deck.length,
+        ),
+        random: Random(2),
+      );
       poor.tap();
       expect(buyCard(poor, CardCatalog.hoardersBlade), isTrue);
       expect(poor.gold, lessThan(60));
@@ -126,6 +183,8 @@ void main() {
     test('Vampiric Fang heals on crits', () {
       final run = Run(
         balance: Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1000,
           bossEvery: 0,

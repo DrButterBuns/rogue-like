@@ -28,13 +28,15 @@ void main() {
     expect(game.run!.monsterHp, lessThan(hpBefore));
     expect(game.children.whereType<DamageNumber>(), isNotEmpty);
 
-    // Stand still until the monster wins (100 HP, 6 damage every 3s).
+    // Stand still until the monster wins (100 HP, 6 damage every 3s). The
+    // hero's auto attack clears a few stages on its own first.
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(game.run!.isOver, isTrue);
     expect(find.text('Run over'), findsOneWidget);
-    expect(find.text('You reached stage 1'), findsOneWidget);
+    expect(find.textContaining('You reached stage'), findsOneWidget);
+    expect(game.run!.autoDamage, greaterThan(0));
     expect(find.text('You were defeated'), findsOneWidget);
     expect(game.run!.hp, 0);
 

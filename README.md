@@ -77,6 +77,15 @@ All art is drawn with shapes in code.
 
 All the tuning numbers are in `lib/logic/balance.dart`, so balance changes are one-line edits.
 
+## 0.10: deck cards, auto attack, surprise rounds
+
+- **Auto attack:** the hero swings on their own every 3 seconds for 2x tap damage, on top of tapping. A thin blue bar above the HP bar fills before each swing, and the bottom of the screen shows the time between swings (AUTO). Auto attack speed caps at twice as fast. It comes from Quick Hands (basic card), Twin Strikes (deck card), gloves (5-22%), the Sharp Edge skill (15%) and the Haste Shrine surprise.
+- **Two kinds of cards in the shop:**
+  - **Deck cards** (3 offered): special rules. Hold at most 6, one of each; sell for half to free a slot. Coin Purse, Piggy Bank, Lucky Streak (every 5th kill pays double gold), Echo Strike, Spiked Buckler, Hoarder's Blade, Collector's Charm, Vampiric Fang, Pack Tactics (crits make your companion act at once), Greedy Gauntlet, Momentum, Storm Edge, Glass Cannon, Twin Strikes (auto attack hits twice, 20% faster).
+  - **Basic cards** (2 offered): small flat stats, no limit, can't be sold. The first costs 12 gold and each one you own makes the next cost 25% more (12, 15, 19, 23, 29, 37...). Whetstone, Keen Eye, Quick Hands, Hourglass, Brutal Edge, Giant Slayer, Iron Skin, Troll Blood, Vital Charm.
+- **Pacing:** bosses on every 10th stage (was 5). Stages ending in 5 are **surprise rounds**: clearing one gives a random reward (Treasure Chest 40 gold, Wandering Smith free deck card, Tinker 2 free basic cards, Healing Spring full heal and +10% max HP, War Drum +15% tap damage, Haste Shrine auto attacks 25% faster, Shard Cache +8 Shards at run end). Shops open only after surprise rounds and bosses (stages 5, 10, 15...).
+- To make up for half as many bosses: each boss pays 10 Shards (was 5), the companion find chance per boss is 35% (was 20%), and shops heal 35% (was 25%) since they come every 5 stages instead of 3.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

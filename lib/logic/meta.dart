@@ -14,10 +14,11 @@ import 'skills.dart';
 /// Shards paid out when a run ends.
 ///
 /// Vault formula: floor(stage_reached^1.3 / 4) + 5 x bosses_killed, and
-/// always at least 1 so a bad run still buys something small.
+/// always at least 1 so a bad run still buys something small. Bosses come
+/// every 10 stages since 0.10.0 (was 5), so each one pays 10.
 int shardsForRun({required int stageReached, required int bossesKilled}) {
   final base = (pow(max(stageReached, 1), 1.3) / 4).floor();
-  return max(1, base + 5 * bossesKilled);
+  return max(1, base + 10 * bossesKilled);
 }
 
 /// What the worn armor and the skill tree add to a run.
@@ -30,6 +31,7 @@ class MetaBonuses {
     this.goldBonus = 0,
     this.maxHpBonus = 0,
     this.revives = 0,
+    this.autoAttackSpeed = 0,
     this.skills = SkillBonuses.none,
   });
 
@@ -49,6 +51,9 @@ class MetaBonuses {
 
   /// Revives per run (Phoenix Feather).
   final int revives;
+
+  /// 0.10 means the hero's auto attack comes 10% more often.
+  final double autoAttackSpeed;
 
   /// The skill tree's nodes. Its plain stat bumps (damage, crit, max HP,
   /// starting gold) are already added into the fields above; the rest are
@@ -312,12 +317,17 @@ class MetaProgress {
   }
 
   /// Records a finished run and pays out its Shards. Returns the payout.
-  int finishRun({required int stageReached, required int bossesKilled}) {
+  /// [bonusShards] (Shard Cache) are added after the skill tree bonus.
+  int finishRun({
+    required int stageReached,
+    required int bossesKilled,
+    int bonusShards = 0,
+  }) {
     final base = shardsForRun(
       stageReached: stageReached,
       bossesKilled: bossesKilled,
     );
-    final earned = (base * (1 + skillBonuses.shardBonus)).round();
+    final earned = (base * (1 + skillBonuses.shardBonus)).round() + bonusShards;
     shards += earned;
     runs++;
     if (stageReached > bestStage) bestStage = stageReached;
@@ -332,7 +342,9 @@ class MetaProgress {
     var slow = 0.0, goldBonus = 0.0;
     var startGold = skills.startingGold, revives = 0;
     var maxHp = skills.maxHpBonus;
+    var autoSpeed = skills.autoAttackSpeed;
     for (final a in _equipped.values) {
+      autoSpeed += a.autoAttackSpeed;
       maxHp += a.maxHpBonus;
       revives += a.revives;
       damage += a.damageBonus;
@@ -349,6 +361,7 @@ class MetaProgress {
       goldBonus: goldBonus,
       maxHpBonus: maxHp,
       revives: revives,
+      autoAttackSpeed: autoSpeed,
       skills: skills,
     );
   }
