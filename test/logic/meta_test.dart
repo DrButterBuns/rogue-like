@@ -54,7 +54,9 @@ void main() {
             reason: '$u level $l',
           );
         }
-        expect(u.costAt(u.maxLevel - 1), greaterThan(u.costAt(0)));
+        if (u.maxLevel > 1) {
+          expect(u.costAt(u.maxLevel - 1), greaterThan(u.costAt(0)));
+        }
       }
     });
 

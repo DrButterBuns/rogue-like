@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import '../logic/meta.dart';
 import '../logic/run.dart';
 import 'damage_number.dart';
 import 'gold_popup.dart';
+import 'hurt_number.dart';
 import 'hud.dart';
 import 'monster.dart';
 
@@ -68,7 +71,8 @@ class TapperGame extends FlameGame {
   }
 
   void _layout() {
-    final side = (size.x < size.y ? size.x : size.y) * 0.7;
+    // Leave room under the monster for its HP bar and the hero's HP bar.
+    final side = min(size.x * 0.7, size.y * 0.45);
     _monster
       ..size = Vector2.all(side)
       ..position = Vector2(size.x / 2, size.y * 0.5);
@@ -81,6 +85,7 @@ class TapperGame extends FlameGame {
     _monster.showStage(1, isBoss: _run!.isBoss);
     children.whereType<DamageNumber>().forEach((d) => d.removeFromParent());
     children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
+    children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
     overlays
       ..remove(startOverlay)
       ..remove(runOverOverlay)
@@ -161,7 +166,29 @@ class TapperGame extends FlameGame {
     super.update(dt);
     final run = _run;
     if (run == null || run.isOver) return;
-    run.tick(dt);
+    final attack = run.tick(dt);
+    _monster.windup = 1 - run.attackTimer / run.attackSeconds;
+    if (attack.happened) {
+      _monster.attack();
+      final at = Vector2(size.x / 2, size.y - 140);
+      if (attack.hits > 0) {
+        _hud.hurtFlash = 0.15;
+        HapticFeedback.heavyImpact();
+        add(HurtNumber(text: '-${attack.damage}', position: at));
+      }
+      if (attack.blocked > 0) {
+        add(HurtNumber(text: 'Blocked!', position: at, blocked: true));
+      }
+      if (attack.revived) {
+        add(
+          HurtNumber(
+            text: 'Second Wind!',
+            position: at - Vector2(0, 40),
+            blocked: true,
+          ),
+        );
+      }
+    }
     if (run.isOver) {
       lastRunWasBest = run.stage > meta.bestStage;
       lastRunShards = meta.finishRun(

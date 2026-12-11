@@ -1,0 +1,310 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/balance.dart';
+import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/meta.dart';
+import 'package:rogue_like/logic/run.dart';
+
+/// Monsters hit for exactly 10 every 1 second; the hero has 100 HP; the
+/// stage timer is long so HP is what ends the run.
+const combat = Balance(
+  baseMonsterHp: 30,
+  hpGrowthPerStage: 1,
+  bossEvery: 0,
+  baseTapDamage: 10,
+  damageSpread: 0,
+  critChance: 0,
+  stageSeconds: 60,
+  playerBaseHp: 100,
+  baseMonsterDamage: 10,
+  monsterDamageGrowthPerStage: 1,
+  monsterAttackSeconds: 1,
+  shopEvery: 0,
+);
+
+/// A run sitting in its first shop (after stage 1) with [cards] bought.
+Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
+  final run = Run(
+    balance: const Balance(
+      baseMonsterHp: 10,
+      hpGrowthPerStage: 1,
+      bossEvery: 0,
+      baseTapDamage: 10,
+      damageSpread: 0,
+      critChance: 0,
+      stageSeconds: 60,
+      baseGold: 10000,
+      goldGrowthPerStage: 1,
+      shopEvery: 1,
+      baseMonsterDamage: 20,
+      monsterDamageGrowthPerStage: 1,
+      monsterAttackSeconds: 1,
+      shopHealFraction: 0,
+    ),
+    meta: meta,
+    random: Random(3),
+  );
+  run.tap();
+  for (final card in cards) {
+    var guard = 0;
+    while (!run.shop!.offers.any((o) => o.card == card && !o.sold)) {
+      run.reroll();
+      if (++guard > 500) fail('never offered ${card.id}');
+    }
+    expect(run.buy(run.shop!.offers.indexWhere((o) => o.card == card)), true);
+  }
+  run.leaveShop();
+  return run;
+}
+
+void main() {
+  group('Balance', () {
+    test('monster damage grows 8% a stage, bosses hit harder', () {
+      const b = Balance.standard;
+      expect(b.monsterDamageForStage(1), 6);
+      expect(b.monsterDamageForStage(2), closeTo(6 * 1.08, 1e-9));
+      expect(b.monsterDamageForStage(4), lessThan(b.monsterDamageForStage(5)));
+      expect(
+        b.monsterDamageForStage(5),
+        closeTo(6 * pow(1.08, 4) * b.bossDamageMultiplier, 1e-9),
+      );
+      expect(b.bossDamageMultiplier, greaterThan(1));
+    });
+
+    test('monster damage grows slower than monster HP', () {
+      const b = Balance.standard;
+      expect(b.monsterDamageGrowthPerStage, lessThan(b.hpGrowthPerStage));
+    });
+  });
+
+  group('monster attacks', () {
+    test('the hero starts at full HP', () {
+      final run = Run(balance: combat);
+      expect(run.hp, 100);
+      expect(run.playerMaxHp, 100);
+    });
+
+    test('the monster attacks on its interval', () {
+      final run = Run(balance: combat);
+      expect(run.tick(0.9).happened, isFalse);
+      expect(run.hp, 100);
+      final hit = run.tick(0.2);
+      expect(hit.hits, 1);
+      expect(hit.damage, 10);
+      expect(run.hp, 90);
+      expect(run.damageTaken, 10);
+    });
+
+    test('a long frame can hold more than one attack', () {
+      final run = Run(balance: combat);
+      final hit = run.tick(3.5);
+      expect(hit.hits, 3);
+      expect(run.hp, 70);
+    });
+
+    test('HP 0 ends the run as a defeat', () {
+      final run = Run(balance: combat);
+      run.tick(9.99);
+      expect(run.isOver, isFalse);
+      expect(run.hp, 10);
+      run.tick(0.02);
+      expect(run.isOver, isTrue);
+      expect(run.endReason, RunEnd.defeated);
+      expect(run.hp, 0);
+      expect(run.tap(), TapResult.ignored);
+    });
+
+    test('the timer still ends the run', () {
+      final run = Run(
+        balance: const Balance(
+          bossEvery: 0,
+          stageSeconds: 5,
+          monsterAttackSeconds: 2,
+        ),
+      );
+      run.tick(5.1);
+      expect(run.isOver, isTrue);
+      expect(run.endReason, RunEnd.timeUp);
+      expect(run.hp, greaterThan(0));
+    });
+
+    test('killing the monster resets its attack timer', () {
+      final run = Run(balance: combat);
+      run.tick(0.9);
+      run.tap();
+      run.tap();
+      expect(run.tap().killed, isTrue);
+      expect(run.attackTimer, 1);
+      expect(run.tick(0.5).happened, isFalse);
+    });
+
+    test('no attacks while the shop is open', () {
+      final run = shopRun(const []);
+      final r = Run(balance: run.balance, random: Random(1));
+      r.tap();
+      expect(r.inShop, isTrue);
+      expect(r.tick(10).happened, isFalse);
+      expect(r.hp, r.playerMaxHp);
+    });
+
+    test('bosses hit harder than the stage before', () {
+      const b = Balance(
+        baseMonsterHp: 10,
+        hpGrowthPerStage: 1,
+        bossEvery: 2,
+        baseTapDamage: 10,
+        damageSpread: 0,
+        critChance: 0,
+        shopEvery: 0,
+        bossHpMultiplier: 1,
+      );
+      final run = Run(balance: b);
+      final normal = run.monsterDamage;
+      run.tap();
+      expect(run.isBoss, isTrue);
+      expect(run.monsterDamage, greaterThan(normal * 1.5));
+    });
+  });
+
+  group('shop heal', () {
+    test('opening a shop heals part of max HP', () {
+      final run = Run(
+        balance: const Balance(
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1,
+          bossEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+          shopEvery: 2,
+          baseMonsterDamage: 30,
+          monsterDamageGrowthPerStage: 1,
+          monsterAttackSeconds: 1,
+          shopHealFraction: 0.25,
+        ),
+      );
+      run.tick(1.5); // 100 -> 70
+      run.tap();
+      run.tick(1.5); // 70 -> 40
+      run.tap(); // shop opens, +25
+      expect(run.inShop, isTrue);
+      expect(run.hp, 65);
+    });
+  });
+
+  group('upgrades', () {
+    test('Thick Hide adds 5% max HP per level', () {
+      final p = MetaProgress(levels: {'thick_hide': 4});
+      final run = Run(balance: combat, meta: p.bonuses);
+      expect(run.playerMaxHp, 120);
+      expect(run.hp, 120);
+    });
+
+    test('Second Wind revives once at half HP', () {
+      final p = MetaProgress(levels: {'second_wind': 1});
+      final run = Run(balance: combat, meta: p.bonuses);
+      expect(run.revivesLeft, 1);
+      final hit = run.tick(10.01);
+      expect(hit.revived, isTrue);
+      expect(run.isOver, isFalse);
+      expect(run.hp, 50);
+      expect(run.revivesLeft, 0);
+      run.tick(5.01);
+      expect(run.isOver, isTrue);
+      expect(run.endReason, RunEnd.defeated);
+    });
+
+    test('Second Wind has one level', () {
+      expect(UpgradeCatalog.secondWind.maxLevel, 1);
+      final p = MetaProgress(shards: 1000);
+      expect(p.buy(UpgradeCatalog.secondWind), isTrue);
+      expect(p.buy(UpgradeCatalog.secondWind), isFalse);
+      expect(p.bonuses.revives, 1);
+    });
+  });
+
+  group('defensive cards', () {
+    test('Iron Skin: 15% less damage', () {
+      expect(shopRun(const []).monsterDamage, 20);
+      expect(shopRun(const [CardCatalog.ironSkin]).monsterDamage, 17);
+    });
+
+    test('damage reduction is capped', () {
+      final run = shopRun(List.filled(8, CardCatalog.ironSkin));
+      expect(run.damageReduction, run.balance.maxDamageReduction);
+      expect(run.monsterDamage, 5);
+    });
+
+    test('Greedy Gauntlet and Iron Skin both apply', () {
+      final run = shopRun(const [
+        CardCatalog.greedyGauntlet,
+        CardCatalog.ironSkin,
+      ]);
+      expect(run.monsterDamage, (20 * 1.15 * 0.85).round());
+    });
+
+    test('Vital Charm: +30 max HP, and heals that much', () {
+      final run = shopRun(const []);
+      run.tick(1.01); // 100 -> 80
+      expect(run.hp, 80);
+      final charmed = shopRun(const [CardCatalog.vitalCharm]);
+      expect(charmed.playerMaxHp, 130);
+      expect(charmed.hp, 130);
+    });
+
+    test('Troll Blood heals 8% of max HP after a kill', () {
+      final run = shopRun(const [CardCatalog.trollBlood]);
+      run.tick(1.01); // 100 -> 80
+      run.tap(); // kill -> +8
+      expect(run.hp, 88);
+      expect(run.healed, 8);
+    });
+
+    test('Buckler blocks the first hit of every stage', () {
+      final run = shopRun(const [CardCatalog.buckler]);
+      expect(run.blocksLeft, 1);
+      final first = run.tick(1.01);
+      expect(first.blocked, 1);
+      expect(first.hits, 0);
+      expect(run.hp, 100);
+      expect(run.tick(1).hits, 1);
+      expect(run.hp, 80);
+    });
+
+    test('there are defensive cards in the shop pool', () {
+      expect(
+        CardCatalog.all.where((c) => c.type == CardType.armor).length,
+        greaterThanOrEqualTo(3),
+      );
+      expect(CardCatalog.all.any((c) => c.healOnKill > 0), isTrue);
+      expect(CardCatalog.all.any((c) => c.blocksPerStage > 0), isTrue);
+    });
+  });
+
+  group('saves', () {
+    test('a save from 0.3 (before HP upgrades) still loads', () {
+      final p = MetaProgress.fromJson({
+        'shards': 42,
+        'bestStage': 11,
+        'runs': 6,
+        'levels': {'sharpened_edge': 3, 'patience': 2, 'head_start': 1},
+      });
+      expect(p.shards, 42);
+      expect(p.levelOf(UpgradeCatalog.sharpenedEdge), 3);
+      expect(p.levelOf(UpgradeCatalog.thickHide), 0);
+      expect(p.levelOf(UpgradeCatalog.secondWind), 0);
+      expect(p.bonuses.maxHpBonus, 0);
+      expect(p.bonuses.revives, 0);
+      final run = Run(meta: p.bonuses);
+      expect(run.hp, 100);
+    });
+
+    test('new upgrades round-trip through JSON', () {
+      final p = MetaProgress(levels: {'thick_hide': 2, 'second_wind': 1});
+      final back = MetaProgress.fromJson(p.toJson());
+      expect(back.levelOf(UpgradeCatalog.thickHide), 2);
+      expect(back.levelOf(UpgradeCatalog.secondWind), 1);
+    });
+  });
+}

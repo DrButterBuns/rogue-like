@@ -19,6 +19,15 @@ class Monster extends PositionComponent with TapCallbacks {
   double _squash = 0; // 0..1, how squashed from the last hit
   double _spawn = 1; // 0..1, pop-in animation progress
   double _time = 0;
+  double _lunge = 0; // 0..1, the monster lunging at the hero
+
+  /// 0..1, how close the next attack is. Set by the game every frame.
+  double windup = 0;
+
+  /// Visual for the monster hitting the hero.
+  void attack() {
+    _lunge = 1;
+  }
 
   /// Show the monster for a new stage (pops in).
   void showStage(int stage, {required bool isBoss}) {
@@ -53,6 +62,7 @@ class Monster extends PositionComponent with TapCallbacks {
     _hitFlash = max(0, _hitFlash - dt);
     _squash = max(0, _squash - dt * 6);
     _spawn = min(1, _spawn + dt * 4);
+    _lunge = max(0, _lunge - dt * 4);
   }
 
   Color get _bodyColor {
@@ -72,8 +82,13 @@ class Monster extends PositionComponent with TapCallbacks {
     final s = _spawn;
     final pop = s < 1 ? 1.15 * sin(s * pi / 2) + 0.15 * (1 - s) : 1.0;
     final bob = sin(_time * 3) * 0.02;
-    final sx = pop * (1 + _squash * 0.12 + bob);
-    final sy = pop * (1 - _squash * 0.12 - bob);
+    // Swells in the last quarter before a hit, then lunges forward.
+    final swell = windup > 0.75 ? (windup - 0.75) * 0.3 : 0.0;
+    final lunge = sin(_lunge * pi) * 0.18;
+    final grow = 1 + swell + lunge;
+    final sx = pop * grow * (1 + _squash * 0.12 + bob);
+    final sy = pop * grow * (1 - _squash * 0.12 - bob);
+    canvas.translate(0, lunge * h * 0.4);
     canvas.scale(sx, sy);
 
     final r = w * 0.42;

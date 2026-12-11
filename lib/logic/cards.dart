@@ -21,6 +21,7 @@ enum Rarity {
 enum CardType {
   hero('Hero'),
   weapon('Weapon'),
+  armor('Armor'),
   trinket('Trinket');
 
   const CardType(this.label);
@@ -42,6 +43,11 @@ class CardDef {
     this.bonusSeconds = 0,
     this.goldBonus = 0,
     this.echoEvery = 0,
+    this.damageTakenBonus = 0,
+    this.damageReduction = 0,
+    this.bonusMaxHp = 0,
+    this.healOnKill = 0,
+    this.blocksPerStage = 0,
   });
 
   final String id;
@@ -73,6 +79,22 @@ class CardDef {
 
   /// Every Nth tap hits twice (0 = off).
   final int echoEvery;
+
+  /// +0.15 means the hero takes 15% more damage (a curse).
+  final double damageTakenBonus;
+
+  /// 0.15 means monster hits deal 15% less. Stacks additively, capped by
+  /// [Balance.maxDamageReduction].
+  final double damageReduction;
+
+  /// Extra max HP (also heals that much when bought).
+  final double bonusMaxHp;
+
+  /// Share of max HP healed after every kill (0.08 = 8%).
+  final double healOnKill;
+
+  /// Monster hits fully blocked at the start of every stage.
+  final int blocksPerStage;
 
   @override
   String toString() => 'CardDef($id)';
@@ -145,18 +167,54 @@ class CardCatalog {
     bossDamageBonus: 0.4,
   );
 
-  /// Vault card: 03 Content/Cards/Greedy Gauntlet. The vault's downside is
-  /// "+15% damage taken", but monsters don't hit back yet, so for now it
-  /// costs 2 seconds off every stage timer instead.
+  /// Vault card: 03 Content/Cards/Greedy Gauntlet.
   static const greedyGauntlet = CardDef(
     id: 'greedy_gauntlet',
     name: 'Greedy Gauntlet',
-    description: '+50% gold from kills, but -2 seconds on every stage timer.',
+    description: '+50% gold from kills, but you take +15% damage.',
     rarity: Rarity.rare,
     type: CardType.trinket,
     unique: true,
     goldBonus: 0.5,
-    bonusSeconds: -2,
+    damageTakenBonus: 0.15,
+  );
+
+  static const ironSkin = CardDef(
+    id: 'iron_skin',
+    name: 'Iron Skin',
+    description: 'Take 15% less damage.',
+    rarity: Rarity.common,
+    type: CardType.armor,
+    damageReduction: 0.15,
+  );
+
+  static const trollBlood = CardDef(
+    id: 'troll_blood',
+    name: 'Troll Blood',
+    description: 'Heal 8% of max HP after every kill.',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    healOnKill: 0.08,
+  );
+
+  static const vitalCharm = CardDef(
+    id: 'vital_charm',
+    name: 'Vital Charm',
+    description: '+30 max HP.',
+    rarity: Rarity.common,
+    type: CardType.armor,
+    bonusMaxHp: 30,
+  );
+
+  /// The vault's Armor example: "Block the first hit each stage".
+  static const buckler = CardDef(
+    id: 'buckler',
+    name: 'Buckler',
+    description: 'Block the first monster hit every stage.',
+    rarity: Rarity.uncommon,
+    type: CardType.armor,
+    unique: true,
+    blocksPerStage: 1,
   );
 
   static const ogreGrip = CardDef(
@@ -178,6 +236,10 @@ class CardCatalog {
     giantSlayer,
     greedyGauntlet,
     ogreGrip,
+    ironSkin,
+    trollBlood,
+    vitalCharm,
+    buckler,
   ];
 
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
@@ -205,13 +267,25 @@ class CardStats {
     this.bonusSeconds = 0,
     this.goldBonus = 0,
     this.echoEvery = 0,
+    this.damageTakenBonus = 0,
+    this.damageReduction = 0,
+    this.bonusMaxHp = 0,
+    this.healOnKill = 0,
+    this.blocksPerStage = 0,
   });
 
   factory CardStats.of(Iterable<CardDef> cards) {
     var damage = 0.0, boss = 0.0, crit = 0.0, critMult = 0.0;
     var seconds = 0.0, gold = 0.0;
     var echo = 0;
+    var taken = 0.0, reduction = 0.0, maxHp = 0.0, heal = 0.0;
+    var blocks = 0;
     for (final c in cards) {
+      taken += c.damageTakenBonus;
+      reduction += c.damageReduction;
+      maxHp += c.bonusMaxHp;
+      heal += c.healOnKill;
+      blocks += c.blocksPerStage;
       damage += c.damageBonus;
       boss += c.bossDamageBonus;
       crit += c.critChanceBonus;
@@ -230,6 +304,11 @@ class CardStats {
       bonusSeconds: seconds,
       goldBonus: gold,
       echoEvery: echo,
+      damageTakenBonus: taken,
+      damageReduction: reduction,
+      bonusMaxHp: maxHp,
+      healOnKill: heal,
+      blocksPerStage: blocks,
     );
   }
 
@@ -242,4 +321,9 @@ class CardStats {
   final double bonusSeconds;
   final double goldBonus;
   final int echoEvery;
+  final double damageTakenBonus;
+  final double damageReduction;
+  final double bonusMaxHp;
+  final double healOnKill;
+  final int blocksPerStage;
 }

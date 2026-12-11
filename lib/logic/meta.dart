@@ -31,6 +31,8 @@ class UpgradeDef {
     this.secondsPerLevel = 0,
     this.startingGoldPerLevel = 0,
     this.goldBonusPerLevel = 0,
+    this.maxHpPerLevel = 0,
+    this.revivesPerLevel = 0,
   });
 
   final String id;
@@ -51,6 +53,12 @@ class UpgradeDef {
   final double secondsPerLevel;
   final int startingGoldPerLevel;
   final double goldBonusPerLevel;
+
+  /// +0.05 means +5% max HP per level.
+  final double maxHpPerLevel;
+
+  /// Times per run the hero gets back up at 0 HP.
+  final int revivesPerLevel;
 
   /// Shards to go from [level] to [level] + 1.
   int costAt(int level) => (baseCost * pow(costGrowth, level)).round();
@@ -117,10 +125,34 @@ class UpgradeCatalog {
     describe: (l) => '+${_pct(0.05 * l)} gold from kills',
   );
 
+  /// Vault: Thick Hide, +5% max HP per level, max 20.
+  static final thickHide = UpgradeDef(
+    id: 'thick_hide',
+    name: 'Thick Hide',
+    maxLevel: 20,
+    baseCost: 5,
+    costGrowth: 1.25,
+    maxHpPerLevel: 0.05,
+    describe: (l) => '+${_pct(0.05 * l)} max HP',
+  );
+
+  /// Vault: Second Wind, 1 revive per run, max 1.
+  static final secondWind = UpgradeDef(
+    id: 'second_wind',
+    name: 'Second Wind',
+    maxLevel: 1,
+    baseCost: 40,
+    costGrowth: 1,
+    revivesPerLevel: 1,
+    describe: (l) => 'Once per run, get back up at 50% HP',
+  );
+
   static final all = <UpgradeDef>[
     sharpenedEdge,
+    thickHide,
     luckyStrike,
     patience,
+    secondWind,
     headStart,
     deepPockets,
   ];
@@ -141,6 +173,8 @@ class MetaBonuses {
     this.bonusSeconds = 0,
     this.startingGold = 0,
     this.goldBonus = 0,
+    this.maxHpBonus = 0,
+    this.revives = 0,
   });
 
   static const none = MetaBonuses();
@@ -151,6 +185,12 @@ class MetaBonuses {
   final double bonusSeconds;
   final int startingGold;
   final double goldBonus;
+
+  /// +0.10 means +10% max HP.
+  final double maxHpBonus;
+
+  /// Revives per run (Second Wind).
+  final int revives;
 }
 
 /// The player's saved Shards and upgrade levels.
@@ -227,9 +267,12 @@ class MetaProgress {
 
   MetaBonuses get bonuses {
     var damage = 0.0, crit = 0.0, seconds = 0.0, goldBonus = 0.0;
-    var startGold = 0;
+    var startGold = 0, revives = 0;
+    var maxHp = 0.0;
     for (final u in UpgradeCatalog.all) {
       final l = levelOf(u);
+      maxHp += u.maxHpPerLevel * l;
+      revives += u.revivesPerLevel * l;
       damage += u.damagePerLevel * l;
       crit += u.critChancePerLevel * l;
       seconds += u.secondsPerLevel * l;
@@ -242,6 +285,8 @@ class MetaProgress {
       bonusSeconds: seconds,
       startingGold: startGold,
       goldBonus: goldBonus,
+      maxHpBonus: maxHp,
+      revives: revives,
     );
   }
 

@@ -64,8 +64,24 @@ class Hud extends PositionComponent {
     ),
   );
 
+  static final _smallText = TextPaint(
+    style: const TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFFB0BEC5),
+    ),
+  );
+
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
+
+  /// Seconds of white flash left on the hero HP bar after a hit.
+  double hurtFlash = 0;
+
+  @override
+  void update(double dt) {
+    if (hurtFlash > 0) hurtFlash -= dt;
+  }
 
   @override
   void render(Canvas canvas) {
@@ -144,9 +160,53 @@ class Hud extends PositionComponent {
       anchor: Anchor.center,
     );
 
+    // Monster attack wind-up: fills as the next hit gets closer.
+    final windY = hpY + 28;
+    final wind = (1 - run.attackTimer / run.attackSeconds).clamp(0.0, 1.0);
+    _bar(
+      canvas,
+      Rect.fromLTWH(left + barW * 0.2, windY, barW * 0.6, 6),
+      wind,
+      wind > 0.75 ? const Color(0xFFFF5252) : const Color(0xFFFF8A65),
+    );
+    _smallText.render(
+      canvas,
+      run.blocksLeft > 0
+          ? 'Hits for ${run.monsterDamage}  ·  Block ready'
+          : 'Hits for ${run.monsterDamage}',
+      Vector2(w / 2, windY + 10),
+      anchor: Anchor.topCenter,
+    );
+
+    // Hero HP bar, near the bottom.
+    final statsY = game.size.y - 52;
+    final heroY = statsY - 64;
+    final heroFrac = (run.hp / run.playerMaxHp).clamp(0.0, 1.0);
+    final heroColor = heroFrac > 0.5
+        ? const Color(0xFFEF5350)
+        : heroFrac > 0.25
+        ? const Color(0xFFFF7043)
+        : const Color(0xFFFF1744);
+    // Flash the bar white right after a hit.
+    final flash = hurtFlash > 0 ? const Color(0xFFFFFFFF) : heroColor;
+    _bar(canvas, Rect.fromLTWH(left, heroY, barW, 24), heroFrac, flash);
+    _barText.render(
+      canvas,
+      'HP ${run.hp} / ${run.playerMaxHp}',
+      Vector2(w / 2, heroY + 12),
+      anchor: Anchor.center,
+    );
+    if (run.revivesLeft > 0) {
+      _smallText.render(
+        canvas,
+        'Second Wind ready',
+        Vector2(w / 2, heroY - 4),
+        anchor: Anchor.bottomCenter,
+      );
+    }
+
     // Attack and crit chance, bottom of the screen, so the effect of cards
     // and upgrades is visible.
-    final statsY = game.size.y - 52;
     _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.3, statsY);
     _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.7, statsY);
   }

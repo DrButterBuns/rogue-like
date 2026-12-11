@@ -23,6 +23,15 @@ class Balance {
     this.priceGrowthPerShop = 0.12,
     this.rerollBaseCost = 10,
     this.rerollCostStep = 10,
+    this.playerBaseHp = 100,
+    this.baseMonsterDamage = 6,
+    this.monsterDamageGrowthPerStage = 1.08,
+    this.bossDamageMultiplier = 2,
+    this.monsterAttackSeconds = 2,
+    this.bossAttackSeconds = 2,
+    this.shopHealFraction = 0.25,
+    this.secondWindHealFraction = 0.5,
+    this.maxDamageReduction = 0.75,
   });
 
   /// HP of the stage 1 monster.
@@ -83,6 +92,36 @@ class Balance {
   /// Each further reroll in the same shop costs this much more.
   final int rerollCostStep;
 
+  /// The hero's max HP before upgrades and cards.
+  final double playerBaseHp;
+
+  /// Damage of one stage 1 monster attack.
+  final double baseMonsterDamage;
+
+  /// Monster damage is multiplied by this every stage. Slower than HP
+  /// growth (vault: Balance & Formulas, `base_dmg x 1.08^(stage-1)`).
+  final double monsterDamageGrowthPerStage;
+
+  /// Bosses hit this many times harder.
+  final double bossDamageMultiplier;
+
+  /// Seconds between attacks of a normal monster. The first attack comes
+  /// this long after the monster appears.
+  final double monsterAttackSeconds;
+
+  /// Seconds between boss attacks.
+  final double bossAttackSeconds;
+
+  /// Share of max HP healed when a shop opens (vault: Special Rooms, the
+  /// shop "plus maybe a heal").
+  final double shopHealFraction;
+
+  /// Second Wind brings the hero back with this share of max HP.
+  final double secondWindHealFraction;
+
+  /// Damage reduction from cards never goes above this.
+  final double maxDamageReduction;
+
   static const standard = Balance();
 
   bool isBossStage(int stage) => bossEvery > 0 && stage % bossEvery == 0;
@@ -119,4 +158,19 @@ class Balance {
   /// Price of a card with [basePrice] at the [shopNumber]th shop (from 1).
   int cardPrice(int basePrice, int shopNumber) =>
       (basePrice * (1 + priceGrowthPerShop * (shopNumber - 1))).round();
+
+  /// Damage of one monster attack on [stage], before card effects.
+  double monsterDamageForStage(int stage) {
+    assert(stage >= 1);
+    var dmg = baseMonsterDamage;
+    for (var i = 1; i < stage; i++) {
+      dmg *= monsterDamageGrowthPerStage;
+    }
+    if (isBossStage(stage)) dmg *= bossDamageMultiplier;
+    return dmg;
+  }
+
+  /// Seconds between monster attacks on [stage].
+  double attackSecondsForStage(int stage) =>
+      isBossStage(stage) ? bossAttackSeconds : monsterAttackSeconds;
 }

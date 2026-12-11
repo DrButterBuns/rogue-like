@@ -25,10 +25,10 @@ A roguelike tapper for phones, built with Flutter and the Flame game engine.
 | Echo Strike | Uncommon | Every 10th tap hits twice |
 | Brutal Edge | Uncommon | Crits deal x2.5 instead of x2 |
 | Giant Slayer | Uncommon | +40% damage against bosses |
-| Greedy Gauntlet | Rare | +50% gold, but -2 seconds on every stage timer |
+| Greedy Gauntlet | Rare | +50% gold, but you take +15% damage |
 | Ogre Grip | Rare | +40% tap damage |
 
-Whetstone, Echo Strike and Greedy Gauntlet come from the design vault. Monsters don't attack yet, so Greedy Gauntlet's downside is a shorter timer instead of extra damage taken.
+Whetstone, Echo Strike and Greedy Gauntlet come from the design vault. Greedy Gauntlet's downside was a shorter timer until monsters could attack (Milestone 4).
 
 Cards are defined in `lib/logic/cards.dart`; gold and shop numbers are in `lib/logic/balance.dart`.
 
@@ -47,6 +47,26 @@ Cards are defined in `lib/logic/cards.dart`; gold and shop numbers are in `lib/l
 | Deep Pockets | +5% gold from kills | 10 | 6 (x1.3) |
 
 Upgrades are in `lib/logic/meta.dart`. Also new: the bottom of the combat screen shows current attack and crit chance, the shop groups duplicate cards ("Whetstone x2"), and the bottom-left corner shows the build (version from `pubspec.yaml`, the deploy run number and the commit hash, filled in by the deploy workflow; local builds say "dev build").
+
+## Milestone 4: monsters fight back
+
+- The hero has 100 HP (bar at the bottom of the combat screen). Monsters attack every 2 seconds; the small bar under the monster's HP fills up before each hit and the monster swells and lunges.
+- Monster damage is `6 x 1.08^(stage-1)` (vault: Balance & Formulas). Bosses hit 2x harder.
+- The run ends when HP hits 0 ("You were defeated") or the stage timer runs out ("Out of time"). HP carries over between stages; opening a shop heals 25% of max HP.
+
+| New card | Rarity | Effect |
+|---|---|---|
+| Iron Skin | Common Armor | Take 15% less damage (stacks, capped at 75%) |
+| Troll Blood | Common Hero | Heal 8% of max HP after every kill |
+| Vital Charm | Common Armor | +30 max HP |
+| Buckler | Uncommon Armor | Block the first monster hit every stage (one per run) |
+
+| New upgrade | Per level | Max | First level costs |
+|---|---|---|---|
+| Thick Hide | +5% max HP | 20 | 5 (x1.25) |
+| Second Wind | Once per run, get back up at 50% HP | 1 | 40 |
+
+Combat numbers are in `lib/logic/balance.dart`. Saves from 0.3 load unchanged (new upgrades start at level 0).
 
 All art is drawn with shapes in code.
 
