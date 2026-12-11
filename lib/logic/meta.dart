@@ -1,5 +1,5 @@
-/// Permanent progress between runs: Shards (the meta currency) and the
-/// upgrades they buy (vault: 02 Systems/Meta Currency, Permanent Upgrades).
+/// Permanent progress between runs: Shards (the meta currency), the armor
+/// they buy through chests, and companions (vault: 02 Systems/Meta Currency).
 ///
 /// Plain Dart. Saving to the device is done elsewhere through [toJson] and
 /// [MetaProgress.fromJson].
@@ -7,6 +7,7 @@ library;
 
 import 'dart:math';
 
+import 'armor.dart';
 import 'companions.dart';
 
 /// Shards paid out when a run ends.
@@ -18,158 +19,7 @@ int shardsForRun({required int stageReached, required int bossesKilled}) {
   return max(1, base + 5 * bossesKilled);
 }
 
-/// One permanent upgrade. Each level adds the same amount; each level costs
-/// [costGrowth] times the one before.
-class UpgradeDef {
-  const UpgradeDef({
-    required this.id,
-    required this.name,
-    required this.maxLevel,
-    required this.baseCost,
-    required this.costGrowth,
-    required this.describe,
-    this.damagePerLevel = 0,
-    this.critChancePerLevel = 0,
-    this.attackSlowPerLevel = 0,
-    this.startingGoldPerLevel = 0,
-    this.goldBonusPerLevel = 0,
-    this.maxHpPerLevel = 0,
-    this.revivesPerLevel = 0,
-  });
-
-  final String id;
-  final String name;
-  final int maxLevel;
-
-  /// Cost of the first level.
-  final int baseCost;
-
-  /// Each level costs this many times the previous one.
-  final double costGrowth;
-
-  /// Text for the total effect at a given level, e.g. "+15% tap damage".
-  final String Function(int level) describe;
-
-  final double damagePerLevel;
-  final double critChancePerLevel;
-
-  /// 0.03 means monsters attack 3% slower per level.
-  final double attackSlowPerLevel;
-  final int startingGoldPerLevel;
-  final double goldBonusPerLevel;
-
-  /// +0.05 means +5% max HP per level.
-  final double maxHpPerLevel;
-
-  /// Times per run the hero gets back up at 0 HP.
-  final int revivesPerLevel;
-
-  /// Shards to go from [level] to [level] + 1.
-  int costAt(int level) => (baseCost * pow(costGrowth, level)).round();
-
-  @override
-  String toString() => 'UpgradeDef($id)';
-}
-
-String _pct(double v) => '${(v * 100).round()}%';
-
-class UpgradeCatalog {
-  /// Vault: Sharpened Edge, +5% tap damage per level, max 20.
-  static final sharpenedEdge = UpgradeDef(
-    id: 'sharpened_edge',
-    name: 'Sharpened Edge',
-    maxLevel: 20,
-    baseCost: 5,
-    costGrowth: 1.25,
-    damagePerLevel: 0.05,
-    describe: (l) => '+${_pct(0.05 * l)} tap damage',
-  );
-
-  static final luckyStrike = UpgradeDef(
-    id: 'lucky_strike',
-    name: 'Lucky Strike',
-    maxLevel: 10,
-    baseCost: 8,
-    costGrowth: 1.35,
-    critChancePerLevel: 0.01,
-    describe: (l) => '+${_pct(0.01 * l)} crit chance',
-  );
-
-  /// Was "+0.5s on the stage timer" until the timer was removed in 0.5.
-  /// Same id, so levels already bought carry over with the new effect.
-  static final patience = UpgradeDef(
-    id: 'patience',
-    name: 'Patience',
-    maxLevel: 10,
-    baseCost: 10,
-    costGrowth: 1.4,
-    attackSlowPerLevel: 0.03,
-    describe: (l) => 'Monsters attack ${_pct(0.03 * l)} slower',
-  );
-
-  /// Vault: Head Start, start runs with extra gold, max 10.
-  static final headStart = UpgradeDef(
-    id: 'head_start',
-    name: 'Head Start',
-    maxLevel: 10,
-    baseCost: 6,
-    costGrowth: 1.3,
-    startingGoldPerLevel: 15,
-    describe: (l) => 'Start runs with ${15 * l} gold',
-  );
-
-  /// Vault: Deep Pockets, +5% gold from kills, max 10.
-  static final deepPockets = UpgradeDef(
-    id: 'deep_pockets',
-    name: 'Deep Pockets',
-    maxLevel: 10,
-    baseCost: 6,
-    costGrowth: 1.3,
-    goldBonusPerLevel: 0.05,
-    describe: (l) => '+${_pct(0.05 * l)} gold from kills',
-  );
-
-  /// Vault: Thick Hide, +5% max HP per level, max 20.
-  static final thickHide = UpgradeDef(
-    id: 'thick_hide',
-    name: 'Thick Hide',
-    maxLevel: 20,
-    baseCost: 5,
-    costGrowth: 1.25,
-    maxHpPerLevel: 0.05,
-    describe: (l) => '+${_pct(0.05 * l)} max HP',
-  );
-
-  /// Vault: Second Wind, 1 revive per run, max 1.
-  static final secondWind = UpgradeDef(
-    id: 'second_wind',
-    name: 'Second Wind',
-    maxLevel: 1,
-    baseCost: 40,
-    costGrowth: 1,
-    revivesPerLevel: 1,
-    describe: (l) => 'Once per run, get back up at 50% HP',
-  );
-
-  static final all = <UpgradeDef>[
-    sharpenedEdge,
-    thickHide,
-    luckyStrike,
-    patience,
-    secondWind,
-    headStart,
-    deepPockets,
-  ];
-
-  static UpgradeDef? byId(String id) {
-    for (final u in all) {
-      if (u.id == id) return u;
-    }
-    return null;
-  }
-}
-
-/// What all owned upgrades add to a run.
+/// What the worn armor adds to a run.
 class MetaBonuses {
   const MetaBonuses({
     this.damageBonus = 0,
@@ -195,35 +45,41 @@ class MetaBonuses {
   /// +0.10 means +10% max HP.
   final double maxHpBonus;
 
-  /// Revives per run (Second Wind).
+  /// Revives per run (Phoenix Feather).
   final int revives;
 }
 
-/// The player's saved Shards and upgrade levels.
+/// The player's saved Shards, armor and companions.
 class MetaProgress {
   MetaProgress({
     this.shards = 0,
     this.bestStage = 0,
     this.runs = 0,
-    Map<String, int>? levels,
+    Iterable<ArmorDef> armor = const [],
+    Iterable<ArmorDef> equipped = const [],
     Map<String, int>? companionLevels,
     String? activeCompanion,
-  }) : _levels = {...?levels},
+    this.upgradeRefund = 0,
+  }) : _armor = {...armor},
        _companionLevels = {...?companionLevels} {
+    for (final a in equipped) {
+      equip(a);
+    }
     selectCompanion(CompanionCatalog.byId(activeCompanion));
   }
 
   factory MetaProgress.fromJson(Map<String, dynamic> json) {
-    final levels = <String, int>{};
-    final raw = json['levels'];
-    if (raw is Map) {
-      raw.forEach((k, v) {
-        final def = UpgradeCatalog.byId('$k');
-        if (def != null && v is num) {
-          levels[def.id] = v.toInt().clamp(0, def.maxLevel);
-        }
-      });
+    // Saves from before 0.7 have upgrade levels instead of armor: give back
+    // every Shard spent on them so they can go into chests.
+    final rawLevels = json['levels'];
+    final refund = rawLevels is Map ? LegacyUpgrade.refundFor(rawLevels) : 0;
+    List<ArmorDef> armorList(String key) {
+      final raw = json[key];
+      if (raw is! List) return const [];
+      return [for (final id in raw) ?ArmorCatalog.byId('$id')];
     }
+
+    final equippedRaw = json['equipped'];
     final companionLevels = <String, int>{};
     final rawCompanions = json['companions'];
     if (rawCompanions is Map) {
@@ -238,10 +94,15 @@ class MetaProgress {
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
     return MetaProgress(
-      shards: max(0, intOf('shards')),
+      shards: max(0, intOf('shards')) + refund,
       bestStage: max(0, intOf('bestStage')),
       runs: max(0, intOf('runs')),
-      levels: levels,
+      armor: armorList('armor'),
+      equipped: [
+        if (equippedRaw is Map)
+          for (final id in equippedRaw.values) ?ArmorCatalog.byId('$id'),
+      ],
+      upgradeRefund: refund,
       companionLevels: companionLevels,
       activeCompanion: active is String ? active : null,
     );
@@ -255,7 +116,79 @@ class MetaProgress {
   /// Runs finished.
   int runs;
 
-  final Map<String, int> _levels;
+  /// Shards given back for old upgrades when this was loaded (0 if the save
+  /// had none). Not saved: the next save has no upgrades left.
+  final int upgradeRefund;
+
+  /// Armor owned.
+  final Set<ArmorDef> _armor;
+
+  /// Armor worn, one per slot.
+  final Map<ArmorSlot, ArmorDef> _equipped = {};
+
+  bool ownsArmor(ArmorDef a) => _armor.contains(a);
+
+  /// Armor owned, in catalog order.
+  List<ArmorDef> get armor => [
+    for (final a in ArmorCatalog.all)
+      if (_armor.contains(a)) a,
+  ];
+
+  /// What is worn in [slot], or null.
+  ArmorDef? equippedIn(ArmorSlot slot) => _equipped[slot];
+
+  bool isEquipped(ArmorDef a) => _equipped[a.slot] == a;
+
+  /// Wears [a] in its slot. Ignored if it isn't owned.
+  void equip(ArmorDef a) {
+    if (ownsArmor(a)) _equipped[a.slot] = a;
+  }
+
+  /// Takes off whatever is in [slot].
+  void unequip(ArmorSlot slot) => _equipped.remove(slot);
+
+  bool canBuyChest(ChestDef c) => c.cost <= shards;
+
+  /// Pays for [chest] and opens it. New pieces are kept and worn if their
+  /// slot is empty or they are rarer than what is worn; pieces already owned
+  /// are salvaged for Shards. Returns null if there aren't enough Shards.
+  ChestOpening? openChest(ChestDef chest, Random random) {
+    if (!canBuyChest(chest)) return null;
+    shards -= chest.cost;
+    final drops = <ChestDrop>[];
+    for (final a in chest.roll(random)) {
+      if (ownsArmor(a)) {
+        shards += a.rarity.salvageShards;
+        drops.add(
+          ChestDrop(
+            armor: a,
+            isNew: false,
+            equipped: false,
+            salvage: a.rarity.salvageShards,
+          ),
+        );
+        continue;
+      }
+      _armor.add(a);
+      final worn = _equipped[a.slot];
+      final wear = worn == null || a.rarity.index > worn.rarity.index;
+      if (wear) _equipped[a.slot] = a;
+      drops.add(ChestDrop(armor: a, isNew: true, equipped: false, salvage: 0));
+    }
+    // A later piece from the same chest may have replaced an earlier one,
+    // so mark what is worn once everything is out.
+    return ChestOpening(chest, [
+      for (final d in drops)
+        d.isNew
+            ? ChestDrop(
+                armor: d.armor,
+                isNew: true,
+                equipped: isEquipped(d.armor),
+                salvage: 0,
+              )
+            : d,
+    ]);
+  }
 
   /// Owned companions and their levels (missing = locked).
   final Map<String, int> _companionLevels;
@@ -324,26 +257,6 @@ class MetaProgress {
     return c == null ? null : ActiveCompanion(c, companionLevel(c));
   }
 
-  int levelOf(UpgradeDef u) => _levels[u.id] ?? 0;
-  bool isMaxed(UpgradeDef u) => levelOf(u) >= u.maxLevel;
-
-  /// Cost of the next level, or null if maxed.
-  int? nextCost(UpgradeDef u) => isMaxed(u) ? null : u.costAt(levelOf(u));
-
-  bool canBuy(UpgradeDef u) {
-    final cost = nextCost(u);
-    return cost != null && cost <= shards;
-  }
-
-  /// Buys the next level of [u]. Returns false if maxed or too expensive.
-  bool buy(UpgradeDef u) {
-    final cost = nextCost(u);
-    if (cost == null || cost > shards) return false;
-    shards -= cost;
-    _levels[u.id] = levelOf(u) + 1;
-    return true;
-  }
-
   /// Records a finished run and pays out its Shards. Returns the payout.
   int finishRun({required int stageReached, required int bossesKilled}) {
     final earned = shardsForRun(
@@ -360,15 +273,14 @@ class MetaProgress {
     var damage = 0.0, crit = 0.0, slow = 0.0, goldBonus = 0.0;
     var startGold = 0, revives = 0;
     var maxHp = 0.0;
-    for (final u in UpgradeCatalog.all) {
-      final l = levelOf(u);
-      maxHp += u.maxHpPerLevel * l;
-      revives += u.revivesPerLevel * l;
-      damage += u.damagePerLevel * l;
-      crit += u.critChancePerLevel * l;
-      slow += u.attackSlowPerLevel * l;
-      startGold += u.startingGoldPerLevel * l;
-      goldBonus += u.goldBonusPerLevel * l;
+    for (final a in _equipped.values) {
+      maxHp += a.maxHpBonus;
+      revives += a.revives;
+      damage += a.damageBonus;
+      crit += a.critChanceBonus;
+      slow += a.attackSlow;
+      startGold += a.startingGold;
+      goldBonus += a.goldBonus;
     }
     return MetaBonuses(
       damageBonus: damage,
@@ -385,10 +297,8 @@ class MetaProgress {
     'shards': shards,
     'bestStage': bestStage,
     'runs': runs,
-    'levels': {
-      for (final e in _levels.entries)
-        if (e.value > 0) e.key: e.value,
-    },
+    'armor': [for (final a in armor) a.id],
+    'equipped': {for (final e in _equipped.entries) e.key.name: e.value.id},
     'companions': {..._companionLevels},
     if (_active != null) 'activeCompanion': _active!.id,
   };

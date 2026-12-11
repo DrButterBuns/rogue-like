@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/meta_store.dart';
+import '../logic/armor.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
@@ -21,15 +22,20 @@ class TapperGame extends FlameGame {
   static const startOverlay = 'start';
   static const runOverOverlay = 'runOver';
   static const shopOverlay = 'shop';
-  static const upgradesOverlay = 'upgrades';
+  static const armoryOverlay = 'armory';
   static const companionsOverlay = 'companions';
 
-  TapperGame({MetaStore? store}) : store = store ?? PrefsMetaStore();
+  TapperGame({MetaStore? store, Random? random})
+    : store = store ?? PrefsMetaStore(),
+      random = random ?? Random();
 
-  /// Where Shards and upgrade levels are saved between sessions.
+  /// Rolls chest drops.
+  final Random random;
+
+  /// Where Shards, armor and companions are saved between sessions.
   final MetaStore store;
 
-  /// Shards, upgrade levels and best stage. Loaded in [onLoad].
+  /// Shards, armor, companions and best stage. Loaded in [onLoad].
   MetaProgress meta = MetaProgress();
 
   /// Bumped whenever [meta] changes, so screens showing Shards redraw.
@@ -50,7 +56,7 @@ class TapperGame extends FlameGame {
   /// Companions freed by bosses during the run that just ended.
   List<CompanionDef> lastRunFound = const [];
 
-  /// The overlay to go back to when the upgrades or companions screen
+  /// The overlay to go back to when the armory or companions screen
   /// closes.
   String _returnTo = startOverlay;
 
@@ -69,6 +75,9 @@ class TapperGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     meta = await store.load();
+    // An old save had its upgrades turned into Shards: save now so the
+    // refund is kept and never paid twice.
+    if (meta.upgradeRefund > 0) await store.save(meta);
     metaChanged.value++;
     add(_monster);
     add(_hud);
@@ -114,15 +123,15 @@ class TapperGame extends FlameGame {
       ..remove(startOverlay)
       ..remove(runOverOverlay)
       ..remove(shopOverlay)
-      ..remove(upgradesOverlay)
+      ..remove(armoryOverlay)
       ..remove(companionsOverlay);
   }
 
-  /// Opens the permanent upgrades screen from the start or run-over screen.
-  void openUpgrades() => _openMetaScreen(upgradesOverlay);
+  /// Opens the armory (chests and gear) from the start or run-over screen.
+  void openArmory() => _openMetaScreen(armoryOverlay);
 
-  /// Goes back from the upgrades screen.
-  void closeUpgrades() => _closeMetaScreen(upgradesOverlay);
+  /// Goes back from the armory.
+  void closeArmory() => _closeMetaScreen(armoryOverlay);
 
   /// Opens the companion roster from the start or run-over screen.
   void openCompanions() => _openMetaScreen(companionsOverlay);
@@ -139,7 +148,7 @@ class TapperGame extends FlameGame {
     overlays
       ..remove(startOverlay)
       ..remove(runOverOverlay)
-      ..remove(upgradesOverlay)
+      ..remove(armoryOverlay)
       ..remove(companionsOverlay)
       ..add(overlay);
   }
@@ -208,14 +217,25 @@ class TapperGame extends FlameGame {
     _handleFinds(run);
   }
 
-  /// Buys the next level of [upgrade] with Shards and saves.
-  bool buyUpgrade(UpgradeDef upgrade) {
-    final bought = meta.buy(upgrade);
-    if (bought) {
+  /// Buys and opens [chest] with Shards and saves. Null if too expensive.
+  ChestOpening? openChest(ChestDef chest) {
+    final opening = meta.openChest(chest, random);
+    if (opening != null) {
       metaChanged.value++;
       store.save(meta);
     }
-    return bought;
+    return opening;
+  }
+
+  /// Wears [armor] (or takes it off if it is already worn) and saves.
+  void toggleArmor(ArmorDef armor) {
+    if (meta.isEquipped(armor)) {
+      meta.unequip(armor.slot);
+    } else {
+      meta.equip(armor);
+    }
+    metaChanged.value++;
+    store.save(meta);
   }
 
   /// Closes the shop and starts the next fight.
@@ -269,7 +289,7 @@ class TapperGame extends FlameGame {
       if (attack.revived) {
         add(
           HurtNumber(
-            text: 'Second Wind!',
+            text: 'Phoenix Feather!',
             position: at - Vector2(0, 40),
             blocked: true,
           ),

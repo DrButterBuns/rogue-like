@@ -185,14 +185,14 @@ class Hud extends PositionComponent {
     if (run.revivesLeft > 0) {
       _smallText.render(
         canvas,
-        'Second Wind ready',
+        'Revive ready',
         Vector2(w / 2, heroY - 4),
         anchor: Anchor.bottomCenter,
       );
     }
 
     // Attack and crit chance, bottom of the screen, so the effect of cards
-    // and upgrades is visible.
+    // and armor is visible.
     _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.3, statsY);
     _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.7, statsY);
   }

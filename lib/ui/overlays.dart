@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/companion_view.dart';
 import '../game/tapper_game.dart';
+import '../logic/armor.dart';
 import '../logic/cards.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
@@ -28,7 +29,7 @@ class StartOverlay extends StatelessWidget {
           'It hits back. When your HP runs out, the run ends.\n'
           'Every 5th stage is a boss.\n'
           'Every 3 stages, spend your gold on cards.\n'
-          'Every run earns Shards for upgrades and companions.',
+          'Every run earns Shards for armor chests and companions.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),
         ),
@@ -37,6 +38,10 @@ class StartOverlay extends StatelessWidget {
           valueListenable: game.metaChanged,
           builder: (context, _, _) => _ShardCount(game.meta.shards),
         ),
+        if (game.meta.upgradeRefund > 0) ...[
+          const SizedBox(height: 8),
+          _RefundNote(game.meta.upgradeRefund),
+        ],
         const SizedBox(height: 20),
         FilledButton(
           onPressed: game.startRun,
@@ -46,7 +51,7 @@ class StartOverlay extends StatelessWidget {
           child: const Text('Start run', style: TextStyle(fontSize: 20)),
         ),
         const SizedBox(height: 12),
-        _UpgradesButton(game: game),
+        _ArmoryButton(game: game),
         const SizedBox(height: 12),
         _CompanionsButton(game: game),
       ],
@@ -138,7 +143,7 @@ class RunOverOverlay extends StatelessWidget {
           child: const Text('Try again', style: TextStyle(fontSize: 20)),
         ),
         const SizedBox(height: 12),
-        _UpgradesButton(game: game),
+        _ArmoryButton(game: game),
         const SizedBox(height: 12),
         _CompanionsButton(game: game),
       ],
@@ -304,20 +309,20 @@ class _ShardCount extends StatelessWidget {
   }
 }
 
-class _UpgradesButton extends StatelessWidget {
-  const _UpgradesButton({required this.game});
+class _ArmoryButton extends StatelessWidget {
+  const _ArmoryButton({required this.game});
 
   final TapperGame game;
 
   @override
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
-      onPressed: game.openUpgrades,
-      icon: const Icon(Icons.diamond, color: _shardColor),
+      onPressed: game.openArmory,
+      icon: const Icon(Icons.shield, color: _shardColor),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
       ),
-      label: const Text('Upgrades', style: TextStyle(fontSize: 18)),
+      label: const Text('Armory', style: TextStyle(fontSize: 18)),
     );
   }
 }
@@ -548,17 +553,33 @@ class _CompanionTile extends StatelessWidget {
   }
 }
 
-/// Between runs: spend Shards on permanent upgrades.
-class UpgradesOverlay extends StatelessWidget {
-  const UpgradesOverlay({super.key, required this.game});
+/// Between runs: buy chests with Shards, and pick which armor to wear.
+class ArmoryOverlay extends StatefulWidget {
+  const ArmoryOverlay({super.key, required this.game});
 
   final TapperGame game;
 
   @override
+  State<ArmoryOverlay> createState() => _ArmoryOverlayState();
+}
+
+class _ArmoryOverlayState extends State<ArmoryOverlay> {
+  /// The chest opened last on this screen, shown under the chests.
+  ChestOpening? _opening;
+
+  void _open(ChestDef chest) {
+    final opening = widget.game.openChest(chest);
+    if (opening != null) setState(() => _opening = opening);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final game = widget.game;
     return ColoredBox(
       color: const Color(0xF2000000),
       child: SafeArea(
+        // Pinned to the top so opening a chest (which adds its loot below
+        // the chests) never moves the buttons under the player's thumb.
         child: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
@@ -567,54 +588,89 @@ class UpgradesOverlay extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 420),
               child: ValueListenableBuilder(
                 valueListenable: game.metaChanged,
-                builder: (context, _, _) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Upgrades',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
+                builder: (context, _, _) {
+                  final meta = game.meta;
+                  final opening = _opening;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Armory',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Permanent. They apply to every run.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                    ),
-                    const SizedBox(height: 12),
-                    Center(child: _ShardCount(game.meta.shards)),
-                    const SizedBox(height: 16),
-                    for (final u in UpgradeCatalog.all)
-                      _UpgradeTile(
-                        upgrade: u,
-                        meta: game.meta,
-                        onBuy: () => game.buyUpgrade(u),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Buy chests with Shards to find armor. Armor you '
+                        'wear helps on every run. Better chests hold more '
+                        'and can hold better gear, but nothing is promised.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: Colors.grey[400]),
                       ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: game.startRun,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      if (meta.upgradeRefund > 0) ...[
+                        const SizedBox(height: 8),
+                        _RefundNote(meta.upgradeRefund),
+                      ],
+                      const SizedBox(height: 12),
+                      Center(child: _ShardCount(meta.shards)),
+                      const SizedBox(height: 16),
+                      for (final c in ChestCatalog.all)
+                        _ChestTile(
+                          chest: c,
+                          canAfford: meta.canBuyChest(c),
+                          onOpen: () => _open(c),
+                        ),
+                      if (opening != null) _OpeningCard(opening),
+                      const SizedBox(height: 12),
+                      _sectionTitle('Wearing'),
+                      for (final slot in ArmorSlot.values)
+                        _WornRow(slot: slot, armor: meta.equippedIn(slot)),
+                      const SizedBox(height: 12),
+                      _sectionTitle('Your armor'),
+                      if (meta.armor.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Nothing yet. Open a chest to find some.',
+                            style: TextStyle(color: Colors.grey[400]),
+                          ),
+                        )
+                      else
+                        for (final a in meta.armor)
+                          _ArmorTile(
+                            armor: a,
+                            worn: meta.isEquipped(a),
+                            onToggle: () => game.toggleArmor(a),
+                          ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        onPressed: game.startRun,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: const Text(
+                          'Start run',
+                          style: TextStyle(fontSize: 20),
+                        ),
                       ),
-                      child: const Text(
-                        'Start run',
-                        style: TextStyle(fontSize: 20),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: game.closeArmory,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        child: const Text(
+                          'Back',
+                          style: TextStyle(fontSize: 16),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: game.closeUpgrades,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      child: const Text('Back', style: TextStyle(fontSize: 16)),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -622,62 +678,105 @@ class UpgradesOverlay extends StatelessWidget {
       ),
     );
   }
+
+  Widget _sectionTitle(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+    ),
+  );
 }
 
-class _UpgradeTile extends StatelessWidget {
-  const _UpgradeTile({
-    required this.upgrade,
-    required this.meta,
-    required this.onBuy,
-  });
+Color armorColor(ArmorRarity r) => switch (r) {
+  ArmorRarity.common => const Color(0xFFB0BEC5),
+  ArmorRarity.uncommon => const Color(0xFF4FC3F7),
+  ArmorRarity.rare => const Color(0xFFFFB74D),
+  ArmorRarity.epic => const Color(0xFFCE93D8),
+  ArmorRarity.legendary => const Color(0xFFFFD54F),
+};
 
-  final UpgradeDef upgrade;
-  final MetaProgress meta;
-  final VoidCallback onBuy;
+IconData _slotIcon(ArmorSlot s) => switch (s) {
+  ArmorSlot.helm => Icons.sports_motorsports,
+  ArmorSlot.chest => Icons.shield,
+  ArmorSlot.gloves => Icons.back_hand,
+  ArmorSlot.boots => Icons.hiking,
+  ArmorSlot.charm => Icons.auto_awesome,
+};
+
+class _RefundNote extends StatelessWidget {
+  const _RefundNote(this.shards);
+
+  final int shards;
 
   @override
   Widget build(BuildContext context) {
-    final level = meta.levelOf(upgrade);
-    final cost = meta.nextCost(upgrade);
-    final maxed = cost == null;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0x33B388FF),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        'Upgrades are now armor. You got back $shards Shards for the '
+        'upgrades you had.',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14),
+      ),
+    );
+  }
+}
+
+class _ChestTile extends StatelessWidget {
+  const _ChestTile({
+    required this.chest,
+    required this.canAfford,
+    required this.onOpen,
+  });
+
+  final ChestDef chest;
+  final bool canAfford;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final best = armorColor(chest.bestRarity);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF37474F),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: level > 0 ? _shardColor : const Color(0xFF546E7A),
-          width: 2,
-        ),
+        border: Border.all(color: best, width: 2),
       ),
       child: Row(
         children: [
+          Icon(Icons.inventory_2, color: best, size: 30),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  upgrade.name,
+                  chest.name,
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
-                  'Level $level / ${upgrade.maxLevel}',
-                  style: const TextStyle(fontSize: 12, color: _shardColor),
+                  '${chest.items} ${chest.items == 1 ? 'item' : 'items'}'
+                  ' · up to ${chest.bestRarity.label}',
+                  style: TextStyle(fontSize: 13, color: best),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  level == 0 ? 'Not owned yet' : upgrade.describe(level),
-                  style: const TextStyle(fontSize: 15),
+                  [
+                    for (final e in chest.odds.entries)
+                      '${e.key.label} ${(e.value * 100).round()}%',
+                  ].join(' · '),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
                 ),
-                if (!maxed)
-                  Text(
-                    'Next: ${upgrade.describe(level + 1)}',
-                    style: TextStyle(fontSize: 13, color: Colors.grey[400]),
-                  ),
               ],
             ),
           ),
@@ -686,13 +785,199 @@ class _UpgradeTile extends StatelessWidget {
             width: 92,
             height: 48,
             child: FilledButton(
-              onPressed: meta.canBuy(upgrade) ? onBuy : null,
+              onPressed: canAfford ? onOpen : null,
               style: FilledButton.styleFrom(padding: EdgeInsets.zero),
               child: Text(
-                maxed ? 'Maxed' : 'Buy $cost',
+                'Open ${chest.cost}',
                 style: const TextStyle(fontSize: 15),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OpeningCard extends StatelessWidget {
+  const _OpeningCard(this.opening);
+
+  final ChestOpening opening;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF263238),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF78909C), width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'You opened a ${opening.chest.name}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          for (final d in opening.drops)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    _slotIcon(d.armor.slot),
+                    color: armorColor(d.armor.rarity),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.armor.name,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: armorColor(d.armor.rarity),
+                          ),
+                        ),
+                        Text(
+                          '${d.armor.rarity.label} ${d.armor.slot.label}'
+                          ' · ${d.armor.description}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[400],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    !d.isNew
+                        ? 'Duplicate\n+${d.salvage} Shards'
+                        : d.equipped
+                        ? 'New!\nWearing'
+                        : 'New!',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: d.isNew ? const Color(0xFF81C784) : _shardColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WornRow extends StatelessWidget {
+  const _WornRow({required this.slot, required this.armor});
+
+  final ArmorSlot slot;
+  final ArmorDef? armor;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = armor;
+    final color = a == null ? Colors.grey[600]! : armorColor(a.rarity);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(_slotIcon(slot), color: color, size: 20),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 84,
+            child: Text(
+              slot.label,
+              style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              a == null ? 'Empty' : '${a.name}: ${a.description}',
+              style: TextStyle(fontSize: 14, color: a == null ? color : null),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArmorTile extends StatelessWidget {
+  const _ArmorTile({
+    required this.armor,
+    required this.worn,
+    required this.onToggle,
+  });
+
+  final ArmorDef armor;
+  final bool worn;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = armorColor(armor.rarity);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF37474F),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: worn ? color : const Color(0xFF546E7A),
+          width: worn ? 3 : 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(_slotIcon(armor.slot), color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  armor.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  '${armor.rarity.label} ${armor.slot.label}',
+                  style: TextStyle(fontSize: 12, color: color),
+                ),
+                Text(armor.description, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 92,
+            height: 40,
+            child: worn
+                ? FilledButton.tonal(
+                    onPressed: onToggle,
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Take off'),
+                  )
+                : OutlinedButton(
+                    onPressed: onToggle,
+                    style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Wear'),
+                  ),
           ),
         ],
       ),
