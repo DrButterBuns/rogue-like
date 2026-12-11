@@ -29,7 +29,7 @@ class StartOverlay extends StatelessWidget {
           'Tap the monster as fast as you can.\n'
           'It hits back. When your HP runs out, the run ends.\n'
           'Every 5th stage is a boss.\n'
-          'Every 3 stages, spend your gold on cards.\n'
+          'Every 3 stages, spend gold on cards (6 slots, choose well).\n'
           'Every run earns Shards for armor, companions and skills.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),
@@ -224,11 +224,19 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: Colors.grey[400]),
                   ),
+                  Text(
+                    'Savings +${run.lastSavings} gold (1 per 10 gold '
+                    'carried in, max '
+                    '${run.balance.savingsCap * (1 + run.stats.savingsBoost)}).',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: _gold),
+                  ),
                   const SizedBox(height: 16),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
                       offer: offer,
                       canAfford: offer.price <= run.gold,
+                      slotsFull: run.slotsFull,
                       onBuy: () => setState(() => run.buy(i)),
                     ),
                   const SizedBox(height: 8),
@@ -257,28 +265,19 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       style: const TextStyle(fontSize: 20),
                     ),
                   ),
-                  if (run.cards.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    Text(
-                      'Your cards',
-                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Your cards ${run.cards.length} / ${run.cardSlots}'
+                    '${run.slotsFull ? ' (full: sell one to buy)' : ''}',
+                    style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final (i, card) in run.cards.indexed)
+                    _OwnedCardRow(
+                      card: card,
+                      sellValue: run.sellValue(i),
+                      onSell: () => setState(() => run.sell(i)),
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final (:card, :count) in groupCards(run.cards))
-                          Chip(
-                            label: Text(
-                              count > 1 ? '${card.name} x$count' : card.name,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            side: BorderSide(color: _rarityColor(card.rarity)),
-                          ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -1319,15 +1318,73 @@ Color _rarityColor(Rarity r) => switch (r) {
   Rarity.rare => const Color(0xFFFFB74D),
 };
 
+/// A card the hero owns, with a button to sell it for gold.
+class _OwnedCardRow extends StatelessWidget {
+  const _OwnedCardRow({
+    required this.card,
+    required this.sellValue,
+    required this.onSell,
+  });
+
+  final CardDef card;
+  final int sellValue;
+  final VoidCallback onSell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF263238),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _rarityColor(card.rarity)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  card.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  card.description,
+                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 40,
+            child: OutlinedButton(
+              onPressed: onSell,
+              child: Text('Sell $sellValue'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _OfferTile extends StatelessWidget {
   const _OfferTile({
     required this.offer,
     required this.canAfford,
+    required this.slotsFull,
     required this.onBuy,
   });
 
   final ShopOffer offer;
   final bool canAfford;
+  final bool slotsFull;
   final VoidCallback onBuy;
 
   @override
@@ -1363,6 +1420,14 @@ class _OfferTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(card.description, style: const TextStyle(fontSize: 15)),
+                  if (card.comboHint case final hint?)
+                    Text(
+                      hint,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF80DEEA),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1371,10 +1436,16 @@ class _OfferTile extends StatelessWidget {
               width: 92,
               height: 48,
               child: FilledButton(
-                onPressed: !offer.sold && canAfford ? onBuy : null,
+                onPressed: !offer.sold && canAfford && !slotsFull
+                    ? onBuy
+                    : null,
                 style: FilledButton.styleFrom(padding: EdgeInsets.zero),
                 child: Text(
-                  offer.sold ? 'Bought' : 'Buy ${offer.price}',
+                  offer.sold
+                      ? 'Bought'
+                      : slotsFull
+                      ? 'Full ${offer.price}'
+                      : 'Buy ${offer.price}',
                   style: const TextStyle(fontSize: 15),
                 ),
               ),

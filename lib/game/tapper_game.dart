@@ -314,6 +314,22 @@ class TapperGame extends FlameGame {
       if (attack.blocked > 0) {
         add(HurtNumber(text: 'Blocked!', position: at, blocked: true));
       }
+      if (attack.counterDamage > 0) {
+        add(
+          DamageNumber(
+            damage: attack.counterDamage,
+            isCrit: true,
+            isEcho: false,
+            position: _monster.position,
+            drift: 0,
+          ),
+        );
+        if (attack.counterKilled) {
+          _showKill(run, gold: attack.gold, shopOpened: attack.shopOpened);
+        } else {
+          _monster.hit(isCrit: true);
+        }
+      }
       if (attack.revived) {
         add(
           HurtNumber(
