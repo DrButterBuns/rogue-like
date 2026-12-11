@@ -15,12 +15,12 @@ void main() {
     }
   });
 
-  test('every fifth stage is a boss with more HP and more time', () {
+  test('every fifth stage is a boss with more HP that hits harder', () {
     expect(b.isBossStage(5), isTrue);
     expect(b.isBossStage(10), isTrue);
     expect(b.isBossStage(4), isFalse);
     expect(b.monsterHpForStage(5), greaterThan(b.monsterHpForStage(6)));
-    expect(b.timeForStage(5), greaterThan(b.timeForStage(4)));
+    expect(b.monsterDamageForStage(5), greaterThan(b.monsterDamageForStage(6)));
   });
 
   test('a boss can be turned off', () {

@@ -5,7 +5,7 @@ import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('start a run, tap the monster, run out of time', (tester) async {
+  testWidgets('start a run, tap the monster, get defeated', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
@@ -28,16 +28,17 @@ void main() {
     expect(game.run!.monsterHp, lessThan(hpBefore));
     expect(game.children.whereType<DamageNumber>(), isNotEmpty);
 
-    // Wait out the stage timer.
-    for (var i = 0; i < 12; i++) {
+    // Stand still until the monster wins (100 HP, 6 damage every 3s).
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(game.run!.isOver, isTrue);
     expect(find.text('Run over'), findsOneWidget);
     expect(find.text('You reached stage 1'), findsOneWidget);
-    expect(find.text('Out of time'), findsOneWidget);
-    expect(game.run!.damageTaken, greaterThan(0));
+    expect(find.text('You were defeated'), findsOneWidget);
+    expect(game.run!.hp, 0);
 
+    await tester.ensureVisible(find.text('Try again'));
     await tester.tap(find.text('Try again'));
     await tester.pump();
     expect(find.text('Run over'), findsNothing);

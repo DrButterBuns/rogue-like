@@ -4,7 +4,8 @@ import 'package:flutter/painting.dart';
 
 import '../logic/run.dart';
 
-/// Stage label, monster HP bar and timer bar, drawn straight from the [Run].
+/// Stage label, monster HP bar and hero HP bar, drawn straight from the
+/// [Run].
 class Hud extends PositionComponent {
   Hud({required this.runProvider}) : super(priority: 5);
 
@@ -126,23 +127,8 @@ class Hud extends PositionComponent {
       );
     }
 
-    // Timer bar.
     final barW = w * 0.8;
     final left = (w - barW) / 2;
-    final timeFrac = (run.timeLeft / run.stageTime).clamp(0.0, 1.0);
-    final timerY = safeTop + 72;
-    final timerColor = timeFrac > 0.5
-        ? const Color(0xFF4FC3F7)
-        : timeFrac > 0.25
-        ? const Color(0xFFFFB74D)
-        : const Color(0xFFE57373);
-    _bar(canvas, Rect.fromLTWH(left, timerY, barW, 14), timeFrac, timerColor);
-    _barText.render(
-      canvas,
-      '${run.timeLeft.toStringAsFixed(1)}s',
-      Vector2(w / 2, timerY + 20),
-      anchor: Anchor.topCenter,
-    );
 
     // Monster HP bar.
     final hpY = monsterBottom + 24;

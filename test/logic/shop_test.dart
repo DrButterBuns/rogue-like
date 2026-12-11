@@ -15,7 +15,6 @@ const simple = Balance(
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
-  stageSeconds: 5,
   baseGold: 20,
   goldGrowthPerStage: 1,
   shopEvery: 2,
@@ -71,20 +70,21 @@ void main() {
       expect(run.inShop, isTrue);
       expect(run.stage, 3);
 
-      // Paused: the timer stops and taps do nothing.
-      run.tick(100);
+      // Paused: the monster stops attacking and taps do nothing.
+      run.tick(1000);
       expect(run.isOver, isFalse);
+      expect(run.hp, run.playerMaxHp);
       expect(run.tap(), same(TapResult.ignored));
       expect(run.monsterHp, 10);
     });
 
-    test('leaving starts the next stage with a full timer', () {
+    test('leaving starts the next fight with a fresh attack timer', () {
       final run = runAtShop();
       run.leaveShop();
       expect(run.inShop, isFalse);
-      expect(run.timeLeft, 5);
+      expect(run.attackTimer, run.attackSeconds);
       run.tick(1);
-      expect(run.timeLeft, 4);
+      expect(run.attackTimer, closeTo(run.attackSeconds - 1, 1e-9));
     });
 
     test('shops can be turned off', () {

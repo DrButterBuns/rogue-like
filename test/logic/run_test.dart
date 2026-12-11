@@ -12,16 +12,15 @@ const fixed = Balance(
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
-  stageSeconds: 5,
 );
 
 void main() {
-  test('a new run starts on stage 1 with a full monster and full timer', () {
+  test('a new run starts on stage 1 with a full monster and full HP', () {
     final run = Run(balance: fixed);
     expect(run.stage, 1);
     expect(run.monsterHp, 30);
     expect(run.monsterMaxHp, 30);
-    expect(run.timeLeft, 5);
+    expect(run.hp, run.playerMaxHp);
     expect(run.isOver, isFalse);
   });
 
@@ -34,19 +33,22 @@ void main() {
     expect(run.taps, 1);
   });
 
-  test('killing the monster moves to a harder stage and resets the timer', () {
-    final run = Run(balance: fixed);
-    run.tick(3);
-    run.tap();
-    run.tap();
-    final r = run.tap();
-    expect(r.killed, isTrue);
-    expect(run.stage, 2);
-    expect(run.kills, 1);
-    expect(run.monsterHp, 60);
-    expect(run.timeLeft, 5);
-    expect(run.stagesCleared, 1);
-  });
+  test(
+    'killing the monster moves to a harder stage and resets the attack timer',
+    () {
+      final run = Run(balance: fixed);
+      run.tick(3);
+      run.tap();
+      run.tap();
+      final r = run.tap();
+      expect(r.killed, isTrue);
+      expect(run.stage, 2);
+      expect(run.kills, 1);
+      expect(run.monsterHp, 60);
+      expect(run.attackTimer, run.attackSeconds);
+      expect(run.stagesCleared, 1);
+    },
+  );
 
   test('overkill damage does not carry into the next monster', () {
     final run = Run(
@@ -66,18 +68,18 @@ void main() {
     expect(run.totalDamage, 15);
   });
 
-  test('the run ends when the timer runs out', () {
+  test('there is no stage timer: only HP ends the run', () {
     final run = Run(balance: fixed);
-    run.tick(4.9);
+    run.tick(30);
     expect(run.isOver, isFalse);
-    run.tick(0.2);
+    run.tick(1000);
     expect(run.isOver, isTrue);
-    expect(run.timeLeft, 0);
+    expect(run.hp, 0);
   });
 
   test('taps after the run is over do nothing', () {
     final run = Run(balance: fixed);
-    run.tick(10);
+    run.tick(1000);
     final r = run.tap();
     expect(r.damage, 0);
     expect(run.monsterHp, 30);

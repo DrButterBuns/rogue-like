@@ -12,7 +12,6 @@ const fixed = Balance(
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
-  stageSeconds: 5,
   baseGold: 10,
   goldGrowthPerStage: 1,
   shopEvery: 0,
@@ -121,7 +120,7 @@ void main() {
       final b = meta.bonuses;
       expect(b.damageBonus, closeTo(0.15, 1e-9));
       expect(b.critChanceBonus, closeTo(0.02, 1e-9));
-      expect(b.bonusSeconds, closeTo(2, 1e-9));
+      expect(b.attackSlow, closeTo(0.12, 1e-9));
       expect(b.startingGold, 30);
       expect(b.goldBonus, closeTo(0.05, 1e-9));
     });
@@ -150,19 +149,22 @@ void main() {
   });
 
   group('Run with upgrades', () {
-    test('damage, crit, timer and gold bonuses apply', () {
+    test('damage, crit, attack slow and gold bonuses apply', () {
       const meta = MetaBonuses(
         damageBonus: 0.5,
         critChanceBonus: 0.1,
-        bonusSeconds: 1.5,
+        attackSlow: 0.5,
         startingGold: 30,
         goldBonus: 0.2,
       );
       final run = Run(balance: fixed, meta: meta, random: Random(1));
       expect(run.tapDamage, 15);
       expect(run.critChance, closeTo(0.1, 1e-9));
-      expect(run.stageTime, 6.5);
-      expect(run.timeLeft, 6.5);
+      expect(
+        run.attackSeconds,
+        closeTo(run.balance.monsterAttackSeconds * 1.5, 1e-9),
+      );
+      expect(run.attackTimer, run.attackSeconds);
       expect(run.gold, 30);
       expect(run.goldEarned, 0);
       expect(run.goldForKill(1), 12);
@@ -172,7 +174,7 @@ void main() {
       final run = Run(balance: fixed);
       expect(run.tapDamage, 10);
       expect(run.gold, 0);
-      expect(run.stageTime, 5);
+      expect(run.attackSeconds, run.balance.monsterAttackSeconds);
     });
 
     test('counts bosses killed', () {

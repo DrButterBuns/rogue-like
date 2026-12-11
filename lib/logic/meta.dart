@@ -28,7 +28,7 @@ class UpgradeDef {
     required this.describe,
     this.damagePerLevel = 0,
     this.critChancePerLevel = 0,
-    this.secondsPerLevel = 0,
+    this.attackSlowPerLevel = 0,
     this.startingGoldPerLevel = 0,
     this.goldBonusPerLevel = 0,
     this.maxHpPerLevel = 0,
@@ -50,7 +50,9 @@ class UpgradeDef {
 
   final double damagePerLevel;
   final double critChancePerLevel;
-  final double secondsPerLevel;
+
+  /// 0.03 means monsters attack 3% slower per level.
+  final double attackSlowPerLevel;
   final int startingGoldPerLevel;
   final double goldBonusPerLevel;
 
@@ -68,8 +70,6 @@ class UpgradeDef {
 }
 
 String _pct(double v) => '${(v * 100).round()}%';
-String _secs(double v) =>
-    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
 class UpgradeCatalog {
   /// Vault: Sharpened Edge, +5% tap damage per level, max 20.
@@ -93,14 +93,16 @@ class UpgradeCatalog {
     describe: (l) => '+${_pct(0.01 * l)} crit chance',
   );
 
+  /// Was "+0.5s on the stage timer" until the timer was removed in 0.5.
+  /// Same id, so levels already bought carry over with the new effect.
   static final patience = UpgradeDef(
     id: 'patience',
     name: 'Patience',
     maxLevel: 10,
     baseCost: 10,
     costGrowth: 1.4,
-    secondsPerLevel: 0.5,
-    describe: (l) => '+${_secs(0.5 * l)}s on every stage timer',
+    attackSlowPerLevel: 0.03,
+    describe: (l) => 'Monsters attack ${_pct(0.03 * l)} slower',
   );
 
   /// Vault: Head Start, start runs with extra gold, max 10.
@@ -170,7 +172,7 @@ class MetaBonuses {
   const MetaBonuses({
     this.damageBonus = 0,
     this.critChanceBonus = 0,
-    this.bonusSeconds = 0,
+    this.attackSlow = 0,
     this.startingGold = 0,
     this.goldBonus = 0,
     this.maxHpBonus = 0,
@@ -182,7 +184,9 @@ class MetaBonuses {
   /// +0.10 means +10% tap damage. Adds to card bonuses.
   final double damageBonus;
   final double critChanceBonus;
-  final double bonusSeconds;
+
+  /// 0.06 means monsters wait 6% longer between attacks.
+  final double attackSlow;
   final int startingGold;
   final double goldBonus;
 
@@ -266,7 +270,7 @@ class MetaProgress {
   }
 
   MetaBonuses get bonuses {
-    var damage = 0.0, crit = 0.0, seconds = 0.0, goldBonus = 0.0;
+    var damage = 0.0, crit = 0.0, slow = 0.0, goldBonus = 0.0;
     var startGold = 0, revives = 0;
     var maxHp = 0.0;
     for (final u in UpgradeCatalog.all) {
@@ -275,14 +279,14 @@ class MetaProgress {
       revives += u.revivesPerLevel * l;
       damage += u.damagePerLevel * l;
       crit += u.critChancePerLevel * l;
-      seconds += u.secondsPerLevel * l;
+      slow += u.attackSlowPerLevel * l;
       startGold += u.startingGoldPerLevel * l;
       goldBonus += u.goldBonusPerLevel * l;
     }
     return MetaBonuses(
       damageBonus: damage,
       critChanceBonus: crit,
-      bonusSeconds: seconds,
+      attackSlow: slow,
       startingGold: startGold,
       goldBonus: goldBonus,
       maxHpBonus: maxHp,

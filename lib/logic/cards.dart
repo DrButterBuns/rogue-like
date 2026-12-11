@@ -40,7 +40,7 @@ class CardDef {
     this.bossDamageBonus = 0,
     this.critChanceBonus = 0,
     this.critMultiplierBonus = 0,
-    this.bonusSeconds = 0,
+    this.attackSlow = 0,
     this.goldBonus = 0,
     this.echoEvery = 0,
     this.damageTakenBonus = 0,
@@ -71,8 +71,8 @@ class CardDef {
   /// Added to the crit damage multiplier (0.5 turns x2 into x2.5).
   final double critMultiplierBonus;
 
-  /// Seconds added to (or, if negative, taken from) every stage timer.
-  final double bonusSeconds;
+  /// 0.15 means monsters wait 15% longer between attacks.
+  final double attackSlow;
 
   /// +0.25 means +25% gold from kills.
   final double goldBonus;
@@ -123,10 +123,10 @@ class CardCatalog {
   static const hourglass = CardDef(
     id: 'hourglass',
     name: 'Hourglass',
-    description: '+2 seconds on every stage timer.',
+    description: 'Monsters attack 15% slower.',
     rarity: Rarity.common,
     type: CardType.trinket,
-    bonusSeconds: 2,
+    attackSlow: 0.15,
   );
 
   static const coinPurse = CardDef(
@@ -264,7 +264,7 @@ class CardStats {
     this.bossDamageBonus = 0,
     this.critChanceBonus = 0,
     this.critMultiplierBonus = 0,
-    this.bonusSeconds = 0,
+    this.attackSlow = 0,
     this.goldBonus = 0,
     this.echoEvery = 0,
     this.damageTakenBonus = 0,
@@ -276,7 +276,7 @@ class CardStats {
 
   factory CardStats.of(Iterable<CardDef> cards) {
     var damage = 0.0, boss = 0.0, crit = 0.0, critMult = 0.0;
-    var seconds = 0.0, gold = 0.0;
+    var slow = 0.0, gold = 0.0;
     var echo = 0;
     var taken = 0.0, reduction = 0.0, maxHp = 0.0, heal = 0.0;
     var blocks = 0;
@@ -290,7 +290,7 @@ class CardStats {
       boss += c.bossDamageBonus;
       crit += c.critChanceBonus;
       critMult += c.critMultiplierBonus;
-      seconds += c.bonusSeconds;
+      slow += c.attackSlow;
       gold += c.goldBonus;
       if (c.echoEvery > 0 && (echo == 0 || c.echoEvery < echo)) {
         echo = c.echoEvery;
@@ -301,7 +301,7 @@ class CardStats {
       bossDamageBonus: boss,
       critChanceBonus: crit,
       critMultiplierBonus: critMult,
-      bonusSeconds: seconds,
+      attackSlow: slow,
       goldBonus: gold,
       echoEvery: echo,
       damageTakenBonus: taken,
@@ -318,7 +318,7 @@ class CardStats {
   final double bossDamageBonus;
   final double critChanceBonus;
   final double critMultiplierBonus;
-  final double bonusSeconds;
+  final double attackSlow;
   final double goldBonus;
   final int echoEvery;
   final double damageTakenBonus;
