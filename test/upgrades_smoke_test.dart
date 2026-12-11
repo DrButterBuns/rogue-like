@@ -47,7 +47,7 @@ void main() {
     expect(game.run!.tapDamage, closeTo(5 * 1.05, 1e-9));
 
     // Lose the run: shards are paid out and saved.
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(find.text('Run over'), findsOneWidget);

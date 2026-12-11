@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../game/tapper_game.dart';
 import '../logic/cards.dart';
 import '../logic/meta.dart';
-import '../logic/run.dart';
 import '../logic/shop.dart';
 
 /// Shown when the app opens.
@@ -24,7 +23,7 @@ class StartOverlay extends StatelessWidget {
         const SizedBox(height: 12),
         const Text(
           'Tap the monster as fast as you can.\n'
-          'Kill it before the timer or your HP runs out.\n'
+          'It hits back. When your HP runs out, the run ends.\n'
           'Every 5th stage is a boss.\n'
           'Every 3 stages, spend your gold on cards.\n'
           'Every run earns Shards for permanent upgrades.',
@@ -51,7 +50,7 @@ class StartOverlay extends StatelessWidget {
   }
 }
 
-/// Shown when the hero dies or the timer beats the player.
+/// Shown when the hero dies.
 class RunOverOverlay extends StatelessWidget {
   const RunOverOverlay({super.key, required this.game});
 
@@ -67,11 +66,9 @@ class RunOverOverlay extends StatelessWidget {
           'Run over',
           style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900),
         ),
-        Text(
-          run.endReason == RunEnd.defeated
-              ? 'You were defeated'
-              : 'Out of time',
-          style: const TextStyle(
+        const Text(
+          'You were defeated',
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
             color: Color(0xFFFF8A80),

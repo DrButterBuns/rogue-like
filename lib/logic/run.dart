@@ -35,9 +35,6 @@ class TapResult {
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
 
-/// Why a run ended.
-enum RunEnd { timeUp, defeated }
-
 /// What the monster did to the hero during one [Run.tick]. Usually nothing.
 class MonsterAttack {
   const MonsterAttack({
@@ -64,8 +61,7 @@ class MonsterAttack {
   static const none = MonsterAttack();
 }
 
-/// One run of the game: stages in a row until the hero dies or the timer
-/// beats the player.
+/// One run of the game: stages in a row until the hero dies.
 ///
 /// Plain Dart so the rules can be tested without a phone. The Flame game
 /// calls [tap] when the monster is tapped and [tick] every frame.
@@ -93,13 +89,11 @@ class Run {
   int _stage = 1;
   int _monsterMaxHp = 0;
   int _monsterHp = 0;
-  double _timeLeft = 0;
   int _kills = 0;
   int _taps = 0;
   int _totalDamage = 0;
   int _bossesKilled = 0;
   bool _isOver = false;
-  RunEnd? _endReason;
   int _hp = 0;
   double _attackTimer = 0;
   int _blocksLeft = 0;
@@ -116,19 +110,11 @@ class Run {
   int get stage => _stage;
   int get monsterMaxHp => _monsterMaxHp;
   int get monsterHp => _monsterHp;
-  double get timeLeft => _timeLeft;
-  double get stageTime => max(
-    balance.minStageSeconds,
-    balance.timeForStage(_stage) + _stats.bonusSeconds + meta.bonusSeconds,
-  );
   int get kills => _kills;
   int get taps => _taps;
   int get totalDamage => _totalDamage;
   int get bossesKilled => _bossesKilled;
   bool get isOver => _isOver;
-
-  /// Why the run ended, or null while it's going.
-  RunEnd? get endReason => _endReason;
 
   /// The hero's HP right now.
   int get hp => _hp;
@@ -141,7 +127,12 @@ class Run {
 
   /// Seconds until the monster attacks next.
   double get attackTimer => _attackTimer;
-  double get attackSeconds => balance.attackSecondsForStage(_stage);
+
+  /// Seconds between the current monster's attacks, slowed by cards and
+  /// upgrades.
+  double get attackSeconds =>
+      balance.attackSecondsForStage(_stage) *
+      (1 + _stats.attackSlow + meta.attackSlow);
 
   /// Blocks left this stage (Buckler).
   int get blocksLeft => _blocksLeft;
@@ -207,7 +198,6 @@ class Run {
     _stage = stage;
     _monsterMaxHp = balance.monsterHpForStage(stage);
     _monsterHp = _monsterMaxHp;
-    _timeLeft = stageTime;
     _attackTimer = attackSeconds;
     _blocksLeft = _stats.blocksPerStage;
   }
@@ -319,24 +309,22 @@ class Run {
     return true;
   }
 
-  /// Closes the shop and starts the next stage with a full timer (including
-  /// any time cards just bought).
+  /// Closes the shop and starts the next fight. The monster's attack timer
+  /// starts over (with any slow cards just bought).
   void leaveShop() {
     if (_shop == null) return;
     _shop = null;
-    _timeLeft = stageTime;
     _attackTimer = attackSeconds;
     _blocksLeft = _stats.blocksPerStage;
   }
 
-  /// Advances the stage timer and the monster's attack timer by [dt]
-  /// seconds. The run ends when the hero's HP or the timer reaches zero.
+  /// Advances the monster's attack timer by [dt] seconds. The run ends when
+  /// the hero's HP reaches zero.
   MonsterAttack tick(double dt) {
     if (_isOver || inShop) return MonsterAttack.none;
     var hits = 0, damage = 0, blocked = 0;
     var revived = false;
-    // Attacks that land before the timer runs out still count.
-    var attackTime = min(dt, _timeLeft);
+    var attackTime = dt;
     while (!_isOver && _attackTimer <= attackTime) {
       attackTime -= _attackTimer;
       _attackTimer = attackSeconds;
@@ -357,28 +345,16 @@ class Run {
           _healed += _hp;
           revived = true;
         } else {
-          _end(RunEnd.defeated);
+          _isOver = true;
         }
       }
     }
-    if (!_isOver) {
-      _attackTimer -= attackTime;
-      _timeLeft -= dt;
-      if (_timeLeft <= 0) {
-        _timeLeft = 0;
-        _end(RunEnd.timeUp);
-      }
-    }
+    if (!_isOver) _attackTimer -= attackTime;
     return MonsterAttack(
       hits: hits,
       damage: damage,
       blocked: blocked,
       revived: revived,
     );
-  }
-
-  void _end(RunEnd reason) {
-    _isOver = true;
-    _endReason = reason;
   }
 }

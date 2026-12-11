@@ -5,14 +5,14 @@ A roguelike tapper for phones, built with Flutter and the Flame game engine.
 ## Milestone 1: first playable prototype
 
 - Tap the monster to hit it. Every tap shows a floating damage number; about 1 in 10 taps is a yellow critical hit for double damage.
-- Kill the monster before the stage timer runs out to move to the next stage. Each stage's monster has 18% more HP.
+- Kill the monster to move to the next stage. Each stage's monster has 18% more HP.
 - Every 5th stage is a boss (red, horned, 2.5x HP, 20 seconds instead of 10).
-- When the timer hits zero the run is over. The run-over screen shows the stage you reached, kills, taps, damage and your best stage this session.
+- When your HP hits zero the run is over (until 0.5 a stage timer ended runs; it was removed). The run-over screen shows the stage you reached, kills, taps, damage and your best stage this session.
 
 ## Milestone 2: gold and the card shop
 
 - Every kill drops gold (15 at stage 1, +10% per stage, bosses drop 3x). Gold resets every run.
-- After every 3rd stage the run pauses at the shop. It offers 3 random cards; buy what you can afford, reroll the offers (10 gold, then 20, 30...), then tap **Fight** to start the next stage with a full timer.
+- After every 3rd stage the run pauses at the shop. It offers 3 random cards; buy what you can afford, reroll the offers (10 gold, then 20, 30...), then tap **Fight** to start the next stage.
 - Prices start at 40 / 90 / 150 for common / uncommon / rare and go up 12% per shop. Rare cards get more likely deeper in the run.
 - Cards last until the run ends. Most stack if you buy them twice; Echo Strike and Greedy Gauntlet are one per run.
 
@@ -20,7 +20,7 @@ A roguelike tapper for phones, built with Flutter and the Flame game engine.
 |---|---|---|
 | Whetstone | Common | +15% tap damage |
 | Keen Eye | Common | +5% crit chance |
-| Hourglass | Common | +2 seconds on every stage timer |
+| Hourglass | Common | Monsters attack 15% slower |
 | Coin Purse | Common | +25% gold from kills |
 | Echo Strike | Uncommon | Every 10th tap hits twice |
 | Brutal Edge | Uncommon | Crits deal x2.5 instead of x2 |
@@ -42,7 +42,7 @@ Cards are defined in `lib/logic/cards.dart`; gold and shop numbers are in `lib/l
 |---|---|---|---|
 | Sharpened Edge | +5% tap damage | 20 | 5 (x1.25 per level) |
 | Lucky Strike | +1% crit chance | 10 | 8 (x1.35) |
-| Patience | +0.5s on every stage timer | 10 | 10 (x1.4) |
+| Patience | Monsters attack 3% slower | 10 | 10 (x1.4) |
 | Head Start | Start runs with +15 gold | 10 | 6 (x1.3) |
 | Deep Pockets | +5% gold from kills | 10 | 6 (x1.3) |
 
@@ -50,9 +50,9 @@ Upgrades are in `lib/logic/meta.dart`. Also new: the bottom of the combat screen
 
 ## Milestone 4: monsters fight back
 
-- The hero has 100 HP (bar at the bottom of the combat screen). Monsters attack every 2 seconds; the small bar under the monster's HP fills up before each hit and the monster swells and lunges.
+- The hero has 100 HP (bar at the bottom of the combat screen). Monsters attack every 3 seconds (2 seconds in 0.4); the small bar under the monster's HP fills up before each hit and the monster swells and lunges.
 - Monster damage is `6 x 1.08^(stage-1)` (vault: Balance & Formulas). Bosses hit 2x harder.
-- The run ends when HP hits 0 ("You were defeated") or the stage timer runs out ("Out of time"). HP carries over between stages; opening a shop heals 25% of max HP.
+- The run ends when HP hits 0 ("You were defeated"). Since 0.5 there is no stage timer. HP carries over between stages; opening a shop heals 25% of max HP.
 
 | New card | Rarity | Effect |
 |---|---|---|
@@ -65,6 +65,11 @@ Upgrades are in `lib/logic/meta.dart`. Also new: the bottom of the combat screen
 |---|---|---|---|
 | Thick Hide | +5% max HP | 20 | 5 (x1.25) |
 | Second Wind | Once per run, get back up at 50% HP | 1 | 40 |
+
+## 0.5: no more stage timer
+
+- Monsters attack every 3 seconds instead of 2, and the stage timer is gone: a run ends only when your HP hits 0.
+- Hourglass (card) and Patience (upgrade) used to add time to the timer. They now make monsters attack slower: Hourglass 15%, Patience 3% per level. Patience keeps its id, so levels already bought carry over with the new effect and no Shards are lost.
 
 Combat numbers are in `lib/logic/balance.dart`. Saves from 0.3 load unchanged (new upgrades start at level 0).
 

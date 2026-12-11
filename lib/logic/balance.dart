@@ -8,13 +8,10 @@ class Balance {
     this.hpGrowthPerStage = 1.18,
     this.bossEvery = 5,
     this.bossHpMultiplier = 2.5,
-    this.stageSeconds = 10,
-    this.bossStageSeconds = 20,
     this.baseTapDamage = 5,
     this.damageSpread = 0.2,
     this.critChance = 0.1,
     this.critMultiplier = 2.0,
-    this.minStageSeconds = 3,
     this.baseGold = 15,
     this.goldGrowthPerStage = 1.10,
     this.bossGoldMultiplier = 3,
@@ -27,8 +24,8 @@ class Balance {
     this.baseMonsterDamage = 6,
     this.monsterDamageGrowthPerStage = 1.08,
     this.bossDamageMultiplier = 2,
-    this.monsterAttackSeconds = 2,
-    this.bossAttackSeconds = 2,
+    this.monsterAttackSeconds = 3,
+    this.bossAttackSeconds = 3,
     this.shopHealFraction = 0.25,
     this.secondWindHealFraction = 0.5,
     this.maxDamageReduction = 0.75,
@@ -46,12 +43,6 @@ class Balance {
   /// Extra HP multiplier for boss monsters.
   final double bossHpMultiplier;
 
-  /// Seconds the player has to kill a normal monster.
-  final double stageSeconds;
-
-  /// Seconds the player has to kill a boss.
-  final double bossStageSeconds;
-
   /// Average damage of one tap.
   final double baseTapDamage;
 
@@ -63,9 +54,6 @@ class Balance {
 
   /// Damage multiplier on a critical hit.
   final double critMultiplier;
-
-  /// Cards can shorten the timer, but never below this.
-  final double minStageSeconds;
 
   /// Gold for killing the stage 1 monster.
   final double baseGold;
@@ -136,10 +124,6 @@ class Balance {
     if (isBossStage(stage)) hp *= bossHpMultiplier;
     return hp.round();
   }
-
-  /// Seconds on the clock for [stage].
-  double timeForStage(int stage) =>
-      isBossStage(stage) ? bossStageSeconds : stageSeconds;
 
   /// Gold dropped by the monster on [stage], before card bonuses.
   double goldForStage(int stage) {

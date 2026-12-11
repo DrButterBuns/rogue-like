@@ -13,7 +13,6 @@ const flat = Balance(
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
-  stageSeconds: 10,
   baseGold: 10000,
   goldGrowthPerStage: 1,
   shopEvery: 1,
@@ -39,14 +38,14 @@ Run runWith(List<CardDef> cards, {Balance balance = flat}) {
 
 void main() {
   test(
-    'the catalog has unique ids and covers damage, crit, timer and gold',
+    'the catalog has unique ids and covers damage, crit, attack slow and gold',
     () {
       final ids = CardCatalog.all.map((c) => c.id).toSet();
       expect(ids, hasLength(CardCatalog.all.length));
       expect(CardCatalog.all.length, greaterThanOrEqualTo(8));
       expect(CardCatalog.all.any((c) => c.damageBonus > 0), isTrue);
       expect(CardCatalog.all.any((c) => c.critChanceBonus > 0), isTrue);
-      expect(CardCatalog.all.any((c) => c.bonusSeconds > 0), isTrue);
+      expect(CardCatalog.all.any((c) => c.attackSlow > 0), isTrue);
       expect(CardCatalog.all.any((c) => c.goldBonus > 0), isTrue);
       expect(CardCatalog.byId('whetstone'), CardCatalog.whetstone);
     },
@@ -61,7 +60,7 @@ void main() {
       CardCatalog.greedyGauntlet,
     ]);
     expect(s.damageBonus, closeTo(0.7, 1e-9));
-    expect(s.bonusSeconds, 2);
+    expect(s.attackSlow, closeTo(0.15, 1e-9));
     expect(s.goldBonus, 0.5);
     expect(s.damageTakenBonus, 0.15);
   });
@@ -124,16 +123,20 @@ void main() {
     expect(run.tap().damage, 14);
   });
 
-  test('Hourglass: +2 seconds, applied to the stage right after the shop', () {
-    final run = runWith(const [CardCatalog.hourglass]);
-    expect(run.stageTime, 12);
-    expect(run.timeLeft, 12);
-  });
+  test(
+    'Hourglass: monsters attack 15% slower, from the fight after the shop',
+    () {
+      final run = runWith(const [CardCatalog.hourglass]);
+      final base = run.balance.monsterAttackSeconds;
+      expect(run.attackSeconds, closeTo(base * 1.15, 1e-9));
+      expect(run.attackTimer, closeTo(base * 1.15, 1e-9));
+    },
+  );
 
   test('Greedy Gauntlet: more gold, but monsters hit 15% harder', () {
     final run = runWith(const [CardCatalog.greedyGauntlet]);
     expect(run.goldForKill(2), 15000);
-    expect(run.stageTime, 10);
+    expect(run.attackSeconds, run.balance.monsterAttackSeconds);
     final plain = runWith(const []);
     expect(
       run.monsterDamage,

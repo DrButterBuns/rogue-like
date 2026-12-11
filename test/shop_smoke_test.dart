@@ -33,9 +33,11 @@ void main() {
     expect(run.gold, greaterThan(0));
 
     // The run is paused while shopping.
-    final timeLeft = run.timeLeft;
+    final hp = run.hp;
+    final attackTimer = run.attackTimer;
     await tester.pump(const Duration(seconds: 30));
-    expect(run.timeLeft, timeLeft);
+    expect(run.hp, hp);
+    expect(run.attackTimer, attackTimer);
     expect(run.isOver, isFalse);
 
     // Buy the cheapest offer (every shop has a common, and 3 kills pay for one).
@@ -56,6 +58,6 @@ void main() {
     expect(find.text('Shop'), findsNothing);
     expect(run.inShop, isFalse);
     await tester.pump(const Duration(seconds: 1));
-    expect(run.timeLeft, lessThan(run.stageTime));
+    expect(run.attackTimer, lessThan(run.attackSeconds));
   });
 }

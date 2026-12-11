@@ -6,8 +6,7 @@ import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
-/// Monsters hit for exactly 10 every 1 second; the hero has 100 HP; the
-/// stage timer is long so HP is what ends the run.
+/// Monsters hit for exactly 10 every 1 second; the hero has 100 HP.
 const combat = Balance(
   baseMonsterHp: 30,
   hpGrowthPerStage: 1,
@@ -15,7 +14,6 @@ const combat = Balance(
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
-  stageSeconds: 60,
   playerBaseHp: 100,
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
@@ -33,7 +31,6 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
       baseTapDamage: 10,
       damageSpread: 0,
       critChance: 0,
-      stageSeconds: 60,
       baseGold: 10000,
       goldGrowthPerStage: 1,
       shopEvery: 1,
@@ -110,23 +107,22 @@ void main() {
       expect(run.hp, 10);
       run.tick(0.02);
       expect(run.isOver, isTrue);
-      expect(run.endReason, RunEnd.defeated);
       expect(run.hp, 0);
       expect(run.tap(), TapResult.ignored);
     });
 
-    test('the timer still ends the run', () {
-      final run = Run(
-        balance: const Balance(
-          bossEvery: 0,
-          stageSeconds: 5,
-          monsterAttackSeconds: 2,
-        ),
-      );
-      run.tick(5.1);
-      expect(run.isOver, isTrue);
-      expect(run.endReason, RunEnd.timeUp);
-      expect(run.hp, greaterThan(0));
+    test('standard monsters attack every 3 seconds', () {
+      final run = Run();
+      expect(run.attackSeconds, 3);
+      expect(run.tick(2.9).happened, isFalse);
+      expect(run.tick(0.2).hits, 1);
+    });
+
+    test('there is no stage timer: an idle hero lasts until HP runs out', () {
+      final run = Run(balance: combat);
+      run.tick(9.5);
+      expect(run.isOver, isFalse);
+      expect(run.stage, 1);
     });
 
     test('killing the monster resets its attack timer', () {
@@ -212,7 +208,6 @@ void main() {
       expect(run.revivesLeft, 0);
       run.tick(5.01);
       expect(run.isOver, isTrue);
-      expect(run.endReason, RunEnd.defeated);
     });
 
     test('Second Wind has one level', () {
@@ -298,6 +293,17 @@ void main() {
       expect(p.bonuses.revives, 0);
       final run = Run(meta: p.bonuses);
       expect(run.hp, 100);
+    });
+
+    test('Patience levels bought for the old timer now slow attacks', () {
+      final p = MetaProgress.fromJson({
+        'shards': 5,
+        'levels': {'patience': 3},
+      });
+      expect(p.levelOf(UpgradeCatalog.patience), 3);
+      expect(p.shards, 5);
+      final run = Run(meta: p.bonuses);
+      expect(run.attackSeconds, closeTo(3 * 1.09, 1e-9));
     });
 
     test('new upgrades round-trip through JSON', () {
