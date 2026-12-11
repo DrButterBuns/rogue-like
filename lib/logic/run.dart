@@ -6,6 +6,7 @@ import 'companions.dart';
 import 'meta.dart';
 import 'shop.dart';
 import 'skills.dart';
+import 'surprise.dart';
 
 /// What happened when the player tapped the monster.
 class TapResult {
@@ -39,6 +40,28 @@ class TapResult {
   final CompanionDef? companionFound;
 
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
+}
+
+/// One of the hero's own attacks (every few seconds, on top of tapping).
+class AutoAttack {
+  const AutoAttack({
+    required this.damage,
+    required this.isCrit,
+    required this.hits,
+    this.killed = false,
+    this.gold = 0,
+    this.shopOpened = false,
+  });
+
+  /// Damage of all its hits together.
+  final int damage;
+  final bool isCrit;
+
+  /// 2 with Twin Strikes.
+  final int hits;
+  final bool killed;
+  final int gold;
+  final bool shopOpened;
 }
 
 /// What the monster did to the hero during one [Run.tick]. Usually nothing.
@@ -108,6 +131,7 @@ class Run {
            const CompanionStats(),
        _findable = [...findableCompanions] {
     _companionTimer = companionStats.actionSeconds;
+    _autoTimer = autoAttackSeconds;
     _gold = meta.startingGold;
     _revivesLeft = meta.revives;
     _hp = playerMaxHp;
@@ -151,6 +175,16 @@ class Run {
   int _shopsVisited = 0;
   Shop? _shop;
   final List<CardDef> _cards = [];
+  final List<CardDef> _basics = [];
+  double _autoTimer = 0;
+  int _autoDamage = 0;
+
+  // Run-long boosts from surprise rounds.
+  double _boonDamage = 0;
+  double _boonMaxHp = 0;
+  double _boonAutoSpeed = 0;
+  int _bonusShards = 0;
+  final List<SurpriseReward> _surprises = [];
 
   /// What was paid for each of [_cards], for selling.
   final List<int> _paid = [];
@@ -190,7 +224,8 @@ class Run {
   /// The hero's max HP, with Thick Hide and card bonuses.
   int get playerMaxHp => max(
     1,
-    (balance.playerBaseHp * max(0.2, 1 + meta.maxHpBonus + _stats.maxHpScale) +
+    (balance.playerBaseHp *
+                max(0.2, 1 + meta.maxHpBonus + _stats.maxHpScale + _boonMaxHp) +
             _stats.bonusMaxHp)
         .round(),
   );
@@ -240,20 +275,55 @@ class Run {
   );
   bool get isBoss => balance.isBossStage(_stage);
 
+  /// True on a surprise round (stages ending in 5).
+  bool get isSurprise => balance.isSurpriseStage(_stage);
+
   /// Gold in the player's pocket right now.
   int get gold => _gold;
 
   /// All gold picked up this run, spent or not.
   int get goldEarned => _goldEarned;
 
-  /// Cards bought this run, in the order they were bought.
+  /// Deck cards held, in the order they were bought (at most [cardSlots]).
   List<CardDef> get cards => List.unmodifiable(_cards);
 
-  /// Most cards the hero can hold ([Balance.cardSlots]).
+  /// Basic cards bought this run (no limit), in order.
+  List<CardDef> get basicCards => List.unmodifiable(_basics);
+
+  /// Most deck cards the hero can hold ([Balance.cardSlots]).
   int get cardSlots => balance.cardSlots;
 
-  /// True when buying needs a sale first.
+  /// True when buying a deck card needs a sale first.
   bool get slotsFull => _cards.length >= cardSlots;
+
+  /// What the next basic card costs. Rises with every basic card owned.
+  int get basicPrice =>
+      _shop?.basicPrice(_basics.length) ?? balance.basicPrice(_basics.length);
+
+  /// Surprise rewards this run, in order.
+  List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
+
+  /// Extra Shards paid when this run ends (Shard Cache).
+  int get bonusShards => _bonusShards;
+
+  /// How much faster the hero auto attacks, after the cap (0.2 = 20%).
+  double get autoAttackSpeed => min(
+    balance.maxAutoAttackSpeed,
+    _stats.autoAttackSpeed + meta.autoAttackSpeed + _boonAutoSpeed,
+  );
+
+  /// Seconds between the hero's auto attacks.
+  double get autoAttackSeconds =>
+      balance.autoAttackSeconds / (1 + autoAttackSpeed);
+
+  /// Seconds until the next auto attack.
+  double get autoAttackTimer => _autoTimer;
+
+  /// Hits per auto attack (2 with Twin Strikes).
+  int get autoAttackHits => 1 + _stats.autoAttackHits;
+
+  /// Damage the auto attack dealt this run.
+  int get autoDamage => _autoDamage;
 
   /// Gold that selling the card at [index] of [cards] pays.
   int sellValue(int index) => (_paid[index] * balance.sellFraction).floor();
@@ -295,7 +365,11 @@ class Run {
   double get tapDamage {
     var dmg =
         balance.baseTapDamage *
-        (1 + _stats.damageBonus + meta.damageBonus + comboDamageBonus);
+        (1 +
+            _stats.damageBonus +
+            meta.damageBonus +
+            comboDamageBonus +
+            _boonDamage);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus;
     if (executeActive) dmg *= 1 + meta.skills.executeBonus;
     return dmg;
@@ -358,13 +432,12 @@ class Run {
         isCrit: roll.isCrit || second.isCrit,
       );
     }
-    if (roll.isCrit && _stats.critHeal > 0) {
-      _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
-    }
+    if (roll.isCrit) _onCrit();
     final dealt = min(roll.damage, _monsterHp);
     _totalDamage += dealt;
     _monsterHp -= dealt;
     if (_monsterHp > 0) {
+      if (roll.isCrit && _stats.critCallsCompanion) _companionAct();
       return TapResult(
         damage: roll.damage,
         isCrit: roll.isCrit,
@@ -392,6 +465,13 @@ class Run {
     );
   }
 
+  /// Card effects of any critical hit (tap or auto attack).
+  void _onCrit() {
+    if (_stats.critHeal > 0) {
+      _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
+    }
+  }
+
   /// The monster just died: pay gold, maybe free a companion, move on to
   /// the next stage and maybe open the shop.
   ({int gold, bool shopOpened, CompanionDef? found}) _killMonster() {
@@ -406,7 +486,9 @@ class Run {
       }
     }
     final cleared = _stage;
-    final gold = goldForKill(cleared);
+    var gold = goldForKill(cleared);
+    final every = _stats.doubleGoldEvery;
+    if (every > 0 && _kills % every == 0) gold *= 2;
     _gold += gold;
     _goldEarned += gold;
     final healOnKill = _stats.healOnKill + meta.skills.healOnKill;
@@ -414,6 +496,7 @@ class Run {
       _heal((playerMaxHp * healOnKill).round());
     }
     _startStage(cleared + 1);
+    final surprise = balance.isSurpriseStage(cleared) ? _rollSurprise() : null;
     final shopOpened = balance.shopAfterStage(cleared);
     if (shopOpened) {
       _shopsVisited++;
@@ -431,10 +514,101 @@ class Run {
         priceDiscount: meta.skills.cardDiscount,
         freeRerolls: meta.skills.freeRerolls,
         extraOffers: meta.skills.extraShopOffers,
+        surprise: surprise,
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
     return (gold: gold, shopOpened: shopOpened, found: found);
+  }
+
+  /// Picks and applies a random surprise reward (every one is good).
+  SurpriseReward _rollSurprise() {
+    var kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    final deckLeft = [
+      for (final c in CardCatalog.deck)
+        if (!_cards.contains(c)) c,
+    ];
+    // No room or nothing left for the Smith: hand out basics instead.
+    if (kind == Surprise.smith && (slotsFull || deckLeft.isEmpty)) {
+      kind = Surprise.tinker;
+    }
+    final SurpriseReward reward;
+    switch (kind) {
+      case Surprise.treasure:
+        _gold += SurpriseTuning.treasureGold;
+        _goldEarned += SurpriseTuning.treasureGold;
+        reward = SurpriseReward(
+          kind,
+          'Found ${SurpriseTuning.treasureGold} gold.',
+        );
+      case Surprise.smith:
+        final card = deckLeft[_random.nextInt(deckLeft.length)];
+        _addCard(card, paid: 0);
+        reward = SurpriseReward(
+          kind,
+          'Gave you ${card.name} for free.',
+          cards: [card],
+        );
+      case Surprise.tinker:
+        final given = [
+          for (var i = 0; i < SurpriseTuning.tinkerCards; i++)
+            CardCatalog.basics[_random.nextInt(CardCatalog.basics.length)],
+        ];
+        for (final c in given) {
+          _addCard(c, paid: 0);
+        }
+        reward = SurpriseReward(
+          kind,
+          'Gave you ${given.map((c) => c.name).join(' and ')} for free.',
+          cards: given,
+        );
+      case Surprise.spring:
+        _boonMaxHp += SurpriseTuning.springMaxHp;
+        _heal(playerMaxHp);
+        reward = SurpriseReward(
+          kind,
+          'Healed to full, and +${_pct(SurpriseTuning.springMaxHp)} max HP '
+          'for this run.',
+        );
+      case Surprise.warDrum:
+        _boonDamage += SurpriseTuning.warDrumDamage;
+        reward = SurpriseReward(
+          kind,
+          '+${_pct(SurpriseTuning.warDrumDamage)} tap damage for this run.',
+        );
+      case Surprise.hasteShrine:
+        _boonAutoSpeed += SurpriseTuning.hasteSpeed;
+        reward = SurpriseReward(
+          kind,
+          'Auto attacks ${_pct(SurpriseTuning.hasteSpeed)} faster for this '
+          'run.',
+        );
+      case Surprise.shardCache:
+        _bonusShards += SurpriseTuning.shardCache;
+        reward = SurpriseReward(
+          kind,
+          '+${SurpriseTuning.shardCache} Shards when this run ends.',
+        );
+    }
+    _surprises.add(reward);
+    return reward;
+  }
+
+  static String _pct(double v) => '${(v * 100).round()}%';
+
+  /// Adds a card (deck or basic) and updates stats and HP.
+  void _addCard(CardDef card, {required int paid}) {
+    final oldMax = playerMaxHp;
+    if (card.isBasic) {
+      _basics.add(card);
+    } else {
+      _cards.add(card);
+      _paid.add(paid);
+    }
+    _stats = CardStats.of([..._cards, ..._basics]);
+    // Extra max HP comes in full, so a Vital Charm also heals.
+    if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
+    _hp = max(1, min(_hp, playerMaxHp));
   }
 
   /// Chance a boss kill frees a companion (Beast Lure raises it).
@@ -462,13 +636,24 @@ class Run {
     if (offer.sold || offer.price > _gold || slotsFull) return false;
     _gold -= offer.price;
     offer.sold = true;
-    final oldMax = playerMaxHp;
-    _cards.add(offer.card);
-    _paid.add(offer.price);
-    _stats = CardStats.of(_cards);
-    // Extra max HP comes in full, so a Vital Charm also heals.
-    if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
-    _hp = max(1, min(_hp, playerMaxHp));
+    _addCard(offer.card, paid: offer.price);
+    return true;
+  }
+
+  /// Buys the basic card offer at [index] for [basicPrice]. Each basic
+  /// offer sells once per shop (rerolls bring new ones). Returns false if
+  /// it can't be bought.
+  bool buyBasic(int index) {
+    final shop = _shop;
+    if (shop == null || index < 0 || index >= shop.basicOffers.length) {
+      return false;
+    }
+    final offer = shop.basicOffers[index];
+    final price = basicPrice;
+    if (offer.sold || price > _gold) return false;
+    _gold -= price;
+    offer.sold = true;
+    _addCard(offer.card, paid: price);
     return true;
   }
 
@@ -480,7 +665,7 @@ class Run {
     _cards.removeAt(index);
     _paid.removeAt(index);
     _gold += value;
-    _stats = CardStats.of(_cards);
+    _stats = CardStats.of([..._cards, ..._basics]);
     _hp = max(1, min(_hp, playerMaxHp));
     return true;
   }
@@ -490,7 +675,7 @@ class Run {
     final shop = _shop;
     if (shop == null || shop.rerollCost > _gold) return false;
     _gold -= shop.rerollCost;
-    shop.reroll(_cards);
+    shop.reroll([..._cards, ..._basics]);
     return true;
   }
 
@@ -510,35 +695,98 @@ class Run {
     while (!inShop && _companionTimer <= time) {
       time -= _companionTimer;
       _companionTimer = companionStats.actionSeconds;
-      if (companionStats.attackShare > 0) {
-        final dmg = companionHitDamage;
-        final dealt = min(dmg, _monsterHp);
-        _monsterHp -= dealt;
-        _totalDamage += dealt;
-        _companionDamage += dealt;
-        if (_monsterHp <= 0) {
-          final kill = _killMonster();
-          _companionActions.add(
-            CompanionAction.attack(
-              amount: dmg,
-              killed: true,
-              gold: kill.gold,
-              shopOpened: kill.shopOpened,
-            ),
-          );
-        } else {
-          _companionActions.add(CompanionAction.attack(amount: dmg));
-        }
-      }
-      if (companionStats.healShare > 0) {
-        final before = _hp;
-        _heal(companionHealAmount);
-        if (_hp > before) {
-          _companionActions.add(CompanionAction.heal(_hp - before));
-        }
-      }
+      _companionAct();
     }
     if (!inShop) _companionTimer -= time;
+  }
+
+  /// One companion action (attack and/or heal). Its timer is not touched,
+  /// so Pack Tactics adds actions on top of the normal ones.
+  void _companionAct() {
+    if (!companionStats.acts || inShop || _isOver) return;
+    if (companionStats.attackShare > 0) {
+      final dmg = companionHitDamage;
+      final dealt = min(dmg, _monsterHp);
+      _monsterHp -= dealt;
+      _totalDamage += dealt;
+      _companionDamage += dealt;
+      if (_monsterHp <= 0) {
+        final kill = _killMonster();
+        _companionActions.add(
+          CompanionAction.attack(
+            amount: dmg,
+            killed: true,
+            gold: kill.gold,
+            shopOpened: kill.shopOpened,
+          ),
+        );
+      } else {
+        _companionActions.add(CompanionAction.attack(amount: dmg));
+      }
+    }
+    if (companionStats.healShare > 0) {
+      final before = _hp;
+      _heal(companionHealAmount);
+      if (_hp > before) {
+        _companionActions.add(CompanionAction.heal(_hp - before));
+      }
+    }
+  }
+
+  final List<AutoAttack> _autoAttacks = [];
+
+  /// The hero's auto attacks since the last call, for the screen. Clears
+  /// the list.
+  List<AutoAttack> takeAutoAttacks() {
+    final out = [..._autoAttacks];
+    _autoAttacks.clear();
+    return out;
+  }
+
+  void _tickAutoAttack(double dt) {
+    if (balance.autoAttackSeconds <= 0) return;
+    var time = dt;
+    while (!inShop && !_isOver && _autoTimer <= time) {
+      time -= _autoTimer;
+      _autoTimer = autoAttackSeconds;
+      _autoAttack();
+    }
+    if (!inShop) _autoTimer -= time;
+  }
+
+  /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
+  /// times tap damage. Crits count like tap crits.
+  void _autoAttack() {
+    var total = 0;
+    var crit = false;
+    for (var i = 0; i < autoAttackHits; i++) {
+      final roll = rollDamage();
+      total += (roll.damage * balance.autoAttackDamage).round();
+      crit = crit || roll.isCrit;
+    }
+    if (crit) _onCrit();
+    final dealt = min(total, _monsterHp);
+    _monsterHp -= dealt;
+    _totalDamage += dealt;
+    _autoDamage += dealt;
+    if (_monsterHp <= 0) {
+      final kill = _killMonster();
+      _autoAttacks.add(
+        AutoAttack(
+          damage: total,
+          isCrit: crit,
+          hits: autoAttackHits,
+          killed: true,
+          gold: kill.gold,
+          shopOpened: kill.shopOpened,
+        ),
+      );
+      return;
+    }
+    _autoAttacks.add(
+      AutoAttack(damage: total, isCrit: crit, hits: autoAttackHits),
+    );
+    if (crit && _stats.critCallsCompanion) _companionAct();
   }
 
   /// Closes the shop and starts the next fight. The monster's attack timer
@@ -547,6 +795,7 @@ class Run {
     if (_shop == null) return;
     _shop = null;
     _attackTimer = attackSeconds;
+    _autoTimer = autoAttackSeconds;
     _blocksLeft = blocksPerStage;
   }
 
@@ -558,6 +807,8 @@ class Run {
   MonsterAttack tick(double dt) {
     if (_isOver || inShop) return MonsterAttack.none;
     _tickCompanion(dt);
+    if (inShop) return MonsterAttack.none;
+    _tickAutoAttack(dt);
     if (inShop) return MonsterAttack.none;
     var hits = 0, damage = 0, blocked = 0, counter = 0;
     var revived = false;

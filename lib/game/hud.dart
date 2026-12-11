@@ -26,6 +26,14 @@ class Hud extends PositionComponent {
       letterSpacing: 4,
     ),
   );
+  static final _surpriseText = TextPaint(
+    style: const TextStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w800,
+      color: Color(0xFFFFD54F),
+      letterSpacing: 4,
+    ),
+  );
   static final _barText = TextPaint(
     style: const TextStyle(
       fontSize: 14,
@@ -107,6 +115,14 @@ class Hud extends PositionComponent {
         anchor: Anchor.topCenter,
       );
     }
+    if (run.isSurprise) {
+      _surpriseText.render(
+        canvas,
+        'SURPRISE',
+        Vector2(w / 2, safeTop + 40),
+        anchor: Anchor.topCenter,
+      );
+    }
 
     // Gold, top left, with a drawn coin.
     final coin = Offset(28, safeTop - 34);
@@ -118,10 +134,11 @@ class Hud extends PositionComponent {
       Vector2(coin.dx + 18, coin.dy),
       anchor: Anchor.centerLeft,
     );
-    if (run.cards.isNotEmpty) {
+    final cardCount = run.cards.length + run.basicCards.length;
+    if (cardCount > 0) {
       _cardsText.render(
         canvas,
-        '${run.cards.length} card${run.cards.length == 1 ? '' : 's'}',
+        '$cardCount card${cardCount == 1 ? '' : 's'}',
         Vector2(w - 16, coin.dy),
         anchor: Anchor.centerRight,
       );
@@ -182,6 +199,16 @@ class Hud extends PositionComponent {
       Vector2(w / 2, heroY + 12),
       anchor: Anchor.center,
     );
+    // Hero auto attack charge: a thin bar just above the HP bar.
+    final autoFrac = run.autoAttackSeconds <= 0
+        ? 0.0
+        : (1 - run.autoAttackTimer / run.autoAttackSeconds).clamp(0.0, 1.0);
+    _bar(
+      canvas,
+      Rect.fromLTWH(left, heroY - 10, barW * 0.35, 5),
+      autoFrac,
+      const Color(0xFF80DEEA),
+    );
     if (run.revivesLeft > 0) {
       _smallText.render(
         canvas,
@@ -193,8 +220,15 @@ class Hud extends PositionComponent {
 
     // Attack and crit chance, bottom of the screen, so the effect of cards
     // and armor is visible.
-    _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.3, statsY);
-    _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.7, statsY);
+    _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.2, statsY);
+    _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.5, statsY);
+    _stat(
+      canvas,
+      'AUTO',
+      '${run.autoAttackSeconds.toStringAsFixed(1)}s',
+      w * 0.8,
+      statsY,
+    );
   }
 
   static String _pct(double v) {

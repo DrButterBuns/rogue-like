@@ -1,0 +1,265 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/armor.dart';
+import 'package:rogue_like/logic/balance.dart';
+import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/companions.dart';
+import 'package:rogue_like/logic/meta.dart';
+import 'package:rogue_like/logic/run.dart';
+import 'package:rogue_like/logic/skills.dart';
+import 'package:rogue_like/logic/surprise.dart';
+
+import 'helpers.dart';
+
+/// Taps deal exactly 10, auto attacks every 3s for 2x, monsters have 1000
+/// HP and never attack.
+const idle = Balance(
+  baseMonsterHp: 1000,
+  hpGrowthPerStage: 1,
+  bossEvery: 0,
+  surpriseEvery: 0,
+  baseTapDamage: 10,
+  damageSpread: 0,
+  critChance: 0,
+  monsterAttackSeconds: 1000,
+  shopEvery: 0,
+);
+
+void main() {
+  group('auto attack', () {
+    test('the hero attacks on its own every 3 seconds for 2x tap damage', () {
+      final run = Run(balance: idle);
+      expect(run.autoAttackSeconds, 3);
+      run.tick(2.9);
+      expect(run.takeAutoAttacks(), isEmpty);
+      run.tick(0.2);
+      final hits = run.takeAutoAttacks();
+      expect(hits, hasLength(1));
+      expect(hits.single.damage, 20);
+      expect(run.monsterHp, 980);
+      expect(run.autoDamage, 20);
+      expect(run.taps, 0);
+    });
+
+    test('auto attacks can kill and pay gold', () {
+      final run = Run(
+        balance: const Balance(
+          baseMonsterHp: 20,
+          hpGrowthPerStage: 1,
+          bossEvery: 0,
+          surpriseEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+          monsterAttackSeconds: 1000,
+          shopEvery: 0,
+        ),
+      );
+      run.tick(3.01);
+      final hit = run.takeAutoAttacks().single;
+      expect(hit.killed, isTrue);
+      expect(hit.gold, 10);
+      expect(run.stage, 2);
+    });
+
+    test('auto attack speed comes from cards, gloves and Sharp Edge', () {
+      final gloves = ArmorCatalog.byId('studded_gloves')!;
+      final meta = MetaProgress(
+        armor: [gloves],
+        equipped: [gloves],
+        skills: [SkillCatalog.sharpEdge],
+      ).bonuses;
+      expect(meta.autoAttackSpeed, closeTo(0.08 + 0.15, 1e-9));
+      final run = Run(balance: idle, meta: meta);
+      expect(run.autoAttackSeconds, closeTo(3 / 1.23, 1e-9));
+    });
+
+    test('auto attack speed is capped at twice as fast', () {
+      final run = Run(
+        balance: idle,
+        meta: const MetaBonuses(autoAttackSpeed: 5),
+      );
+      expect(run.autoAttackSpeed, 1.0);
+      expect(run.autoAttackSeconds, 1.5);
+    });
+
+    test('Quick Hands speeds up auto attacks', () {
+      final s = CardStats.of(const [
+        CardCatalog.quickHands,
+        CardCatalog.quickHands,
+      ]);
+      expect(s.autoAttackSpeed, closeTo(0.16, 1e-9));
+    });
+
+    test('auto attacks pause in the shop', () {
+      final run = Run(
+        balance: const Balance(
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1,
+          bossEvery: 0,
+          surpriseEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+          shopEvery: 1,
+        ),
+      );
+      run.tap();
+      expect(run.inShop, isTrue);
+      run.tick(30);
+      expect(run.takeAutoAttacks(), isEmpty);
+      expect(run.autoDamage, 0);
+    });
+  });
+
+  group('new deck cards', () {
+    Run shopping() {
+      final run = Run(
+        balance: const Balance(
+          autoAttackSeconds: 3,
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1,
+          bossEvery: 0,
+          surpriseEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+          baseGold: 1000000,
+          shopEvery: 1,
+          monsterAttackSeconds: 1000,
+        ),
+        random: Random(4),
+      );
+      run.tap();
+      return run;
+    }
+
+    test('Twin Strikes: the auto attack hits twice and comes faster', () {
+      final run = shopping();
+      buyCard(run, CardCatalog.twinStrikes);
+      expect(run.autoAttackHits, 2);
+      expect(run.autoAttackSeconds, closeTo(3 / 1.2, 1e-9));
+    });
+
+    test('Lucky Streak: every 5th kill pays double gold', () {
+      final run = shopping(); // 1 kill so far
+      buyCard(run, CardCatalog.luckyStreak);
+      final golds = <int>[];
+      for (var i = 0; i < 9; i++) {
+        run.leaveShop();
+        golds.add(run.tap().gold);
+      }
+      // Kills 2..10: the 5th and 10th pay double.
+      expect(golds[3], 2 * golds[0]);
+      expect(golds[8], 2 * golds[0]);
+      expect(golds[4], golds[0]);
+    });
+
+    test('Pack Tactics: crits call the companion', () {
+      final run = Run(
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1000,
+          bossEvery: 0,
+          surpriseEvery: 0,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 1,
+          baseGold: 1000000,
+          shopEvery: 1,
+        ),
+        companion: ActiveCompanion(CompanionCatalog.emberFox, 1),
+        random: Random(4),
+      );
+      run.tap();
+      buyCard(run, CardCatalog.packTactics);
+      run.leaveShop();
+      run.takeCompanionActions();
+      run.tap(); // a crit
+      final actions = run.takeCompanionActions();
+      expect(actions, hasLength(1));
+      expect(actions.single.isHeal, isFalse);
+    });
+  });
+
+  group('surprise rounds', () {
+    /// Kills go fast; stage 5 is the first surprise and opens a shop.
+    Run toFirstSurprise(int seed) {
+      final run = Run(
+        balance: const Balance(
+          autoAttackSeconds: 0,
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+        ),
+        random: Random(seed),
+      );
+      while (run.stage <= 5) {
+        run.leaveShop();
+        run.tap();
+      }
+      return run;
+    }
+
+    test('clearing stage 5 gives a surprise and opens the shop', () {
+      final run = toFirstSurprise(1);
+      expect(run.inShop, isTrue);
+      expect(run.shop!.surprise, isNotNull);
+      expect(run.surprises, hasLength(1));
+    });
+
+    test('a boss shop has no surprise', () {
+      final run = toFirstSurprise(1);
+      while (run.stage <= 10) {
+        run.leaveShop();
+        run.tap();
+      }
+      expect(run.inShop, isTrue);
+      expect(run.shop!.surprise, isNull);
+      expect(run.surprises, hasLength(1));
+    });
+
+    test('every kind of surprise shows up, and each one helps', () {
+      final seen = <Surprise>{};
+      for (var seed = 0; seed < 200; seed++) {
+        final base = Run(
+          balance: const Balance(
+            autoAttackSeconds: 0,
+            baseMonsterHp: 10,
+            hpGrowthPerStage: 1,
+            baseTapDamage: 10,
+            damageSpread: 0,
+            critChance: 0,
+          ),
+          random: Random(seed),
+        );
+        final run = toFirstSurprise(seed);
+        final s = run.shop!.surprise!;
+        seen.add(s.kind);
+        switch (s.kind) {
+          case Surprise.treasure:
+            expect(run.goldEarned, greaterThanOrEqualTo(90));
+          case Surprise.smith:
+            expect(run.cards, hasLength(1));
+            expect(run.sellValue(0), 0);
+          case Surprise.tinker:
+            expect(run.basicCards, hasLength(SurpriseTuning.tinkerCards));
+          case Surprise.spring:
+            expect(run.playerMaxHp, 110);
+            expect(run.hp, 110);
+          case Surprise.warDrum:
+            expect(run.tapDamage, closeTo(base.tapDamage * 1.15, 1e-9));
+          case Surprise.hasteShrine:
+            expect(run.autoAttackSpeed, closeTo(0.25, 1e-9));
+          case Surprise.shardCache:
+            expect(run.bonusShards, SurpriseTuning.shardCache);
+        }
+      }
+      expect(seen, Surprise.values.toSet());
+    });
+  });
+}

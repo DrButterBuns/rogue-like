@@ -2,8 +2,10 @@ import 'dart:math';
 
 import 'balance.dart';
 import 'cards.dart';
+import 'surprise.dart';
 
-/// One card for sale in the shop.
+/// One card for sale in the shop. Basic card prices depend on how many
+/// basic cards are owned, so [Run.basicPrice] is the live price for those.
 class ShopOffer {
   ShopOffer(this.card, this.price);
 
@@ -21,13 +23,21 @@ class Shop {
     required this.balance,
     required this._random,
     required Iterable<CardDef> owned,
-    List<CardDef> catalog = CardCatalog.all,
+    List<CardDef> catalog = CardCatalog.deck,
+    List<CardDef> basics = CardCatalog.basics,
     this.priceDiscount = 0,
     this.freeRerolls = 0,
     this.extraOffers = 0,
-  }) : _catalog = List.unmodifiable(catalog) {
+    this.surprise,
+  }) : _catalog = List.unmodifiable(catalog),
+       _basics = List.unmodifiable(basics) {
     _roll(owned);
   }
+
+  /// What the surprise round just before this shop gave, or null after a
+  /// boss.
+  final SurpriseReward? surprise;
+  final List<CardDef> _basics;
 
   /// 1 for the first shop of the run, 2 for the second, ...
   final int number;
@@ -44,11 +54,22 @@ class Shop {
   /// Cards for sale on top of [Balance.shopOfferCount] (Fortune).
   final int extraOffers;
 
-  /// How many cards are for sale.
+  /// How many deck cards are for sale.
   int get offerCount => balance.shopOfferCount + extraOffers;
 
   List<ShopOffer> _offers = const [];
+
+  /// Deck cards for sale.
   List<ShopOffer> get offers => _offers;
+
+  List<ShopOffer> _basicOffers = const [];
+
+  /// Basic cards for sale (price from [Run.basicPrice]).
+  List<ShopOffer> get basicOffers => _basicOffers;
+
+  /// Price of the next basic card when [owned] basic cards are owned.
+  int basicPrice(int owned) =>
+      max(1, (balance.basicPrice(owned) * (1 - priceDiscount)).round());
 
   int _rerolls = 0;
   int get rerolls => _rerolls;
@@ -91,14 +112,8 @@ class Shop {
         .where((c) => !(c.unique && ownedIds.contains(c.id)))
         .toList();
     final picked = <CardDef>[];
-    // Every shop has at least one common, so there is always something
-    // cheap to buy (vault target: 1-2 cards per shop).
-    final commons = pool.where((c) => c.rarity == Rarity.common).toList();
-    if (commons.isNotEmpty && offerCount > 0) {
-      final card = commons[_random.nextInt(commons.length)];
-      picked.add(card);
-      pool.remove(card);
-    }
+    // Basic cards are always cheap, so deck offers need no common
+    // guarantee any more.
     while (picked.length < offerCount && pool.isNotEmpty) {
       final card = _pick(pool);
       picked.add(card);
@@ -106,6 +121,10 @@ class Shop {
     }
     picked.shuffle(_random);
     _offers = [for (final c in picked) ShopOffer(c, priceOf(c))];
+    final basics = [..._basics]..shuffle(_random);
+    _basicOffers = [
+      for (final c in basics.take(balance.basicOfferCount)) ShopOffer(c, 0),
+    ];
   }
 
   CardDef _pick(List<CardDef> pool) {

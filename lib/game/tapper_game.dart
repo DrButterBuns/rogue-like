@@ -242,6 +242,17 @@ class TapperGame extends FlameGame {
     } else {
       _monster.showStage(run.stage, isBoss: run.isBoss);
     }
+    if (run.isSurprise && !shopOpened) {
+      add(
+        HurtNumber(
+          text: 'Surprise round!',
+          position: Vector2(size.x / 2, size.y * 0.22),
+          color: const Color(0xFFFFD54F),
+          fontSize: 26,
+          lifetime: 1.6,
+        ),
+      );
+    }
     _handleFinds(run);
   }
 
@@ -302,6 +313,7 @@ class TapperGame extends FlameGame {
     if (run == null || run.isOver) return;
     final attack = run.tick(dt);
     _showCompanionActions(run);
+    _showAutoAttacks(run);
     _monster.windup = 1 - run.attackTimer / run.attackSeconds;
     if (attack.happened) {
       _monster.attack();
@@ -346,10 +358,33 @@ class TapperGame extends FlameGame {
       lastRunShards = meta.finishRun(
         stageReached: run.stage,
         bossesKilled: run.bossesKilled,
+        bonusShards: run.bonusShards,
       );
       metaChanged.value++;
       store.save(meta);
       overlays.add(runOverOverlay);
+    }
+  }
+
+  void _showAutoAttacks(Run run) {
+    for (final a in run.takeAutoAttacks()) {
+      add(
+        DamageNumber(
+          damage: a.damage,
+          isCrit: a.isCrit,
+          isEcho: a.hits > 1,
+          position:
+              _monster.position +
+              Vector2(_monster.size.x * 0.25, _monster.size.y * 0.15),
+          drift: 20,
+          label: 'AUTO',
+        ),
+      );
+      if (a.killed) {
+        _showKill(run, gold: a.gold, shopOpened: a.shopOpened);
+      } else {
+        _monster.hit(isCrit: a.isCrit);
+      }
     }
   }
 

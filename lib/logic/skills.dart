@@ -46,6 +46,7 @@ class SkillNode {
     this.companionPower = 0,
     this.companionFindBonus = 0,
     this.companionBonusLevels = 0,
+    this.autoAttackSpeed = 0,
   });
 
   final String id;
@@ -105,6 +106,9 @@ class SkillNode {
   /// The companion fights as if this many levels higher, past its cap.
   final int companionBonusLevels;
 
+  /// 0.15 means the hero's auto attack comes 15% more often.
+  final double autoAttackSpeed;
+
   @override
   String toString() => 'SkillNode($id)';
 }
@@ -120,10 +124,11 @@ class SkillCatalog {
   static const sharpEdge = SkillNode(
     id: 'sharp_edge',
     name: 'Sharp Edge',
-    description: '+10% tap damage.',
+    description: '+10% tap damage, and auto attacks 15% faster.',
     branch: SkillBranch.striker,
     tier: 1,
     damageBonus: 0.10,
+    autoAttackSpeed: 0.15,
   );
   static const keenInstinct = SkillNode(
     id: 'keen_instinct',
@@ -214,7 +219,7 @@ class SkillCatalog {
   static const fortune = SkillNode(
     id: 'fortune',
     name: 'Fortune',
-    description: 'Shops sell a 4th card, and runs pay 20% more Shards.',
+    description: 'Shops sell a 4th deck card, and runs pay 20% more Shards.',
     branch: SkillBranch.merchant,
     tier: 4,
     extraShopOffers: 1,
@@ -311,6 +316,7 @@ class SkillBonuses {
     this.companionPower = 0,
     this.companionFindBonus = 0,
     this.companionBonusLevels = 0,
+    this.autoAttackSpeed = 0,
   });
 
   static const none = SkillBonuses();
@@ -342,6 +348,7 @@ class SkillBonuses {
         companionPower: b.companionPower + n.companionPower,
         companionFindBonus: b.companionFindBonus + n.companionFindBonus,
         companionBonusLevels: b.companionBonusLevels + n.companionBonusLevels,
+        autoAttackSpeed: b.autoAttackSpeed + n.autoAttackSpeed,
       );
     }
     return b;
@@ -364,4 +371,5 @@ class SkillBonuses {
   final double companionPower;
   final double companionFindBonus;
   final int companionBonusLevels;
+  final double autoAttackSpeed;
 }

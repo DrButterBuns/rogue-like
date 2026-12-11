@@ -51,6 +51,7 @@ class ArmorDef {
     this.goldBonus = 0,
     this.maxHpBonus = 0,
     this.revives = 0,
+    this.autoAttackSpeed = 0,
   });
 
   final String id;
@@ -73,11 +74,15 @@ class ArmorDef {
   /// Times per run the hero gets back up at 0 HP.
   final int revives;
 
+  /// 0.10 means the hero's auto attack comes 10% more often.
+  final double autoAttackSpeed;
+
   /// Each effect as a short line, e.g. ["+20% tap damage", "+2% crit chance"].
   List<String> get effects => [
     if (damageBonus > 0) '+${_pct(damageBonus)} tap damage',
     if (maxHpBonus > 0) '+${_pct(maxHpBonus)} max HP',
     if (critChanceBonus > 0) '+${_pct(critChanceBonus)} crit chance',
+    if (autoAttackSpeed > 0) 'Auto attacks ${_pct(autoAttackSpeed)} faster',
     if (attackSlow > 0) 'Monsters attack ${_pct(attackSlow)} slower',
     if (goldBonus > 0) '+${_pct(goldBonus)} gold from kills',
     if (startingGold > 0) 'Start runs with $startingGold gold',
@@ -173,13 +178,14 @@ class ArmorCatalog {
       maxHpBonus: 0.75,
       attackSlow: 0.08,
     ),
-    // Gloves: tap damage.
+    // Gloves: tap damage and auto attack speed.
     ArmorDef(
       id: 'cloth_wraps',
       name: 'Cloth Wraps',
       slot: ArmorSlot.gloves,
       rarity: ArmorRarity.common,
       damageBonus: 0.10,
+      autoAttackSpeed: 0.05,
     ),
     ArmorDef(
       id: 'studded_gloves',
@@ -187,6 +193,7 @@ class ArmorCatalog {
       slot: ArmorSlot.gloves,
       rarity: ArmorRarity.uncommon,
       damageBonus: 0.20,
+      autoAttackSpeed: 0.08,
     ),
     ArmorDef(
       id: 'iron_knuckles',
@@ -194,6 +201,7 @@ class ArmorCatalog {
       slot: ArmorSlot.gloves,
       rarity: ArmorRarity.rare,
       damageBonus: 0.35,
+      autoAttackSpeed: 0.12,
     ),
     ArmorDef(
       id: 'thunder_gauntlets',
@@ -202,6 +210,7 @@ class ArmorCatalog {
       rarity: ArmorRarity.epic,
       damageBonus: 0.55,
       critChanceBonus: 0.03,
+      autoAttackSpeed: 0.16,
     ),
     ArmorDef(
       id: 'titan_fists',
@@ -210,6 +219,7 @@ class ArmorCatalog {
       rarity: ArmorRarity.legendary,
       damageBonus: 0.80,
       critChanceBonus: 0.05,
+      autoAttackSpeed: 0.22,
     ),
     // Boots: slower monster attacks.
     ArmorDef(

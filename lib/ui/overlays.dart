@@ -8,6 +8,7 @@ import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
+import '../logic/surprise.dart';
 
 /// Shown when the app opens.
 class StartOverlay extends StatelessWidget {
@@ -26,10 +27,12 @@ class StartOverlay extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Tap the monster as fast as you can.\n'
+          'Tap the monster as fast as you can. Your hero also '
+          'swings on their own.\n'
           'It hits back. When your HP runs out, the run ends.\n'
-          'Every 5th stage is a boss.\n'
-          'Every 3 stages, spend gold on cards (6 slots, choose well).\n'
+          'Stages ending in 5 are surprises, every 10th is a boss, and a '
+          'shop opens after each.\n'
+          'Build a deck of 6 special cards, plus basic cards.\n'
           'Every run earns Shards for armor, companions and skills.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),
@@ -134,7 +137,10 @@ class RunOverOverlay extends StatelessWidget {
           _Stat('Companion damage', '${run.companionDamage}'),
         _Stat('Damage taken', '${run.damageTaken}'),
         _Stat('Gold earned', '${run.goldEarned}'),
-        _Stat('Cards bought', '${run.cards.length}'),
+        _Stat('Auto attack damage', '${run.autoDamage}'),
+        _Stat('Deck cards', '${run.cards.length}'),
+        _Stat('Basic cards', '${run.basicCards.length}'),
+        if (run.bonusShards > 0) _Stat('Shard Cache', '+${run.bonusShards}'),
         _Stat('Best stage', '${game.bestStage}'),
         _Stat('Shards', '${game.meta.shards}'),
         const SizedBox(height: 24),
@@ -231,13 +237,33 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 13, color: _gold),
                   ),
+                  if (shop.surprise case final surprise?)
+                    _SurpriseBanner(surprise: surprise),
                   const SizedBox(height: 16),
+                  _SectionTitle(
+                    'Deck cards',
+                    'Special abilities. Hold up to ${run.cardSlots}, one of each.',
+                  ),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
                       offer: offer,
                       canAfford: offer.price <= run.gold,
                       slotsFull: run.slotsFull,
                       onBuy: () => setState(() => run.buy(i)),
+                    ),
+                  const SizedBox(height: 8),
+                  _SectionTitle(
+                    'Basic cards',
+                    'Small boosts, no limit. Each one you own makes the next '
+                        'cost more.',
+                  ),
+                  for (final (i, offer) in shop.basicOffers.indexed)
+                    _OfferTile(
+                      offer: offer,
+                      price: run.basicPrice,
+                      canAfford: run.basicPrice <= run.gold,
+                      slotsFull: false,
+                      onBuy: () => setState(() => run.buyBasic(i)),
                     ),
                   const SizedBox(height: 8),
                   OutlinedButton(
@@ -267,7 +293,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Your cards ${run.cards.length} / ${run.cardSlots}'
+                    'Your deck ${run.cards.length} / ${run.cardSlots}'
                     '${run.slotsFull ? ' (full: sell one to buy)' : ''}',
                     style: TextStyle(fontSize: 14, color: Colors.grey[400]),
                   ),
@@ -278,6 +304,23 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       sellValue: run.sellValue(i),
                       onSell: () => setState(() => run.sell(i)),
                     ),
+                  if (run.basicCards.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Basic cards (${run.basicCards.length})',
+                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        for (final g in groupCards(run.basicCards))
+                          g.count > 1
+                              ? '${g.card.name} x${g.count}'
+                              : g.card.name,
+                      ].join(', '),
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1374,15 +1417,85 @@ class _OwnedCardRow extends StatelessWidget {
   }
 }
 
+/// What the surprise round before this shop gave.
+class _SurpriseBanner extends StatelessWidget {
+  const _SurpriseBanner({required this.surprise});
+
+  final SurpriseReward surprise;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF4E342E),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFFD54F), width: 2),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Surprise: ${surprise.title}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFFFFD54F),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            surprise.detail,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title, this.subtitle);
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          Text(
+            subtitle,
+            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _OfferTile extends StatelessWidget {
   const _OfferTile({
     required this.offer,
+    this.price,
     required this.canAfford,
     required this.slotsFull,
     required this.onBuy,
   });
 
   final ShopOffer offer;
+
+  /// Overrides [ShopOffer.price] (basic cards, whose price is live).
+  final int? price;
   final bool canAfford;
   final bool slotsFull;
   final VoidCallback onBuy;
@@ -1390,7 +1503,10 @@ class _OfferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = offer.card;
-    final color = _rarityColor(card.rarity);
+    final cost = price ?? offer.price;
+    final color = card.isBasic
+        ? const Color(0xFF90A4AE)
+        : _rarityColor(card.rarity);
     return Opacity(
       opacity: offer.sold ? 0.45 : 1,
       child: Container(
@@ -1415,7 +1531,7 @@ class _OfferTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${card.rarity.label} ${card.type.label}',
+                    card.label,
                     style: TextStyle(fontSize: 12, color: color),
                   ),
                   const SizedBox(height: 4),
@@ -1444,8 +1560,8 @@ class _OfferTile extends StatelessWidget {
                   offer.sold
                       ? 'Bought'
                       : slotsFull
-                      ? 'Full ${offer.price}'
-                      : 'Buy ${offer.price}',
+                      ? 'Full $cost'
+                      : 'Buy $cost',
                   style: const TextStyle(fontSize: 15),
                 ),
               ),

@@ -6,10 +6,15 @@ import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
+
+import 'helpers.dart';
+
 import 'package:rogue_like/logic/skills.dart';
 
 /// Monsters hit for exactly 10 every 1 second; the hero has 100 HP.
 const combat = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 30,
   hpGrowthPerStage: 1,
   bossEvery: 0,
@@ -27,13 +32,15 @@ const combat = Balance(
 Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
   final run = Run(
     balance: const Balance(
+      autoAttackSeconds: 0,
+      surpriseEvery: 0,
       baseMonsterHp: 10,
       hpGrowthPerStage: 1,
       bossEvery: 0,
       baseTapDamage: 10,
       damageSpread: 0,
       critChance: 0,
-      baseGold: 10000,
+      baseGold: 1000000,
       goldGrowthPerStage: 1,
       shopEvery: 1,
       baseMonsterDamage: 20,
@@ -46,12 +53,7 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
   );
   run.tap();
   for (final card in cards) {
-    var guard = 0;
-    while (!run.shop!.offers.any((o) => o.card == card && !o.sold)) {
-      run.reroll();
-      if (++guard > 500) fail('never offered ${card.id}');
-    }
-    expect(run.buy(run.shop!.offers.indexWhere((o) => o.card == card)), true);
+    expect(buyCard(run, card), true);
   }
   run.leaveShop();
   return run;
@@ -63,10 +65,10 @@ void main() {
       const b = Balance.standard;
       expect(b.monsterDamageForStage(1), 6);
       expect(b.monsterDamageForStage(2), closeTo(6 * 1.08, 1e-9));
-      expect(b.monsterDamageForStage(4), lessThan(b.monsterDamageForStage(5)));
+      expect(b.monsterDamageForStage(9), lessThan(b.monsterDamageForStage(10)));
       expect(
-        b.monsterDamageForStage(5),
-        closeTo(6 * pow(1.08, 4) * b.bossDamageMultiplier, 1e-9),
+        b.monsterDamageForStage(10),
+        closeTo(6 * pow(1.08, 9) * b.bossDamageMultiplier, 1e-9),
       );
       expect(b.bossDamageMultiplier, greaterThan(1));
     });
@@ -148,6 +150,8 @@ void main() {
 
     test('bosses hit harder than the stage before', () {
       const b = Balance(
+        autoAttackSeconds: 0,
+        surpriseEvery: 0,
         baseMonsterHp: 10,
         hpGrowthPerStage: 1,
         bossEvery: 2,
@@ -169,6 +173,8 @@ void main() {
     test('opening a shop heals part of max HP', () {
       final run = Run(
         balance: const Balance(
+          autoAttackSeconds: 0,
+          surpriseEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -225,13 +231,13 @@ void main() {
   });
 
   group('defensive cards', () {
-    test('Iron Skin: 15% less damage', () {
+    test('Iron Skin: 5% less damage', () {
       expect(shopRun(const []).monsterDamage, 20);
-      expect(shopRun(const [CardCatalog.ironSkin]).monsterDamage, 17);
+      expect(shopRun(const [CardCatalog.ironSkin]).monsterDamage, 19);
     });
 
     test('damage reduction is capped', () {
-      final run = shopRun(List.filled(4, CardCatalog.ironSkin));
+      final run = shopRun(List.filled(11, CardCatalog.ironSkin));
       expect(run.damageReduction, run.balance.maxDamageReduction);
       expect(run.balance.maxDamageReduction, 0.5);
       expect(run.monsterDamage, 10);
@@ -242,24 +248,24 @@ void main() {
         CardCatalog.greedyGauntlet,
         CardCatalog.ironSkin,
       ]);
-      expect(run.monsterDamage, (20 * 1.15 * 0.85).round());
+      expect(run.monsterDamage, (20 * 1.15 * 0.95).round());
     });
 
-    test('Vital Charm: +30 max HP, and heals that much', () {
+    test('Vital Charm: +12 max HP, and heals that much', () {
       final run = shopRun(const []);
       run.tick(1.01); // 100 -> 80
       expect(run.hp, 80);
       final charmed = shopRun(const [CardCatalog.vitalCharm]);
-      expect(charmed.playerMaxHp, 130);
-      expect(charmed.hp, 130);
+      expect(charmed.playerMaxHp, 112);
+      expect(charmed.hp, 112);
     });
 
-    test('Troll Blood heals 8% of max HP after a kill', () {
+    test('Troll Blood heals 3% of max HP after a kill', () {
       final run = shopRun(const [CardCatalog.trollBlood]);
       run.tick(1.01); // 100 -> 80
-      run.tap(); // kill -> +8
-      expect(run.hp, 88);
-      expect(run.healed, 8);
+      run.tap(); // kill -> +3
+      expect(run.hp, 83);
+      expect(run.healed, 3);
     });
 
     test('Spiked Buckler blocks the first hit and hits back', () {

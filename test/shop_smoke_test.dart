@@ -4,7 +4,7 @@ import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('kill 3 monsters, the shop opens, buy a card, fight on', (
+  testWidgets('clear 5 stages, the surprise shop opens, buy cards, fight on', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -23,7 +23,7 @@ void main() {
     final run = game.run!;
     final center = tester.getCenter(find.byType(RogueLikeApp));
 
-    // Tap until stage 3 is cleared.
+    // Tap until stage 5 (the first surprise round) is cleared.
     while (!run.inShop) {
       await tester.tapAt(center);
       await tester.pump(const Duration(milliseconds: 16));
@@ -31,6 +31,12 @@ void main() {
     await tester.pump();
     expect(find.text('Shop'), findsOneWidget);
     expect(run.gold, greaterThan(0));
+    // The surprise reward is shown at the top of the shop.
+    expect(run.shop!.surprise, isNotNull);
+    expect(run.surprises, hasLength(1));
+    expect(find.text('Surprise: ${run.shop!.surprise!.title}'), findsOneWidget);
+    expect(find.text('Deck cards'), findsOneWidget);
+    expect(find.text('Basic cards'), findsOneWidget);
 
     // The run is paused while shopping.
     final hp = run.hp;
@@ -40,19 +46,19 @@ void main() {
     expect(run.attackTimer, attackTimer);
     expect(run.isOver, isFalse);
 
-    // Buy the cheapest offer (every shop has a common, and 3 kills pay for one).
-    final cheapest = run.shop!.offers.reduce(
-      (a, b) => a.price <= b.price ? a : b,
-    );
-    expect(cheapest.price, lessThanOrEqualTo(run.gold));
-    await tester.ensureVisible(find.text('Buy ${cheapest.price}').first);
-    await tester.tap(find.text('Buy ${cheapest.price}').first);
+    // Buy a basic card: 12 gold, and the next one costs more.
+    final basicsBefore = run.basicCards.length;
+    final price = run.basicPrice;
+    expect(price, lessThanOrEqualTo(run.gold));
+    await tester.ensureVisible(find.text('Buy $price').last);
+    await tester.tap(find.text('Buy $price').last);
     await tester.pump();
-    expect(run.cards, hasLength(1));
+    expect(run.basicCards, hasLength(basicsBefore + 1));
     expect(find.text('Bought'), findsOneWidget);
+    expect(run.basicPrice, greaterThan(price));
 
-    await tester.ensureVisible(find.text('Fight stage 4'));
-    await tester.tap(find.text('Fight stage 4'));
+    await tester.ensureVisible(find.text('Fight stage 6'));
+    await tester.tap(find.text('Fight stage 6'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.text('Shop'), findsNothing);

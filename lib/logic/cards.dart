@@ -1,5 +1,11 @@
 /// Run cards: bought in the shop, they last until the run ends.
 ///
+/// Two kinds (0.10.0):
+/// - Deck cards: strong, with special rules (gold engines, combos,
+///   abilities). At most [Balance.cardSlots] held, each one only once.
+/// - Basic cards: cheap flat stats with no limit, but each one bought makes
+///   the next cost more ([Balance.basicPrice]).
+///
 /// Plain Dart. Every card is a set of numbers that [CardStats] adds up, so a
 /// new card is one entry in [CardCatalog.all].
 library;
@@ -15,6 +21,15 @@ enum Rarity {
 
   /// Shop price at the first shop, before depth scaling.
   final int basePrice;
+}
+
+/// Deck cards take one of the 6 slots; basic cards stack without limit.
+enum CardKind {
+  deck('Deck'),
+  basic('Basic');
+
+  const CardKind(this.label);
+  final String label;
 }
 
 /// The vault's card types. Only used for labels for now.
@@ -35,7 +50,7 @@ class CardDef {
     required this.description,
     required this.rarity,
     required this.type,
-    this.unique = false,
+    this.kind = CardKind.deck,
     this.damageBonus = 0,
     this.bossDamageBonus = 0,
     this.critChanceBonus = 0,
@@ -56,6 +71,10 @@ class CardDef {
     this.critHeal = 0,
     this.maxHpScale = 0,
     this.savingsBoost = 0,
+    this.autoAttackSpeed = 0,
+    this.autoAttackHits = 0,
+    this.doubleGoldEvery = 0,
+    this.critCallsCompanion = false,
   });
 
   final String id;
@@ -64,8 +83,16 @@ class CardDef {
   final Rarity rarity;
   final CardType type;
 
-  /// A unique card can only be owned once, so the shop stops offering it.
-  final bool unique;
+  final CardKind kind;
+
+  bool get isBasic => kind == CardKind.basic;
+
+  /// Deck cards can only be owned once, so the shop stops offering them.
+  bool get unique => kind == CardKind.deck;
+
+  /// "Uncommon Weapon" for deck cards, "Basic Weapon" for basic ones.
+  String get label =>
+      isBasic ? 'Basic ${type.label}' : '${rarity.label} ${type.label}';
 
   /// +0.15 means +15% tap damage. Stacks additively.
   final double damageBonus;
@@ -129,6 +156,18 @@ class CardDef {
   /// Each point adds the base savings again (rate and cap).
   final int savingsBoost;
 
+  /// 0.10 means the hero's auto attack comes 10% more often.
+  final double autoAttackSpeed;
+
+  /// Extra hits per auto attack (Twin Strikes: 1, so it hits twice).
+  final int autoAttackHits;
+
+  /// Every Nth kill of the run pays double gold (0 = off).
+  final int doubleGoldEvery;
+
+  /// Critical hits make the companion act at once (Pack Tactics).
+  final bool critCallsCompanion;
+
   /// Combo cards say what they work well with on the shop tile.
   String? get comboHint => switch (id) {
     'buckler' => 'Combo: Momentum, Iron Guard',
@@ -137,8 +176,12 @@ class CardDef {
     'hoarders_blade' => 'Combo: Piggy Bank, Coin Purse',
     'piggy_bank' => "Combo: Hoarder's Blade",
     'collectors_charm' => 'Combo: a deck of all different cards',
-    'vampiric_fang' => 'Combo: Keen Eye, Glass Cannon',
+    'vampiric_fang' => 'Combo: Keen Eye, Pack Tactics',
     'glass_cannon' => 'Combo: Vampiric Fang, Troll Blood',
+    'twin_strikes' => 'Combo: Quick Hands, Pack Tactics',
+    'pack_tactics' => 'Combo: Keen Eye, Twin Strikes',
+    'lucky_streak' => 'Combo: Coin Purse, Hoarder\'s Blade',
+    'coin_purse' => 'Combo: Lucky Streak, Piggy Bank',
     _ => null,
   };
 
@@ -147,33 +190,100 @@ class CardDef {
 }
 
 class CardCatalog {
+  // Basic cards: flat stats, no slot limit, price rises with each one.
+
   /// Vault card: 03 Content/Cards/Whetstone.
   static const whetstone = CardDef(
     id: 'whetstone',
     name: 'Whetstone',
-    description: '+15% tap damage.',
+    description: '+8% tap damage.',
     rarity: Rarity.common,
     type: CardType.weapon,
-    damageBonus: 0.15,
+    kind: CardKind.basic,
+    damageBonus: 0.08,
   );
 
   static const keenEye = CardDef(
     id: 'keen_eye',
     name: 'Keen Eye',
-    description: '+5% crit chance.',
+    description: '+2% crit chance.',
     rarity: Rarity.common,
     type: CardType.hero,
-    critChanceBonus: 0.05,
+    kind: CardKind.basic,
+    critChanceBonus: 0.02,
+  );
+
+  static const quickHands = CardDef(
+    id: 'quick_hands',
+    name: 'Quick Hands',
+    description: 'Auto attacks 8% faster (caps at twice as fast).',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    kind: CardKind.basic,
+    autoAttackSpeed: 0.08,
   );
 
   static const hourglass = CardDef(
     id: 'hourglass',
     name: 'Hourglass',
-    description: 'Monsters attack 12% slower (all slow caps at 50%).',
+    description: 'Monsters attack 5% slower (all slow caps at 50%).',
     rarity: Rarity.common,
     type: CardType.trinket,
-    attackSlow: 0.12,
+    kind: CardKind.basic,
+    attackSlow: 0.05,
   );
+
+  static const brutalEdge = CardDef(
+    id: 'brutal_edge',
+    name: 'Brutal Edge',
+    description: 'Crits deal +0.2x more damage.',
+    rarity: Rarity.common,
+    type: CardType.weapon,
+    kind: CardKind.basic,
+    critMultiplierBonus: 0.2,
+  );
+
+  static const giantSlayer = CardDef(
+    id: 'giant_slayer',
+    name: 'Giant Slayer',
+    description: '+15% damage against bosses.',
+    rarity: Rarity.common,
+    type: CardType.weapon,
+    kind: CardKind.basic,
+    bossDamageBonus: 0.15,
+  );
+
+  static const ironSkin = CardDef(
+    id: 'iron_skin',
+    name: 'Iron Skin',
+    description: 'Take 5% less damage (caps at 50%).',
+    rarity: Rarity.common,
+    type: CardType.armor,
+    kind: CardKind.basic,
+    damageReduction: 0.05,
+  );
+
+  static const trollBlood = CardDef(
+    id: 'troll_blood',
+    name: 'Troll Blood',
+    description: 'Heal 3% of max HP after every kill.',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    kind: CardKind.basic,
+    healOnKill: 0.03,
+  );
+
+  static const vitalCharm = CardDef(
+    id: 'vital_charm',
+    name: 'Vital Charm',
+    description: '+12 max HP.',
+    rarity: Rarity.common,
+    type: CardType.armor,
+    kind: CardKind.basic,
+    bonusMaxHp: 12,
+  );
+
+  // Deck cards: one of each, 6 slots, special rules.
 
   static const coinPurse = CardDef(
     id: 'coin_purse',
@@ -184,6 +294,24 @@ class CardCatalog {
     goldBonus: 0.25,
   );
 
+  static const piggyBank = CardDef(
+    id: 'piggy_bank',
+    name: 'Piggy Bank',
+    description: 'Savings pay double: 2 gold per 10 carried, up to 20.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    savingsBoost: 1,
+  );
+
+  static const luckyStreak = CardDef(
+    id: 'lucky_streak',
+    name: 'Lucky Streak',
+    description: 'Every 5th kill pays double gold.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    doubleGoldEvery: 5,
+  );
+
   /// Vault card: 03 Content/Cards/Echo Strike.
   static const echoStrike = CardDef(
     id: 'echo_strike',
@@ -191,69 +319,11 @@ class CardCatalog {
     description: 'Every 10th tap hits twice.',
     rarity: Rarity.uncommon,
     type: CardType.weapon,
-    unique: true,
     echoEvery: 10,
   );
 
-  static const brutalEdge = CardDef(
-    id: 'brutal_edge',
-    name: 'Brutal Edge',
-    description: 'Crits deal x2.5 instead of x2.',
-    rarity: Rarity.uncommon,
-    type: CardType.weapon,
-    critMultiplierBonus: 0.5,
-  );
-
-  static const giantSlayer = CardDef(
-    id: 'giant_slayer',
-    name: 'Giant Slayer',
-    description: '+40% damage against bosses.',
-    rarity: Rarity.uncommon,
-    type: CardType.weapon,
-    bossDamageBonus: 0.4,
-  );
-
-  /// Vault card: 03 Content/Cards/Greedy Gauntlet.
-  static const greedyGauntlet = CardDef(
-    id: 'greedy_gauntlet',
-    name: 'Greedy Gauntlet',
-    description: '+50% gold from kills, but you take +15% damage.',
-    rarity: Rarity.rare,
-    type: CardType.trinket,
-    unique: true,
-    goldBonus: 0.5,
-    damageTakenBonus: 0.15,
-  );
-
-  static const ironSkin = CardDef(
-    id: 'iron_skin',
-    name: 'Iron Skin',
-    description: 'Take 15% less damage (caps at 50%).',
-    rarity: Rarity.common,
-    type: CardType.armor,
-    damageReduction: 0.15,
-  );
-
-  static const trollBlood = CardDef(
-    id: 'troll_blood',
-    name: 'Troll Blood',
-    description: 'Heal 8% of max HP after every kill.',
-    rarity: Rarity.common,
-    type: CardType.hero,
-    healOnKill: 0.08,
-  );
-
-  static const vitalCharm = CardDef(
-    id: 'vital_charm',
-    name: 'Vital Charm',
-    description: '+30 max HP.',
-    rarity: Rarity.common,
-    type: CardType.armor,
-    bonusMaxHp: 30,
-  );
-
   /// The vault's Armor example: "Block the first hit each stage". Blocks
-  /// no longer stack (max 1 per stage), so the card also hits back.
+  /// don't stack (max 1 per stage), so the card also hits back.
   static const buckler = CardDef(
     id: 'buckler',
     name: 'Spiked Buckler',
@@ -262,34 +332,8 @@ class CardCatalog {
         'tap damage.',
     rarity: Rarity.uncommon,
     type: CardType.armor,
-    unique: true,
     blocksPerStage: 1,
     blockCounter: 3,
-  );
-
-  // Combo cards (0.9.0): weak alone, strong with the right partners.
-
-  static const momentum = CardDef(
-    id: 'momentum',
-    name: 'Momentum',
-    description:
-        '+6% tap damage for every kill in a row without getting hit '
-        '(max +60%). Blocked hits keep the streak.',
-    rarity: Rarity.rare,
-    type: CardType.hero,
-    unique: true,
-    momentumPerKill: 0.06,
-  );
-
-  static const stormEdge = CardDef(
-    id: 'storm_edge',
-    name: 'Storm Edge',
-    description: 'Every 12th tap hits twice, and that second hit always crits.',
-    rarity: Rarity.rare,
-    type: CardType.weapon,
-    unique: true,
-    echoEvery: 12,
-    echoAlwaysCrits: true,
   );
 
   static const hoardersBlade = CardDef(
@@ -298,18 +342,7 @@ class CardCatalog {
     description: '+3% tap damage for every 10 gold you carry (max +45%).',
     rarity: Rarity.uncommon,
     type: CardType.weapon,
-    unique: true,
     damagePerTenGold: 0.03,
-  );
-
-  static const piggyBank = CardDef(
-    id: 'piggy_bank',
-    name: 'Piggy Bank',
-    description: 'Savings pay double: 2 gold per 10 carried, up to 20.',
-    rarity: Rarity.common,
-    type: CardType.trinket,
-    unique: true,
-    savingsBoost: 1,
   );
 
   static const collectorsCharm = CardDef(
@@ -318,7 +351,6 @@ class CardCatalog {
     description: '+5% tap damage for every different card you own.',
     rarity: Rarity.uncommon,
     type: CardType.trinket,
-    unique: true,
     damagePerCardKind: 0.05,
   );
 
@@ -328,8 +360,48 @@ class CardCatalog {
     description: 'Every crit heals 2% of max HP.',
     rarity: Rarity.uncommon,
     type: CardType.hero,
-    unique: true,
     critHeal: 0.02,
+  );
+
+  static const packTactics = CardDef(
+    id: 'pack_tactics',
+    name: 'Pack Tactics',
+    description: 'Every crit makes your companion attack or heal at once.',
+    rarity: Rarity.uncommon,
+    type: CardType.hero,
+    critCallsCompanion: true,
+  );
+
+  /// Vault card: 03 Content/Cards/Greedy Gauntlet.
+  static const greedyGauntlet = CardDef(
+    id: 'greedy_gauntlet',
+    name: 'Greedy Gauntlet',
+    description: '+50% gold from kills, but you take +15% damage.',
+    rarity: Rarity.rare,
+    type: CardType.trinket,
+    goldBonus: 0.5,
+    damageTakenBonus: 0.15,
+  );
+
+  static const momentum = CardDef(
+    id: 'momentum',
+    name: 'Momentum',
+    description:
+        '+6% tap damage for every kill in a row without getting hit '
+        '(max +60%). Blocked hits keep the streak.',
+    rarity: Rarity.rare,
+    type: CardType.hero,
+    momentumPerKill: 0.06,
+  );
+
+  static const stormEdge = CardDef(
+    id: 'storm_edge',
+    name: 'Storm Edge',
+    description: 'Every 12th tap hits twice, and that second hit always crits.',
+    rarity: Rarity.rare,
+    type: CardType.weapon,
+    echoEvery: 12,
+    echoAlwaysCrits: true,
   );
 
   static const glassCannon = CardDef(
@@ -338,42 +410,52 @@ class CardCatalog {
     description: '+60% tap damage, but 40% less max HP.',
     rarity: Rarity.rare,
     type: CardType.hero,
-    unique: true,
     damageBonus: 0.6,
     maxHpScale: -0.4,
   );
 
-  static const ogreGrip = CardDef(
-    id: 'ogre_grip',
-    name: 'Ogre Grip',
-    description: '+40% tap damage.',
+  static const twinStrikes = CardDef(
+    id: 'twin_strikes',
+    name: 'Twin Strikes',
+    description: 'Your auto attack hits twice, and comes 20% faster.',
     rarity: Rarity.rare,
-    type: CardType.hero,
-    damageBonus: 0.4,
+    type: CardType.weapon,
+    autoAttackHits: 1,
+    autoAttackSpeed: 0.2,
   );
 
-  static const all = <CardDef>[
+  /// Flat stats, no limit, rising price.
+  static const basics = <CardDef>[
     whetstone,
     keenEye,
+    quickHands,
     hourglass,
-    coinPurse,
-    echoStrike,
     brutalEdge,
     giantSlayer,
-    greedyGauntlet,
-    ogreGrip,
     ironSkin,
     trollBlood,
     vitalCharm,
-    buckler,
-    momentum,
-    stormEdge,
-    hoardersBlade,
+  ];
+
+  /// Special rules, 6 slots, one of each.
+  static const deck = <CardDef>[
+    coinPurse,
     piggyBank,
+    luckyStreak,
+    echoStrike,
+    buckler,
+    hoardersBlade,
     collectorsCharm,
     vampiricFang,
+    packTactics,
+    greedyGauntlet,
+    momentum,
+    stormEdge,
     glassCannon,
+    twinStrikes,
   ];
+
+  static const all = <CardDef>[...basics, ...deck];
 
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
 }
@@ -414,6 +496,10 @@ class CardStats {
     this.critHeal = 0,
     this.maxHpScale = 0,
     this.savingsBoost = 0,
+    this.autoAttackSpeed = 0,
+    this.autoAttackHits = 0,
+    this.doubleGoldEvery = 0,
+    this.critCallsCompanion = false,
   });
 
   /// Momentum stops growing after this many kills in a row.
@@ -432,6 +518,8 @@ class CardStats {
     var critHeal = 0.0, hpScale = 0.0;
     var echoCrits = false;
     var savings = 0;
+    var autoSpeed = 0.0, autoHits = 0, doubleGold = 0;
+    var critCompanion = false;
     final kinds = <String>{};
     for (final c in cards) {
       kinds.add(c.id);
@@ -442,6 +530,13 @@ class CardStats {
       critHeal += c.critHeal;
       hpScale += c.maxHpScale;
       savings += c.savingsBoost;
+      autoSpeed += c.autoAttackSpeed;
+      autoHits += c.autoAttackHits;
+      critCompanion = critCompanion || c.critCallsCompanion;
+      if (c.doubleGoldEvery > 0 &&
+          (doubleGold == 0 || c.doubleGoldEvery < doubleGold)) {
+        doubleGold = c.doubleGoldEvery;
+      }
       echoCrits = echoCrits || c.echoAlwaysCrits;
       taken += c.damageTakenBonus;
       reduction += c.damageReduction;
@@ -480,6 +575,10 @@ class CardStats {
       critHeal: critHeal,
       maxHpScale: hpScale,
       savingsBoost: savings,
+      autoAttackSpeed: autoSpeed,
+      autoAttackHits: autoHits,
+      doubleGoldEvery: doubleGold,
+      critCallsCompanion: critCompanion,
     );
   }
 
@@ -508,4 +607,8 @@ class CardStats {
   final double critHeal;
   final double maxHpScale;
   final int savingsBoost;
+  final double autoAttackSpeed;
+  final int autoAttackHits;
+  final int doubleGoldEvery;
+  final bool critCallsCompanion;
 }

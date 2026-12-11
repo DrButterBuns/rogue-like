@@ -8,7 +8,9 @@ class Balance {
   const Balance({
     this.baseMonsterHp = 50,
     this.hpGrowthPerStage = 1.18,
-    this.bossEvery = 5,
+    this.bossEvery = 10,
+    this.surpriseEvery = 10,
+    this.surpriseOffset = 5,
     this.bossHpMultiplier = 2.5,
     this.baseTapDamage = 5,
     this.damageSpread = 0.2,
@@ -17,7 +19,13 @@ class Balance {
     this.baseGold = 10,
     this.goldGrowthPerStage = 1.0,
     this.bossGoldMultiplier = 3,
-    this.shopEvery = 3,
+    this.shopEvery = 5,
+    this.basicOfferCount = 2,
+    this.basicBasePrice = 12,
+    this.basicPriceGrowth = 1.25,
+    this.autoAttackSeconds = 3,
+    this.autoAttackDamage = 2,
+    this.maxAutoAttackSpeed = 1.0,
     this.shopOfferCount = 3,
     this.priceGrowthPerShop = 0.06,
     this.rerollBaseCost = 8,
@@ -32,12 +40,12 @@ class Balance {
     this.bossDamageMultiplier = 2,
     this.monsterAttackSeconds = 3,
     this.bossAttackSeconds = 3,
-    this.shopHealFraction = 0.25,
+    this.shopHealFraction = 0.35,
     this.secondWindHealFraction = 0.5,
     this.maxDamageReduction = 0.5,
     this.maxAttackSlow = 0.5,
     this.maxBlocksPerStage = 1,
-    this.companionFindChance = 0.2,
+    this.companionFindChance = 0.35,
   });
 
   /// Chance that killing a boss frees a companion the player doesn't own
@@ -52,6 +60,32 @@ class Balance {
 
   /// Every Nth stage is a boss stage.
   final int bossEvery;
+
+  /// Stages where `stage % surpriseEvery == surpriseOffset` are surprise
+  /// rounds (5, 15, 25...): clearing one gives a random reward.
+  final int surpriseEvery;
+  final int surpriseOffset;
+
+  /// Basic cards (no slot limit) for sale at every shop.
+  final int basicOfferCount;
+
+  /// Price of the first basic card of a run...
+  final int basicBasePrice;
+
+  /// ...multiplied by this for every basic card already owned, so they
+  /// can't be bought forever.
+  final double basicPriceGrowth;
+
+  /// Seconds between the hero's own attacks (on top of tapping). 0 turns
+  /// auto attacks off (some tests do).
+  final double autoAttackSeconds;
+
+  /// An auto attack hits for this many times a tap.
+  final double autoAttackDamage;
+
+  /// Auto attack speed from cards, armor and skills adds up to at most this
+  /// (1.0 = twice as often).
+  final double maxAutoAttackSpeed;
 
   /// Extra HP multiplier for boss monsters.
   final double bossHpMultiplier;
@@ -79,7 +113,8 @@ class Balance {
   /// Bosses drop this many times the normal gold.
   final double bossGoldMultiplier;
 
-  /// A shop opens after every Nth stage is cleared (0 = no shops).
+  /// A shop opens after every stage that is a multiple of this (surprise
+  /// rounds and bosses with the default numbers). 0 = no shops.
   final int shopEvery;
 
   /// Cards offered per shop visit.
@@ -147,6 +182,16 @@ class Balance {
   static const standard = Balance();
 
   bool isBossStage(int stage) => bossEvery > 0 && stage % bossEvery == 0;
+
+  /// True for surprise rounds (stages ending in 5).
+  bool isSurpriseStage(int stage) =>
+      surpriseEvery > 0 &&
+      stage % surpriseEvery == surpriseOffset &&
+      !isBossStage(stage);
+
+  /// Price of a basic card when [owned] basic cards are already owned.
+  int basicPrice(int owned) =>
+      (basicBasePrice * pow(basicPriceGrowth, owned)).round();
 
   /// Max HP of the monster on [stage] (stages start at 1).
   int monsterHpForStage(int stage) {

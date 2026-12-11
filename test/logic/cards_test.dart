@@ -6,8 +6,12 @@ import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
+import 'helpers.dart';
+
 /// Every tap deals exactly 10, monsters have 1000 HP, shop after stage 1.
 const flat = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 100,
   bossEvery: 0,
@@ -24,14 +28,7 @@ Run runWith(List<CardDef> cards, {Balance balance = flat}) {
   final run = Run(balance: balance, random: Random(7));
   run.tap(); // kill stage 1, shop opens
   for (final card in cards) {
-    // Put the card on offer by rerolling until it shows up.
-    var guard = 0;
-    while (!run.shop!.offers.any((o) => o.card == card && !o.sold)) {
-      run.reroll();
-      if (++guard > 500) fail('never offered ${card.id}');
-    }
-    final i = run.shop!.offers.indexWhere((o) => o.card == card && !o.sold);
-    expect(run.buy(i), isTrue);
+    expect(buyCard(run, card), isTrue);
   }
   run.leaveShop();
   return run;
@@ -56,34 +53,38 @@ void main() {
     final s = CardStats.of(const [
       CardCatalog.whetstone,
       CardCatalog.whetstone,
-      CardCatalog.ogreGrip,
+      CardCatalog.glassCannon,
       CardCatalog.hourglass,
       CardCatalog.greedyGauntlet,
     ]);
-    expect(s.damageBonus, closeTo(0.7, 1e-9));
-    expect(s.attackSlow, closeTo(0.12, 1e-9));
+    expect(s.damageBonus, closeTo(0.76, 1e-9));
+    expect(s.attackSlow, closeTo(0.05, 1e-9));
     expect(s.goldBonus, 0.5);
     expect(s.damageTakenBonus, 0.15);
   });
 
-  test('Whetstone: +15% tap damage', () {
+  test('Whetstone: +8% tap damage, and it stacks', () {
     final run = runWith(const [CardCatalog.whetstone]);
-    expect(run.tap().damage, 12); // 11.5 rounds up
+    expect(run.tapDamage, closeTo(10.8, 1e-9));
     final two = runWith(const [CardCatalog.whetstone, CardCatalog.whetstone]);
-    expect(two.tap().damage, 13);
+    expect(two.tapDamage, closeTo(11.6, 1e-9));
   });
 
-  test('Ogre Grip: +40% tap damage', () {
-    expect(runWith(const [CardCatalog.ogreGrip]).tap().damage, 14);
+  test('Glass Cannon: +60% tap damage, 40% less max HP', () {
+    final run = runWith(const [CardCatalog.glassCannon]);
+    expect(run.tap().damage, 16);
+    expect(run.playerMaxHp, 60);
   });
 
-  test('Keen Eye: +5% crit chance', () {
+  test('Keen Eye: +2% crit chance', () {
     final run = runWith(const [CardCatalog.keenEye]);
-    expect(run.critChance, closeTo(0.05, 1e-9));
+    expect(run.critChance, closeTo(0.02, 1e-9));
   });
 
-  test('Brutal Edge: crits deal x2.5', () {
+  test('Brutal Edge: crits deal x2.2', () {
     const alwaysCrit = Balance(
+      autoAttackSeconds: 0,
+      surpriseEvery: 0,
       baseMonsterHp: 10,
       hpGrowthPerStage: 100,
       bossEvery: 0,
@@ -97,11 +98,13 @@ void main() {
     final run = runWith(const [CardCatalog.brutalEdge], balance: alwaysCrit);
     final r = run.tap();
     expect(r.isCrit, isTrue);
-    expect(r.damage, 25);
+    expect(r.damage, 22);
   });
 
-  test('Giant Slayer: +40% damage, bosses only', () {
+  test('Giant Slayer: +15% damage, bosses only', () {
     const bossy = Balance(
+      autoAttackSeconds: 0,
+      surpriseEvery: 0,
       baseMonsterHp: 10,
       hpGrowthPerStage: 100,
       bossEvery: 3,
@@ -121,16 +124,16 @@ void main() {
     }
     run.leaveShop();
     expect(run.isBoss, isTrue);
-    expect(run.tap().damage, 14);
+    expect(run.tap().damage, 12); // 11.5 rounds up
   });
 
   test(
-    'Hourglass: monsters attack 12% slower, from the fight after the shop',
+    'Hourglass: monsters attack 5% slower, from the fight after the shop',
     () {
       final run = runWith(const [CardCatalog.hourglass]);
       final base = run.balance.monsterAttackSeconds;
-      expect(run.attackSeconds, closeTo(base * 1.12, 1e-9));
-      expect(run.attackTimer, closeTo(base * 1.12, 1e-9));
+      expect(run.attackSeconds, closeTo(base * 1.05, 1e-9));
+      expect(run.attackTimer, closeTo(base * 1.05, 1e-9));
     },
   );
 
@@ -141,17 +144,8 @@ void main() {
       random: Random(7),
     );
     run.tap();
-    for (var i = 0; i < 3; i++) {
-      while (!run.shop!.offers.any(
-        (o) => o.card == CardCatalog.hourglass && !o.sold,
-      )) {
-        run.reroll();
-      }
-      run.buy(
-        run.shop!.offers.indexWhere(
-          (o) => o.card == CardCatalog.hourglass && !o.sold,
-        ),
-      );
+    for (var i = 0; i < 5; i++) {
+      buyCard(run, CardCatalog.hourglass);
     }
     expect(run.attackSlow, 0.5);
     expect(

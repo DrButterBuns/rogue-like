@@ -10,6 +10,7 @@ class DamageNumber extends PositionComponent {
     required super.position,
     this.isEcho = false,
     this.drift = 0,
+    this.label,
   }) : super(anchor: Anchor.center, priority: 10);
 
   final int damage;
@@ -17,6 +18,9 @@ class DamageNumber extends PositionComponent {
 
   /// The tap hit twice (Echo Strike): shown with an "x2" in light blue.
   final bool isEcho;
+
+  /// Text before the number, e.g. "AUTO" for the hero's auto attack.
+  final String? label;
 
   /// Sideways speed, so rapid taps don't stack on top of each other.
   final double drift;
@@ -69,7 +73,8 @@ class DamageNumber extends PositionComponent {
     );
     paint.render(
       canvas,
-      '$damage${isCrit ? '!' : ''}${isEcho ? ' x2' : ''}',
+      '${label == null ? '' : '$label '}$damage${isCrit ? '!' : ''}'
+      '${isEcho ? ' x2' : ''}',
       Vector2.zero(),
       anchor: Anchor.center,
     );
