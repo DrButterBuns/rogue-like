@@ -29,7 +29,12 @@ class Balance {
     this.shopHealFraction = 0.25,
     this.secondWindHealFraction = 0.5,
     this.maxDamageReduction = 0.75,
+    this.companionFindChance = 0.2,
   });
+
+  /// Chance that killing a boss frees a companion the player doesn't own
+  /// yet (it is unlocked for good).
+  final double companionFindChance;
 
   /// HP of the stage 1 monster.
   final double baseMonsterHp;

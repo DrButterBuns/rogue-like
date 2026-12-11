@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../game/companion_view.dart';
 import '../game/tapper_game.dart';
 import '../logic/cards.dart';
+import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
 
@@ -26,7 +28,7 @@ class StartOverlay extends StatelessWidget {
           'It hits back. When your HP runs out, the run ends.\n'
           'Every 5th stage is a boss.\n'
           'Every 3 stages, spend your gold on cards.\n'
-          'Every run earns Shards for permanent upgrades.',
+          'Every run earns Shards for upgrades and companions.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),
         ),
@@ -45,6 +47,8 @@ class StartOverlay extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _UpgradesButton(game: game),
+        const SizedBox(height: 12),
+        _CompanionsButton(game: game),
       ],
     );
   }
@@ -104,7 +108,22 @@ class RunOverOverlay extends StatelessWidget {
         _Stat('Monsters killed', '${run.kills}'),
         _Stat('Bosses killed', '${run.bossesKilled}'),
         _Stat('Taps', '${run.taps}'),
+        for (final c in game.lastRunFound)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '${c.name} joined you!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: companionColor(c.role),
+              ),
+            ),
+          ),
         _Stat('Damage dealt', '${run.totalDamage}'),
+        if (run.companion != null)
+          _Stat('Companion damage', '${run.companionDamage}'),
         _Stat('Damage taken', '${run.damageTaken}'),
         _Stat('Gold earned', '${run.goldEarned}'),
         _Stat('Cards bought', '${run.cards.length}'),
@@ -120,6 +139,8 @@ class RunOverOverlay extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _UpgradesButton(game: game),
+        const SizedBox(height: 12),
+        _CompanionsButton(game: game),
       ],
     );
   }
@@ -297,6 +318,232 @@ class _UpgradesButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
       ),
       label: const Text('Upgrades', style: TextStyle(fontSize: 18)),
+    );
+  }
+}
+
+class _CompanionsButton extends StatelessWidget {
+  const _CompanionsButton({required this.game});
+
+  final TapperGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.metaChanged,
+      builder: (context, _, _) {
+        final active = game.meta.activeCompanion;
+        return OutlinedButton.icon(
+          onPressed: game.openCompanions,
+          icon: Icon(
+            Icons.pets,
+            color: active == null
+                ? Colors.grey[400]
+                : companionColor(active.role),
+          ),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+          ),
+          label: const Text('Companions', style: TextStyle(fontSize: 18)),
+        );
+      },
+    );
+  }
+}
+
+/// Between runs: unlock, level up and pick a companion.
+class CompanionsOverlay extends StatelessWidget {
+  const CompanionsOverlay({super.key, required this.game});
+
+  final TapperGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xF2000000),
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: ValueListenableBuilder(
+                valueListenable: game.metaChanged,
+                builder: (context, _, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Companions',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Take one on each run. Unlock them with Shards, '
+                      'or free one by beating a boss.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                    ),
+                    const SizedBox(height: 12),
+                    Center(child: _ShardCount(game.meta.shards)),
+                    const SizedBox(height: 16),
+                    for (final c in CompanionCatalog.all)
+                      _CompanionTile(
+                        companion: c,
+                        meta: game.meta,
+                        onBuy: () => game.buyCompanion(c),
+                        onPick: () => game.selectCompanion(
+                          game.meta.activeCompanion == c ? null : c,
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: game.startRun,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: const Text(
+                        'Start run',
+                        style: TextStyle(fontSize: 20),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: game.closeCompanions,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text('Back', style: TextStyle(fontSize: 16)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompanionTile extends StatelessWidget {
+  const _CompanionTile({
+    required this.companion,
+    required this.meta,
+    required this.onBuy,
+    required this.onPick,
+  });
+
+  final CompanionDef companion;
+  final MetaProgress meta;
+  final VoidCallback onBuy;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = companion;
+    final owned = meta.ownsCompanion(c);
+    final level = meta.companionLevel(c);
+    final cost = meta.companionNextCost(c);
+    final active = meta.activeCompanion == c;
+    final color = companionColor(c.role);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF37474F),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active
+              ? color
+              : owned
+              ? const Color(0xFF78909C)
+              : const Color(0xFF546E7A),
+          width: active ? 3 : 2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.pets, color: owned ? color : Colors.grey[600]),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  c.name,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                owned ? 'Level $level / ${c.maxLevel}' : 'Locked',
+                style: TextStyle(fontSize: 12, color: owned ? color : null),
+              ),
+            ],
+          ),
+          Text(
+            '${c.role.label} · ${c.flavor}',
+            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            c.describe(owned ? level : 1),
+            style: const TextStyle(fontSize: 15),
+          ),
+          if (owned && cost != null)
+            Text(
+              'Next: ${c.describe(level + 1)}',
+              style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (owned) ...[
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: active
+                        ? FilledButton.tonal(
+                            onPressed: onPick,
+                            child: const Text('Taking along'),
+                          )
+                        : OutlinedButton(
+                            onPressed: onPick,
+                            child: const Text('Take along'),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: FilledButton(
+                    onPressed: meta.canBuyCompanion(c) ? onBuy : null,
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                    child: Text(
+                      cost == null
+                          ? 'Maxed'
+                          : owned
+                          ? 'Level up $cost'
+                          : 'Unlock $cost',
+                      style: const TextStyle(fontSize: 15),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -539,7 +786,13 @@ class _Stat extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 16)),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
           Text(
             value,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),

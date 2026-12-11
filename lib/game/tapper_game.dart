@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/meta_store.dart';
+import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
+import 'companion_view.dart';
 import 'damage_number.dart';
 import 'gold_popup.dart';
 import 'hurt_number.dart';
@@ -20,6 +22,7 @@ class TapperGame extends FlameGame {
   static const runOverOverlay = 'runOver';
   static const shopOverlay = 'shop';
   static const upgradesOverlay = 'upgrades';
+  static const companionsOverlay = 'companions';
 
   TapperGame({MetaStore? store}) : store = store ?? PrefsMetaStore();
 
@@ -44,12 +47,20 @@ class TapperGame extends FlameGame {
   /// True if the run that just ended beat the previous best stage.
   bool lastRunWasBest = false;
 
-  /// The overlay to go back to when the upgrades screen closes.
-  String _upgradesReturnTo = startOverlay;
+  /// Companions freed by bosses during the run that just ended.
+  List<CompanionDef> lastRunFound = const [];
+
+  /// The overlay to go back to when the upgrades or companions screen
+  /// closes.
+  String _returnTo = startOverlay;
+
+  /// How many of the run's boss finds have been unlocked and saved.
+  int _findsHandled = 0;
 
   late final Monster _monster = Monster(onTapped: _onMonsterTapped);
   Monster get monster => _monster;
   late final Hud _hud = Hud(runProvider: () => _run);
+  late final CompanionView _companion = CompanionView(runProvider: () => _run);
   int _tapCount = 0;
 
   @override
@@ -61,6 +72,7 @@ class TapperGame extends FlameGame {
     metaChanged.value++;
     add(_monster);
     add(_hud);
+    add(_companion);
     _layout();
   }
 
@@ -77,11 +89,23 @@ class TapperGame extends FlameGame {
       ..size = Vector2.all(side)
       ..position = Vector2(size.x / 2, size.y * 0.5);
     _hud.monsterBottom = _monster.position.y + side / 2;
+    // Bottom left, just above the hero's HP bar (see Hud).
+    final heroY = size.y - 52 - 64;
+    final barLeft = size.x * 0.1;
+    _companion
+      ..size = Vector2.all(48)
+      ..position = Vector2(barLeft + 30, heroY - 46);
   }
 
   /// Starts a fresh run (from the start or run-over screen).
   void startRun() {
-    _run = Run(meta: meta.bonuses);
+    _run = Run(
+      meta: meta.bonuses,
+      companion: meta.companionForRun,
+      findableCompanions: meta.lockedCompanions,
+    );
+    _findsHandled = 0;
+    lastRunFound = const [];
     _monster.showStage(1, isBoss: _run!.isBoss);
     children.whereType<DamageNumber>().forEach((d) => d.removeFromParent());
     children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
@@ -90,25 +114,98 @@ class TapperGame extends FlameGame {
       ..remove(startOverlay)
       ..remove(runOverOverlay)
       ..remove(shopOverlay)
-      ..remove(upgradesOverlay);
+      ..remove(upgradesOverlay)
+      ..remove(companionsOverlay);
   }
 
   /// Opens the permanent upgrades screen from the start or run-over screen.
-  void openUpgrades() {
-    _upgradesReturnTo = overlays.isActive(runOverOverlay)
-        ? runOverOverlay
-        : startOverlay;
+  void openUpgrades() => _openMetaScreen(upgradesOverlay);
+
+  /// Goes back from the upgrades screen.
+  void closeUpgrades() => _closeMetaScreen(upgradesOverlay);
+
+  /// Opens the companion roster from the start or run-over screen.
+  void openCompanions() => _openMetaScreen(companionsOverlay);
+
+  /// Goes back from the companion roster.
+  void closeCompanions() => _closeMetaScreen(companionsOverlay);
+
+  void _openMetaScreen(String overlay) {
+    if (overlays.isActive(runOverOverlay)) {
+      _returnTo = runOverOverlay;
+    } else if (overlays.isActive(startOverlay)) {
+      _returnTo = startOverlay;
+    }
     overlays
       ..remove(startOverlay)
       ..remove(runOverOverlay)
-      ..add(upgradesOverlay);
+      ..remove(upgradesOverlay)
+      ..remove(companionsOverlay)
+      ..add(overlay);
   }
 
-  /// Goes back from the upgrades screen.
-  void closeUpgrades() {
+  void _closeMetaScreen(String overlay) {
     overlays
-      ..remove(upgradesOverlay)
-      ..add(_upgradesReturnTo);
+      ..remove(overlay)
+      ..add(_returnTo);
+  }
+
+  /// Unlocks or levels up [companion] with Shards and saves.
+  bool buyCompanion(CompanionDef companion) {
+    final bought = meta.buyCompanion(companion);
+    if (bought) {
+      metaChanged.value++;
+      store.save(meta);
+    }
+    return bought;
+  }
+
+  /// Picks the companion for the next run (null for none) and saves.
+  void selectCompanion(CompanionDef? companion) {
+    meta.selectCompanion(companion);
+    metaChanged.value++;
+    store.save(meta);
+  }
+
+  /// Unlocks companions freed by bosses as soon as they are found, so they
+  /// are kept even if the tab closes mid-run.
+  void _handleFinds(Run run) {
+    final found = run.companionsFound;
+    if (found.length == _findsHandled) return;
+    for (final c in found.skip(_findsHandled)) {
+      meta.unlockCompanion(c);
+      add(
+        HurtNumber(
+          text: '${c.name} joins you!',
+          position: Vector2(size.x / 2, size.y * 0.22),
+          color: companionColor(c.role),
+          fontSize: 26,
+          lifetime: 2.2,
+        ),
+      );
+    }
+    _findsHandled = found.length;
+    lastRunFound = found;
+    metaChanged.value++;
+    store.save(meta);
+  }
+
+  /// Shows a kill (by tap or by the companion): gold, then the shop or the
+  /// next monster.
+  void _showKill(Run run, {required int gold, required bool shopOpened}) {
+    HapticFeedback.mediumImpact();
+    add(
+      GoldPopup(
+        gold: gold,
+        position: _monster.position - Vector2(0, _monster.size.y * 0.42),
+      ),
+    );
+    if (shopOpened) {
+      overlays.add(shopOverlay);
+    } else {
+      _monster.showStage(run.stage, isBoss: run.isBoss);
+    }
+    _handleFinds(run);
   }
 
   /// Buys the next level of [upgrade] with Shards and saves.
@@ -144,18 +241,7 @@ class TapperGame extends FlameGame {
       ),
     );
     if (result.killed) {
-      HapticFeedback.mediumImpact();
-      add(
-        GoldPopup(
-          gold: result.gold,
-          position: _monster.position - Vector2(0, _monster.size.y * 0.42),
-        ),
-      );
-      if (result.shopOpened) {
-        overlays.add(shopOverlay);
-      } else {
-        _monster.showStage(run.stage, isBoss: run.isBoss);
-      }
+      _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
     } else {
       _monster.hit(isCrit: result.isCrit);
     }
@@ -167,6 +253,7 @@ class TapperGame extends FlameGame {
     final run = _run;
     if (run == null || run.isOver) return;
     final attack = run.tick(dt);
+    _showCompanionActions(run);
     _monster.windup = 1 - run.attackTimer / run.attackSeconds;
     if (attack.happened) {
       _monster.attack();
@@ -190,6 +277,7 @@ class TapperGame extends FlameGame {
       }
     }
     if (run.isOver) {
+      _handleFinds(run);
       lastRunWasBest = run.stage > meta.bestStage;
       lastRunShards = meta.finishRun(
         stageReached: run.stage,
@@ -198,6 +286,40 @@ class TapperGame extends FlameGame {
       metaChanged.value++;
       store.save(meta);
       overlays.add(runOverOverlay);
+    }
+  }
+
+  void _showCompanionActions(Run run) {
+    for (final action in run.takeCompanionActions()) {
+      if (action.isHeal) {
+        _companion.glow();
+        add(
+          HurtNumber(
+            text: '+${action.amount}',
+            position: Vector2(size.x / 2, size.y - 140),
+            color: const Color(0xFF81C784),
+            fontSize: 24,
+          ),
+        );
+        continue;
+      }
+      _companion.pounce();
+      add(
+        HurtNumber(
+          text: '${action.amount}',
+          position:
+              _monster.position +
+              Vector2(-_monster.size.x * 0.25, _monster.size.y * 0.2),
+          color: const Color(0xFFFFAB40),
+          fontSize: 22,
+          lifetime: 0.7,
+        ),
+      );
+      if (action.killed) {
+        _showKill(run, gold: action.gold, shopOpened: action.shopOpened);
+      } else {
+        _monster.hit(isCrit: false);
+      }
     }
   }
 }

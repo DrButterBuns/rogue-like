@@ -7,6 +7,8 @@ library;
 
 import 'dart:math';
 
+import 'companions.dart';
+
 /// Shards paid out when a run ends.
 ///
 /// Vault formula: floor(stage_reached^1.3 / 4) + 5 x bosses_killed, and
@@ -204,7 +206,12 @@ class MetaProgress {
     this.bestStage = 0,
     this.runs = 0,
     Map<String, int>? levels,
-  }) : _levels = {...?levels};
+    Map<String, int>? companionLevels,
+    String? activeCompanion,
+  }) : _levels = {...?levels},
+       _companionLevels = {...?companionLevels} {
+    selectCompanion(CompanionCatalog.byId(activeCompanion));
+  }
 
   factory MetaProgress.fromJson(Map<String, dynamic> json) {
     final levels = <String, int>{};
@@ -217,6 +224,17 @@ class MetaProgress {
         }
       });
     }
+    final companionLevels = <String, int>{};
+    final rawCompanions = json['companions'];
+    if (rawCompanions is Map) {
+      rawCompanions.forEach((k, v) {
+        final def = CompanionCatalog.byId('$k');
+        if (def != null && v is num && v >= 1) {
+          companionLevels[def.id] = v.toInt().clamp(1, def.maxLevel);
+        }
+      });
+    }
+    final active = json['activeCompanion'];
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
     return MetaProgress(
@@ -224,6 +242,8 @@ class MetaProgress {
       bestStage: max(0, intOf('bestStage')),
       runs: max(0, intOf('runs')),
       levels: levels,
+      companionLevels: companionLevels,
+      activeCompanion: active is String ? active : null,
     );
   }
 
@@ -236,6 +256,73 @@ class MetaProgress {
   int runs;
 
   final Map<String, int> _levels;
+
+  /// Owned companions and their levels (missing = locked).
+  final Map<String, int> _companionLevels;
+  CompanionDef? _active;
+
+  /// The companion picked for the next run, or null for none.
+  CompanionDef? get activeCompanion => _active;
+
+  bool ownsCompanion(CompanionDef c) => _companionLevels.containsKey(c.id);
+
+  /// 0 if locked.
+  int companionLevel(CompanionDef c) => _companionLevels[c.id] ?? 0;
+
+  bool isCompanionMaxed(CompanionDef c) => companionLevel(c) >= c.maxLevel;
+
+  /// Shards to unlock [c] or level it up, or null if it is maxed.
+  int? companionNextCost(CompanionDef c) {
+    if (!ownsCompanion(c)) return c.unlockCost;
+    if (isCompanionMaxed(c)) return null;
+    return c.levelUpCost(companionLevel(c));
+  }
+
+  bool canBuyCompanion(CompanionDef c) {
+    final cost = companionNextCost(c);
+    return cost != null && cost <= shards;
+  }
+
+  /// Unlocks [c] (picking it if no companion is picked yet) or buys its next
+  /// level. Returns false if maxed or too expensive.
+  bool buyCompanion(CompanionDef c) {
+    final cost = companionNextCost(c);
+    if (cost == null || cost > shards) return false;
+    shards -= cost;
+    if (ownsCompanion(c)) {
+      _companionLevels[c.id] = companionLevel(c) + 1;
+    } else {
+      unlockCompanion(c);
+    }
+    return true;
+  }
+
+  /// Unlocks [c] at level 1 for free (found after a boss). Picks it if no
+  /// companion is picked yet. Returns false if it was already owned.
+  bool unlockCompanion(CompanionDef c) {
+    if (ownsCompanion(c)) return false;
+    _companionLevels[c.id] = 1;
+    _active ??= c;
+    return true;
+  }
+
+  /// Picks the companion for the next run. null leaves the slot empty.
+  /// Ignored for a companion that isn't owned.
+  void selectCompanion(CompanionDef? c) {
+    if (c == null || ownsCompanion(c)) _active = c;
+  }
+
+  /// Companions not owned yet (a boss can free one of these).
+  List<CompanionDef> get lockedCompanions => [
+    for (final c in CompanionCatalog.all)
+      if (!ownsCompanion(c)) c,
+  ];
+
+  /// The picked companion at its level, to hand to a new run.
+  ActiveCompanion? get companionForRun {
+    final c = _active;
+    return c == null ? null : ActiveCompanion(c, companionLevel(c));
+  }
 
   int levelOf(UpgradeDef u) => _levels[u.id] ?? 0;
   bool isMaxed(UpgradeDef u) => levelOf(u) >= u.maxLevel;
@@ -302,5 +389,7 @@ class MetaProgress {
       for (final e in _levels.entries)
         if (e.value > 0) e.key: e.value,
     },
+    'companions': {..._companionLevels},
+    if (_active != null) 'activeCompanion': _active!.id,
   };
 }

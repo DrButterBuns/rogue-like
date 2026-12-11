@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'balance.dart';
 import 'cards.dart';
+import 'companions.dart';
 import 'meta.dart';
 import 'shop.dart';
 
@@ -14,6 +15,7 @@ class TapResult {
     this.isEcho = false,
     this.gold = 0,
     this.shopOpened = false,
+    this.companionFound,
   });
 
   /// Damage dealt (0 if the tap was ignored because the run is over).
@@ -31,6 +33,9 @@ class TapResult {
 
   /// True if the kill opened the shop (the run is paused until it closes).
   final bool shopOpened;
+
+  /// A companion freed by this boss kill (unlock it for good), or null.
+  final CompanionDef? companionFound;
 
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
@@ -72,8 +77,13 @@ class Run {
   Run({
     this.balance = Balance.standard,
     this.meta = MetaBonuses.none,
+    this.companion,
+    Iterable<CompanionDef> findableCompanions = const [],
     Random? random,
-  }) : _random = random ?? Random() {
+  }) : _random = random ?? Random(),
+       companionStats = companion?.stats ?? const CompanionStats(),
+       _findable = [...findableCompanions] {
+    _companionTimer = companionStats.actionSeconds;
     _gold = meta.startingGold;
     _revivesLeft = meta.revives;
     _hp = playerMaxHp;
@@ -84,6 +94,18 @@ class Run {
 
   /// Permanent upgrades bought between runs.
   final MetaBonuses meta;
+
+  /// The companion fighting alongside the hero this run, or null.
+  final ActiveCompanion? companion;
+
+  /// What [companion] does at its level (all zero without one).
+  final CompanionStats companionStats;
+
+  /// Companions a boss kill can still free this run.
+  final List<CompanionDef> _findable;
+  final List<CompanionDef> _found = [];
+  double _companionTimer = 0;
+  int _companionDamage = 0;
   final Random _random;
 
   int _stage = 1;
@@ -108,6 +130,23 @@ class Run {
   CardStats _stats = CardStats.none;
 
   int get stage => _stage;
+
+  /// Companions freed by boss kills this run.
+  List<CompanionDef> get companionsFound => List.unmodifiable(_found);
+
+  /// Damage the companion dealt this run.
+  int get companionDamage => _companionDamage;
+
+  /// Seconds until the companion acts next (attack or heal).
+  double get companionTimer => _companionTimer;
+
+  /// Damage of one companion attack.
+  int get companionHitDamage =>
+      max(1, (tapDamage * companionStats.attackShare).round());
+
+  /// HP restored by one companion heal.
+  int get companionHealAmount =>
+      max(1, (playerMaxHp * companionStats.healShare).round());
   int get monsterMaxHp => _monsterMaxHp;
   int get monsterHp => _monsterHp;
   int get kills => _kills;
@@ -177,10 +216,15 @@ class Run {
 
   double get critChance => min(
     1.0,
-    balance.critChance + _stats.critChanceBonus + meta.critChanceBonus,
+    balance.critChance +
+        _stats.critChanceBonus +
+        meta.critChanceBonus +
+        companionStats.critChance,
   );
   double get critMultiplier =>
-      balance.critMultiplier + _stats.critMultiplierBonus;
+      balance.critMultiplier +
+      _stats.critMultiplierBonus +
+      companionStats.critMultiplier;
 
   /// Average tap damage before spread and crits, with card and upgrade
   /// bonuses (they add together).
@@ -243,8 +287,31 @@ class Run {
         isEcho: echo,
       );
     }
+    final kill = _killMonster();
+    return TapResult(
+      damage: roll.damage,
+      isCrit: roll.isCrit,
+      killed: true,
+      isEcho: echo,
+      gold: kill.gold,
+      shopOpened: kill.shopOpened,
+      companionFound: kill.found,
+    );
+  }
+
+  /// The monster just died: pay gold, maybe free a companion, move on to
+  /// the next stage and maybe open the shop.
+  ({int gold, bool shopOpened, CompanionDef? found}) _killMonster() {
     _kills++;
-    if (isBoss) _bossesKilled++;
+    CompanionDef? found;
+    if (isBoss) {
+      _bossesKilled++;
+      if (_findable.isNotEmpty &&
+          _random.nextDouble() < balance.companionFindChance) {
+        found = _findable.removeAt(_random.nextInt(_findable.length));
+        _found.add(found);
+      }
+    }
     final cleared = _stage;
     final gold = goldForKill(cleared);
     _gold += gold;
@@ -264,20 +331,14 @@ class Run {
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
-    return TapResult(
-      damage: roll.damage,
-      isCrit: roll.isCrit,
-      killed: true,
-      isEcho: echo,
-      gold: gold,
-      shopOpened: shopOpened,
-    );
+    return (gold: gold, shopOpened: shopOpened, found: found);
   }
 
   /// Gold for killing the monster on [stage], with card and upgrade bonuses.
   int goldForKill(int stage) => max(
     1,
-    (balance.goldForStage(stage) * (1 + _stats.goldBonus + meta.goldBonus))
+    (balance.goldForStage(stage) *
+            (1 + _stats.goldBonus + meta.goldBonus + companionStats.goldBonus))
         .round(),
   );
 
@@ -309,6 +370,53 @@ class Run {
     return true;
   }
 
+  final List<CompanionAction> _companionActions = [];
+
+  /// What the companion did since the last call (attacks and heals), for
+  /// the screen. Clears the list.
+  List<CompanionAction> takeCompanionActions() {
+    final out = [..._companionActions];
+    _companionActions.clear();
+    return out;
+  }
+
+  void _tickCompanion(double dt) {
+    if (!companionStats.acts) return;
+    var time = dt;
+    while (!inShop && _companionTimer <= time) {
+      time -= _companionTimer;
+      _companionTimer = companionStats.actionSeconds;
+      if (companionStats.attackShare > 0) {
+        final dmg = companionHitDamage;
+        final dealt = min(dmg, _monsterHp);
+        _monsterHp -= dealt;
+        _totalDamage += dealt;
+        _companionDamage += dealt;
+        if (_monsterHp <= 0) {
+          final kill = _killMonster();
+          _companionActions.add(
+            CompanionAction.attack(
+              amount: dmg,
+              killed: true,
+              gold: kill.gold,
+              shopOpened: kill.shopOpened,
+            ),
+          );
+        } else {
+          _companionActions.add(CompanionAction.attack(amount: dmg));
+        }
+      }
+      if (companionStats.healShare > 0) {
+        final before = _hp;
+        _heal(companionHealAmount);
+        if (_hp > before) {
+          _companionActions.add(CompanionAction.heal(_hp - before));
+        }
+      }
+    }
+    if (!inShop) _companionTimer -= time;
+  }
+
   /// Closes the shop and starts the next fight. The monster's attack timer
   /// starts over (with any slow cards just bought).
   void leaveShop() {
@@ -320,8 +428,13 @@ class Run {
 
   /// Advances the monster's attack timer by [dt] seconds. The run ends when
   /// the hero's HP reaches zero.
+  ///
+  /// The companion acts first (see [takeCompanionActions]). If its attack
+  /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
     if (_isOver || inShop) return MonsterAttack.none;
+    _tickCompanion(dt);
+    if (inShop) return MonsterAttack.none;
     var hits = 0, damage = 0, blocked = 0;
     var revived = false;
     var attackTime = dt;
