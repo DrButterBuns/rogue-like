@@ -88,15 +88,25 @@ class CompanionDef {
       (levelBaseCost * pow(levelCostGrowth, max(0, level - 1))).round();
 
   /// What this companion does at [level], for a run.
-  CompanionStats statsAt(int level) {
-    final n = (level.clamp(1, maxLevel) - 1).toDouble();
+  ///
+  /// [bonusLevels] (Alpha Bond) go on top of the level, past [maxLevel].
+  /// [power] scales every effect (+0.25 = 25% stronger) and [speed] makes it
+  /// act more often (0.15 = 15% shorter wait).
+  CompanionStats statsAt(
+    int level, {
+    int bonusLevels = 0,
+    double power = 0,
+    double speed = 0,
+  }) {
+    final n = (level.clamp(1, maxLevel) - 1 + max(0, bonusLevels)).toDouble();
+    final p = 1 + power;
     return CompanionStats(
-      actionSeconds: actionSeconds,
-      attackShare: attackShare + attackSharePerLevel * n,
-      healShare: healShare + healSharePerLevel * n,
-      critChance: critChance + critChancePerLevel * n,
-      critMultiplier: critMultiplier + critMultiplierPerLevel * n,
-      goldBonus: goldBonus + goldBonusPerLevel * n,
+      actionSeconds: actionSeconds * (1 - speed.clamp(0.0, 0.9)),
+      attackShare: (attackShare + attackSharePerLevel * n) * p,
+      healShare: (healShare + healSharePerLevel * n) * p,
+      critChance: (critChance + critChancePerLevel * n) * p,
+      critMultiplier: (critMultiplier + critMultiplierPerLevel * n) * p,
+      goldBonus: (goldBonus + goldBonusPerLevel * n) * p,
     );
   }
 

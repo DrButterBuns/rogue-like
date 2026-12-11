@@ -7,6 +7,7 @@ import '../logic/cards.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
+import '../logic/skills.dart';
 
 /// Shown when the app opens.
 class StartOverlay extends StatelessWidget {
@@ -29,7 +30,7 @@ class StartOverlay extends StatelessWidget {
           'It hits back. When your HP runs out, the run ends.\n'
           'Every 5th stage is a boss.\n'
           'Every 3 stages, spend your gold on cards.\n'
-          'Every run earns Shards for armor chests and companions.',
+          'Every run earns Shards for armor, companions and skills.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),
         ),
@@ -54,6 +55,8 @@ class StartOverlay extends StatelessWidget {
         _ArmoryButton(game: game),
         const SizedBox(height: 12),
         _CompanionsButton(game: game),
+        const SizedBox(height: 12),
+        _SkillTreeButton(game: game),
       ],
     );
   }
@@ -146,6 +149,8 @@ class RunOverOverlay extends StatelessWidget {
         _ArmoryButton(game: game),
         const SizedBox(height: 12),
         _CompanionsButton(game: game),
+        const SizedBox(height: 12),
+        _SkillTreeButton(game: game),
       ],
     );
   }
@@ -235,7 +240,9 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     child: Text(
-                      'Reroll cards (${shop.rerollCost} gold)',
+                      shop.rerollCost == 0
+                          ? 'Reroll cards (free)'
+                          : 'Reroll cards (${shop.rerollCost} gold)',
                       style: const TextStyle(fontSize: 16),
                     ),
                   ),
@@ -352,6 +359,327 @@ class _CompanionsButton extends StatelessWidget {
           label: const Text('Companions', style: TextStyle(fontSize: 18)),
         );
       },
+    );
+  }
+}
+
+class _SkillTreeButton extends StatelessWidget {
+  const _SkillTreeButton({required this.game});
+
+  final TapperGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: game.openSkillTree,
+      icon: const Icon(Icons.account_tree, color: _shardColor),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+      ),
+      label: const Text('Skill Tree', style: TextStyle(fontSize: 18)),
+    );
+  }
+}
+
+Color _branchColor(SkillBranch b) => switch (b) {
+  SkillBranch.striker => const Color(0xFFFF7043),
+  SkillBranch.survivor => const Color(0xFF81C784),
+  SkillBranch.merchant => const Color(0xFFFFCA28),
+  SkillBranch.beastmaster => const Color(0xFF4FC3F7),
+};
+
+IconData _branchIcon(SkillBranch b) => switch (b) {
+  SkillBranch.striker => Icons.flash_on,
+  SkillBranch.survivor => Icons.favorite,
+  SkillBranch.merchant => Icons.monetization_on,
+  SkillBranch.beastmaster => Icons.pets,
+};
+
+/// Between runs: buy skill tree nodes with Shards, or respec for free.
+class SkillTreeOverlay extends StatelessWidget {
+  const SkillTreeOverlay({super.key, required this.game});
+
+  final TapperGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xF2000000),
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: ValueListenableBuilder(
+                valueListenable: game.metaChanged,
+                builder: (context, _, _) {
+                  final meta = game.meta;
+                  final spent = meta.skillShardsSpent;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Skill Tree',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Permanent skills, bought in order down each branch. '
+                        'The last skill of a branch changes how you play. '
+                        'Respec any time for a full refund.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                      ),
+                      const SizedBox(height: 12),
+                      Center(child: _ShardCount(meta.shards)),
+                      const SizedBox(height: 16),
+                      for (final b in SkillBranch.values)
+                        _BranchCard(
+                          branch: b,
+                          meta: meta,
+                          onBuy: game.buySkill,
+                        ),
+                      const SizedBox(height: 4),
+                      OutlinedButton(
+                        onPressed: spent > 0 ? game.respecSkills : null,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        child: Text(
+                          spent > 0
+                              ? 'Respec (get $spent Shards back)'
+                              : 'Respec',
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: game.startRun,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: const Text(
+                          'Start run',
+                          style: TextStyle(fontSize: 20),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: game.closeSkillTree,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        child: const Text(
+                          'Back',
+                          style: TextStyle(fontSize: 16),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BranchCard extends StatelessWidget {
+  const _BranchCard({
+    required this.branch,
+    required this.meta,
+    required this.onBuy,
+  });
+
+  final SkillBranch branch;
+  final MetaProgress meta;
+  final bool Function(SkillNode) onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _branchColor(branch);
+    final nodes = SkillCatalog.branch(branch);
+    final owned = nodes.where(meta.ownsSkill).length;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF37474F),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.7), width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(_branchIcon(branch), color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  branch.label,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '${branch.theme} · $owned / ${nodes.length}',
+                style: TextStyle(fontSize: 12, color: color),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final (i, n) in nodes.indexed)
+            _SkillNodeRow(
+              node: n,
+              state: meta.skillState(n),
+              color: color,
+              isLast: i == nodes.length - 1,
+              onBuy: () => onBuy(n),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkillNodeRow extends StatelessWidget {
+  const _SkillNodeRow({
+    required this.node,
+    required this.state,
+    required this.color,
+    required this.isLast,
+    required this.onBuy,
+  });
+
+  final SkillNode node;
+  final SkillState state;
+  final Color color;
+  final bool isLast;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final owned = state == SkillState.owned;
+    final dim =
+        state == SkillState.needsPrevious || state == SkillState.needsStage;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The branch line: a dot per node, joined top to bottom.
+          SizedBox(
+            width: 22,
+            child: Column(
+              children: [
+                Container(
+                  width: node.isCapstone ? 18 : 14,
+                  height: node.isCapstone ? 18 : 14,
+                  margin: const EdgeInsets.only(top: 4),
+                  decoration: BoxDecoration(
+                    shape: node.isCapstone
+                        ? BoxShape.rectangle
+                        : BoxShape.circle,
+                    borderRadius: node.isCapstone
+                        ? BorderRadius.circular(4)
+                        : null,
+                    color: owned ? color : const Color(0xFF263238),
+                    border: Border.all(
+                      color: dim ? const Color(0xFF607D8B) : color,
+                      width: 2,
+                    ),
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      color: owned ? color : const Color(0xFF607D8B),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Opacity(
+                opacity: dim ? 0.55 : 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      node.isCapstone ? '${node.name} ★' : node.name,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: owned ? color : null,
+                      ),
+                    ),
+                    Text(
+                      node.description,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    if (state == SkillState.needsStage)
+                      Text(
+                        'Reach stage ${node.stageNeeded} to unlock',
+                        style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: 84,
+                height: 40,
+                child: owned
+                    ? Center(
+                        child: Text(
+                          'Owned',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    : FilledButton(
+                        onPressed: state == SkillState.available ? onBuy : null,
+                        style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.diamond, size: 14),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${node.cost}',
+                              style: const TextStyle(fontSize: 15),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

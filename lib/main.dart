@@ -72,6 +72,8 @@ class RogueLikeAppState extends State<RogueLikeApp> {
         TapperGame.armoryOverlay: (context, game) => ArmoryOverlay(game: game),
         TapperGame.companionsOverlay: (context, game) =>
             CompanionsOverlay(game: game),
+        TapperGame.skillTreeOverlay: (context, game) =>
+            SkillTreeOverlay(game: game),
       },
     );
   }

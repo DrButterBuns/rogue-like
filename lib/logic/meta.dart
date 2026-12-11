@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'armor.dart';
 import 'companions.dart';
+import 'skills.dart';
 
 /// Shards paid out when a run ends.
 ///
@@ -19,7 +20,7 @@ int shardsForRun({required int stageReached, required int bossesKilled}) {
   return max(1, base + 5 * bossesKilled);
 }
 
-/// What the worn armor adds to a run.
+/// What the worn armor and the skill tree add to a run.
 class MetaBonuses {
   const MetaBonuses({
     this.damageBonus = 0,
@@ -29,6 +30,7 @@ class MetaBonuses {
     this.goldBonus = 0,
     this.maxHpBonus = 0,
     this.revives = 0,
+    this.skills = SkillBonuses.none,
   });
 
   static const none = MetaBonuses();
@@ -47,6 +49,11 @@ class MetaBonuses {
 
   /// Revives per run (Phoenix Feather).
   final int revives;
+
+  /// The skill tree's nodes. Its plain stat bumps (damage, crit, max HP,
+  /// starting gold) are already added into the fields above; the rest are
+  /// read from here.
+  final SkillBonuses skills;
 }
 
 /// The player's saved Shards, armor and companions.
@@ -59,8 +66,10 @@ class MetaProgress {
     Iterable<ArmorDef> equipped = const [],
     Map<String, int>? companionLevels,
     String? activeCompanion,
+    Iterable<SkillNode> skills = const [],
     this.upgradeRefund = 0,
   }) : _armor = {...armor},
+       _skills = {...skills},
        _companionLevels = {...?companionLevels} {
     for (final a in equipped) {
       equip(a);
@@ -91,6 +100,7 @@ class MetaProgress {
       });
     }
     final active = json['activeCompanion'];
+    final rawSkills = json['skills'];
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
     return MetaProgress(
@@ -105,6 +115,10 @@ class MetaProgress {
       upgradeRefund: refund,
       companionLevels: companionLevels,
       activeCompanion: active is String ? active : null,
+      skills: [
+        if (rawSkills is List)
+          for (final id in rawSkills) ?SkillCatalog.byId('$id'),
+      ],
     );
   }
 
@@ -257,22 +271,67 @@ class MetaProgress {
     return c == null ? null : ActiveCompanion(c, companionLevel(c));
   }
 
+  /// Skill tree nodes owned.
+  final Set<SkillNode> _skills;
+
+  bool ownsSkill(SkillNode n) => _skills.contains(n);
+
+  /// Nodes owned, in catalog order.
+  List<SkillNode> get skills => [
+    for (final n in SkillCatalog.all)
+      if (_skills.contains(n)) n,
+  ];
+
+  /// Shards spent on the nodes owned (what a respec gives back).
+  int get skillShardsSpent => _skills.fold(0, (sum, n) => sum + n.cost);
+
+  SkillState skillState(SkillNode n) {
+    if (ownsSkill(n)) return SkillState.owned;
+    final previous = SkillCatalog.branch(n.branch)
+        .where((p) => p.tier < n.tier);
+    if (!previous.every(ownsSkill)) return SkillState.needsPrevious;
+    if (bestStage < n.stageNeeded) return SkillState.needsStage;
+    if (n.cost > shards) return SkillState.tooExpensive;
+    return SkillState.available;
+  }
+
+  /// Buys [n]. Returns false unless it is [SkillState.available].
+  bool buySkill(SkillNode n) {
+    if (skillState(n) != SkillState.available) return false;
+    shards -= n.cost;
+    _skills.add(n);
+    return true;
+  }
+
+  /// Gives back every node for its full cost. Returns the Shards refunded.
+  int respecSkills() {
+    final refund = skillShardsSpent;
+    shards += refund;
+    _skills.clear();
+    return refund;
+  }
+
   /// Records a finished run and pays out its Shards. Returns the payout.
   int finishRun({required int stageReached, required int bossesKilled}) {
-    final earned = shardsForRun(
+    final base = shardsForRun(
       stageReached: stageReached,
       bossesKilled: bossesKilled,
     );
+    final earned = (base * (1 + skillBonuses.shardBonus)).round();
     shards += earned;
     runs++;
     if (stageReached > bestStage) bestStage = stageReached;
     return earned;
   }
 
+  SkillBonuses get skillBonuses => SkillBonuses.of(_skills);
+
   MetaBonuses get bonuses {
-    var damage = 0.0, crit = 0.0, slow = 0.0, goldBonus = 0.0;
-    var startGold = 0, revives = 0;
-    var maxHp = 0.0;
+    final skills = skillBonuses;
+    var damage = skills.damageBonus, crit = skills.critChanceBonus;
+    var slow = 0.0, goldBonus = 0.0;
+    var startGold = skills.startingGold, revives = 0;
+    var maxHp = skills.maxHpBonus;
     for (final a in _equipped.values) {
       maxHp += a.maxHpBonus;
       revives += a.revives;
@@ -290,6 +349,7 @@ class MetaProgress {
       goldBonus: goldBonus,
       maxHpBonus: maxHp,
       revives: revives,
+      skills: skills,
     );
   }
 
@@ -301,5 +361,6 @@ class MetaProgress {
     'equipped': {for (final e in _equipped.entries) e.key.name: e.value.id},
     'companions': {..._companionLevels},
     if (_active != null) 'activeCompanion': _active!.id,
+    'skills': [for (final n in skills) n.id],
   };
 }

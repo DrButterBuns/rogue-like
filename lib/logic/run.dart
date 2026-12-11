@@ -5,6 +5,7 @@ import 'cards.dart';
 import 'companions.dart';
 import 'meta.dart';
 import 'shop.dart';
+import 'skills.dart';
 
 /// What happened when the player tapped the monster.
 class TapResult {
@@ -81,7 +82,14 @@ class Run {
     Iterable<CompanionDef> findableCompanions = const [],
     Random? random,
   }) : _random = random ?? Random(),
-       companionStats = companion?.stats ?? const CompanionStats(),
+       companionStats =
+           companion?.def.statsAt(
+             companion.level,
+             bonusLevels: meta.skills.companionBonusLevels,
+             power: meta.skills.companionPower,
+             speed: meta.skills.companionSpeed,
+           ) ??
+           const CompanionStats(),
        _findable = [...findableCompanions] {
     _companionTimer = companionStats.actionSeconds;
     _gold = meta.startingGold;
@@ -92,7 +100,7 @@ class Run {
 
   final Balance balance;
 
-  /// Bonuses from the armor worn this run.
+  /// Bonuses from the armor worn and the skill tree this run.
   final MetaBonuses meta;
 
   /// The companion fighting alongside the hero this run, or null.
@@ -184,9 +192,17 @@ class Run {
   /// HP restored this run (kills, shops, cards).
   int get healed => _healed;
 
-  /// Share of incoming damage removed by cards (0.15 = 15%).
-  double get damageReduction =>
-      min(balance.maxDamageReduction, _stats.damageReduction);
+  /// True while Last Stand is cutting damage (skill tree, low HP).
+  bool get lastStandActive =>
+      meta.skills.lastStandReduction > 0 &&
+      _hp < playerMaxHp * SkillBonuses.lastStandBelow;
+
+  /// Share of incoming damage removed by cards and Last Stand (0.15 = 15%).
+  double get damageReduction => min(
+    balance.maxDamageReduction,
+    _stats.damageReduction +
+        (lastStandActive ? meta.skills.lastStandReduction : 0),
+  );
 
   /// Damage one hit from the current monster deals, after card effects.
   int get monsterDamage => max(
@@ -232,8 +248,18 @@ class Run {
     var dmg =
         balance.baseTapDamage * (1 + _stats.damageBonus + meta.damageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus;
+    if (executeActive) dmg *= 1 + meta.skills.executeBonus;
     return dmg;
   }
+
+  /// True while Executioner adds damage (skill tree, monster low on HP).
+  bool get executeActive =>
+      meta.skills.executeBonus > 0 &&
+      _monsterHp < _monsterMaxHp * SkillBonuses.executeBelow;
+
+  /// Damage carried into the next monster by Overkill this run.
+  int get overkillDamage => _overkillDamage;
+  int _overkillDamage = 0;
 
   /// The highest stage the player cleared (0 if they never killed a monster).
   int get stagesCleared => _stage - 1;
@@ -243,8 +269,11 @@ class Run {
     _monsterMaxHp = balance.monsterHpForStage(stage);
     _monsterHp = _monsterMaxHp;
     _attackTimer = attackSeconds;
-    _blocksLeft = _stats.blocksPerStage;
+    _blocksLeft = blocksPerStage;
   }
+
+  /// Blocks at the start of every stage (Buckler, Iron Guard).
+  int get blocksPerStage => _stats.blocksPerStage + meta.skills.blocksPerStage;
 
   void _heal(int amount) {
     final gained = min(amount, playerMaxHp - _hp);
@@ -287,7 +316,15 @@ class Run {
         isEcho: echo,
       );
     }
+    final overflow = roll.damage - dealt;
     final kill = _killMonster();
+    if (meta.skills.overkill && overflow > 0) {
+      // Never kills the next monster outright, so one tap is one kill.
+      final carried = min(overflow, _monsterHp - 1);
+      _monsterHp -= carried;
+      _totalDamage += carried;
+      _overkillDamage += carried;
+    }
     return TapResult(
       damage: roll.damage,
       isCrit: roll.isCrit,
@@ -306,8 +343,7 @@ class Run {
     CompanionDef? found;
     if (isBoss) {
       _bossesKilled++;
-      if (_findable.isNotEmpty &&
-          _random.nextDouble() < balance.companionFindChance) {
+      if (_findable.isNotEmpty && _random.nextDouble() < companionFindChance) {
         found = _findable.removeAt(_random.nextInt(_findable.length));
         _found.add(found);
       }
@@ -316,8 +352,9 @@ class Run {
     final gold = goldForKill(cleared);
     _gold += gold;
     _goldEarned += gold;
-    if (_stats.healOnKill > 0) {
-      _heal((playerMaxHp * _stats.healOnKill).round());
+    final healOnKill = _stats.healOnKill + meta.skills.healOnKill;
+    if (healOnKill > 0) {
+      _heal((playerMaxHp * healOnKill).round());
     }
     _startStage(cleared + 1);
     final shopOpened = balance.shopAfterStage(cleared);
@@ -328,11 +365,20 @@ class Run {
         balance: balance,
         random: _random,
         owned: _cards,
+        priceDiscount: meta.skills.cardDiscount,
+        freeRerolls: meta.skills.freeRerolls,
+        extraOffers: meta.skills.extraShopOffers,
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
     return (gold: gold, shopOpened: shopOpened, found: found);
   }
+
+  /// Chance a boss kill frees a companion (Beast Lure raises it).
+  double get companionFindChance => min(
+    1.0,
+    balance.companionFindChance * (1 + meta.skills.companionFindBonus),
+  );
 
   /// Gold for killing the monster on [stage], with card and armor bonuses.
   int goldForKill(int stage) => max(
@@ -423,7 +469,7 @@ class Run {
     if (_shop == null) return;
     _shop = null;
     _attackTimer = attackSeconds;
-    _blocksLeft = _stats.blocksPerStage;
+    _blocksLeft = blocksPerStage;
   }
 
   /// Advances the monster's attack timer by [dt] seconds. The run ends when

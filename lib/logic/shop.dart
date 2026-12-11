@@ -22,6 +22,9 @@ class Shop {
     required this._random,
     required Iterable<CardDef> owned,
     List<CardDef> catalog = CardCatalog.all,
+    this.priceDiscount = 0,
+    this.freeRerolls = 0,
+    this.extraOffers = 0,
   }) : _catalog = List.unmodifiable(catalog) {
     _roll(owned);
   }
@@ -32,6 +35,18 @@ class Shop {
   final Random _random;
   final List<CardDef> _catalog;
 
+  /// 0.15 means cards cost 15% less (Haggler).
+  final double priceDiscount;
+
+  /// Rerolls that cost nothing, before the paid ones (Friendly Face).
+  final int freeRerolls;
+
+  /// Cards for sale on top of [Balance.shopOfferCount] (Fortune).
+  final int extraOffers;
+
+  /// How many cards are for sale.
+  int get offerCount => balance.shopOfferCount + extraOffers;
+
   List<ShopOffer> _offers = const [];
   List<ShopOffer> get offers => _offers;
 
@@ -39,11 +54,17 @@ class Shop {
   int get rerolls => _rerolls;
 
   /// What the next reroll costs. Goes up each time within one shop.
-  int get rerollCost =>
-      balance.rerollBaseCost + balance.rerollCostStep * _rerolls;
+  int get rerollCost => _rerolls < freeRerolls
+      ? 0
+      : balance.rerollBaseCost +
+            balance.rerollCostStep * (_rerolls - freeRerolls);
 
   /// Price of [card] at this shop.
-  int priceOf(CardDef card) => balance.cardPrice(card.rarity.basePrice, number);
+  int priceOf(CardDef card) => max(
+    1,
+    (balance.cardPrice(card.rarity.basePrice, number) * (1 - priceDiscount))
+        .round(),
+  );
 
   /// Chance weights for each rarity at this shop. Rarer cards get more
   /// likely the deeper the run goes.
@@ -73,12 +94,12 @@ class Shop {
     // Every shop has at least one common, so there is always something
     // cheap to buy (vault target: 1-2 cards per shop).
     final commons = pool.where((c) => c.rarity == Rarity.common).toList();
-    if (commons.isNotEmpty && balance.shopOfferCount > 0) {
+    if (commons.isNotEmpty && offerCount > 0) {
       final card = commons[_random.nextInt(commons.length)];
       picked.add(card);
       pool.remove(card);
     }
-    while (picked.length < balance.shopOfferCount && pool.isNotEmpty) {
+    while (picked.length < offerCount && pool.isNotEmpty) {
       final card = _pick(pool);
       picked.add(card);
       pool.remove(card);
