@@ -5,9 +5,9 @@
 library;
 
 enum Rarity {
-  common('Common', basePrice: 40),
-  uncommon('Uncommon', basePrice: 90),
-  rare('Rare', basePrice: 150);
+  common('Common', basePrice: 30),
+  uncommon('Uncommon', basePrice: 55),
+  rare('Rare', basePrice: 85);
 
   const Rarity(this.label, {required this.basePrice});
 
@@ -48,6 +48,14 @@ class CardDef {
     this.bonusMaxHp = 0,
     this.healOnKill = 0,
     this.blocksPerStage = 0,
+    this.blockCounter = 0,
+    this.momentumPerKill = 0,
+    this.echoAlwaysCrits = false,
+    this.damagePerTenGold = 0,
+    this.damagePerCardKind = 0,
+    this.critHeal = 0,
+    this.maxHpScale = 0,
+    this.savingsBoost = 0,
   });
 
   final String id;
@@ -96,6 +104,44 @@ class CardDef {
   /// Monster hits fully blocked at the start of every stage.
   final int blocksPerStage;
 
+  /// A blocked hit strikes back for this many times the tap damage.
+  final double blockCounter;
+
+  /// +0.06 means +6% tap damage for every kill in a row without taking a
+  /// hit (blocked hits don't count). Up to [CardStats.maxMomentumStacks].
+  final double momentumPerKill;
+
+  /// The second hit of an Echo tap is always a crit.
+  final bool echoAlwaysCrits;
+
+  /// +0.03 means +3% tap damage for every 10 gold carried (up to 150 gold).
+  final double damagePerTenGold;
+
+  /// +0.04 means +4% tap damage for every different card owned.
+  final double damagePerCardKind;
+
+  /// Share of max HP healed by every critical tap.
+  final double critHeal;
+
+  /// -0.4 means 40% less max HP (before flat bonuses).
+  final double maxHpScale;
+
+  /// Each point adds the base savings again (rate and cap).
+  final int savingsBoost;
+
+  /// Combo cards say what they work well with on the shop tile.
+  String? get comboHint => switch (id) {
+    'buckler' => 'Combo: Momentum, Iron Guard',
+    'momentum' => 'Combo: Spiked Buckler, Hourglass',
+    'storm_edge' => 'Combo: Echo Strike, Brutal Edge',
+    'hoarders_blade' => 'Combo: Piggy Bank, Coin Purse',
+    'piggy_bank' => "Combo: Hoarder's Blade",
+    'collectors_charm' => 'Combo: a deck of all different cards',
+    'vampiric_fang' => 'Combo: Keen Eye, Glass Cannon',
+    'glass_cannon' => 'Combo: Vampiric Fang, Troll Blood',
+    _ => null,
+  };
+
   @override
   String toString() => 'CardDef($id)';
 }
@@ -123,10 +169,10 @@ class CardCatalog {
   static const hourglass = CardDef(
     id: 'hourglass',
     name: 'Hourglass',
-    description: 'Monsters attack 15% slower.',
+    description: 'Monsters attack 12% slower (all slow caps at 50%).',
     rarity: Rarity.common,
     type: CardType.trinket,
-    attackSlow: 0.15,
+    attackSlow: 0.12,
   );
 
   static const coinPurse = CardDef(
@@ -182,7 +228,7 @@ class CardCatalog {
   static const ironSkin = CardDef(
     id: 'iron_skin',
     name: 'Iron Skin',
-    description: 'Take 15% less damage.',
+    description: 'Take 15% less damage (caps at 50%).',
     rarity: Rarity.common,
     type: CardType.armor,
     damageReduction: 0.15,
@@ -206,15 +252,95 @@ class CardCatalog {
     bonusMaxHp: 30,
   );
 
-  /// The vault's Armor example: "Block the first hit each stage".
+  /// The vault's Armor example: "Block the first hit each stage". Blocks
+  /// no longer stack (max 1 per stage), so the card also hits back.
   static const buckler = CardDef(
     id: 'buckler',
-    name: 'Buckler',
-    description: 'Block the first monster hit every stage.',
+    name: 'Spiked Buckler',
+    description:
+        'Block the first monster hit every stage. Blocks hit back for 3x '
+        'tap damage.',
     rarity: Rarity.uncommon,
     type: CardType.armor,
     unique: true,
     blocksPerStage: 1,
+    blockCounter: 3,
+  );
+
+  // Combo cards (0.9.0): weak alone, strong with the right partners.
+
+  static const momentum = CardDef(
+    id: 'momentum',
+    name: 'Momentum',
+    description:
+        '+6% tap damage for every kill in a row without getting hit '
+        '(max +60%). Blocked hits keep the streak.',
+    rarity: Rarity.rare,
+    type: CardType.hero,
+    unique: true,
+    momentumPerKill: 0.06,
+  );
+
+  static const stormEdge = CardDef(
+    id: 'storm_edge',
+    name: 'Storm Edge',
+    description: 'Every 12th tap hits twice, and that second hit always crits.',
+    rarity: Rarity.rare,
+    type: CardType.weapon,
+    unique: true,
+    echoEvery: 12,
+    echoAlwaysCrits: true,
+  );
+
+  static const hoardersBlade = CardDef(
+    id: 'hoarders_blade',
+    name: "Hoarder's Blade",
+    description: '+3% tap damage for every 10 gold you carry (max +45%).',
+    rarity: Rarity.uncommon,
+    type: CardType.weapon,
+    unique: true,
+    damagePerTenGold: 0.03,
+  );
+
+  static const piggyBank = CardDef(
+    id: 'piggy_bank',
+    name: 'Piggy Bank',
+    description: 'Savings pay double: 2 gold per 10 carried, up to 20.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    unique: true,
+    savingsBoost: 1,
+  );
+
+  static const collectorsCharm = CardDef(
+    id: 'collectors_charm',
+    name: "Collector's Charm",
+    description: '+5% tap damage for every different card you own.',
+    rarity: Rarity.uncommon,
+    type: CardType.trinket,
+    unique: true,
+    damagePerCardKind: 0.05,
+  );
+
+  static const vampiricFang = CardDef(
+    id: 'vampiric_fang',
+    name: 'Vampiric Fang',
+    description: 'Every crit heals 2% of max HP.',
+    rarity: Rarity.uncommon,
+    type: CardType.hero,
+    unique: true,
+    critHeal: 0.02,
+  );
+
+  static const glassCannon = CardDef(
+    id: 'glass_cannon',
+    name: 'Glass Cannon',
+    description: '+60% tap damage, but 40% less max HP.',
+    rarity: Rarity.rare,
+    type: CardType.hero,
+    unique: true,
+    damageBonus: 0.6,
+    maxHpScale: -0.4,
   );
 
   static const ogreGrip = CardDef(
@@ -240,6 +366,13 @@ class CardCatalog {
     trollBlood,
     vitalCharm,
     buckler,
+    momentum,
+    stormEdge,
+    hoardersBlade,
+    piggyBank,
+    collectorsCharm,
+    vampiricFang,
+    glassCannon,
   ];
 
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
@@ -272,7 +405,22 @@ class CardStats {
     this.bonusMaxHp = 0,
     this.healOnKill = 0,
     this.blocksPerStage = 0,
+    this.blockCounter = 0,
+    this.momentumPerKill = 0,
+    this.echoAlwaysCrits = false,
+    this.damagePerTenGold = 0,
+    this.damagePerCardKind = 0,
+    this.cardKinds = 0,
+    this.critHeal = 0,
+    this.maxHpScale = 0,
+    this.savingsBoost = 0,
   });
+
+  /// Momentum stops growing after this many kills in a row.
+  static const maxMomentumStacks = 10;
+
+  /// Hoarder's Blade counts at most this many tens of gold.
+  static const maxHoardSteps = 15;
 
   factory CardStats.of(Iterable<CardDef> cards) {
     var damage = 0.0, boss = 0.0, crit = 0.0, critMult = 0.0;
@@ -280,7 +428,21 @@ class CardStats {
     var echo = 0;
     var taken = 0.0, reduction = 0.0, maxHp = 0.0, heal = 0.0;
     var blocks = 0;
+    var counter = 0.0, momentum = 0.0, perGold = 0.0, perKind = 0.0;
+    var critHeal = 0.0, hpScale = 0.0;
+    var echoCrits = false;
+    var savings = 0;
+    final kinds = <String>{};
     for (final c in cards) {
+      kinds.add(c.id);
+      counter += c.blockCounter;
+      momentum += c.momentumPerKill;
+      perGold += c.damagePerTenGold;
+      perKind += c.damagePerCardKind;
+      critHeal += c.critHeal;
+      hpScale += c.maxHpScale;
+      savings += c.savingsBoost;
+      echoCrits = echoCrits || c.echoAlwaysCrits;
       taken += c.damageTakenBonus;
       reduction += c.damageReduction;
       maxHp += c.bonusMaxHp;
@@ -309,6 +471,15 @@ class CardStats {
       bonusMaxHp: maxHp,
       healOnKill: heal,
       blocksPerStage: blocks,
+      blockCounter: counter,
+      momentumPerKill: momentum,
+      echoAlwaysCrits: echoCrits,
+      damagePerTenGold: perGold,
+      damagePerCardKind: perKind,
+      cardKinds: kinds.length,
+      critHeal: critHeal,
+      maxHpScale: hpScale,
+      savingsBoost: savings,
     );
   }
 
@@ -326,4 +497,15 @@ class CardStats {
   final double bonusMaxHp;
   final double healOnKill;
   final int blocksPerStage;
+  final double blockCounter;
+  final double momentumPerKill;
+  final bool echoAlwaysCrits;
+  final double damagePerTenGold;
+  final double damagePerCardKind;
+
+  /// Different cards owned (duplicates count once).
+  final int cardKinds;
+  final double critHeal;
+  final double maxHpScale;
+  final int savingsBoost;
 }

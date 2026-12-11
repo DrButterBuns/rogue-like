@@ -48,6 +48,10 @@ class MonsterAttack {
     this.damage = 0,
     this.blocked = 0,
     this.revived = false,
+    this.counterDamage = 0,
+    this.counterKilled = false,
+    this.gold = 0,
+    this.shopOpened = false,
   });
 
   /// Attacks that landed (blocked ones not counted).
@@ -61,6 +65,18 @@ class MonsterAttack {
 
   /// True if a revive (Phoenix Feather) saved the hero during this tick.
   final bool revived;
+
+  /// Damage a block struck back with (Spiked Buckler).
+  final int counterDamage;
+
+  /// The counter killed the monster (the run moved to the next stage).
+  final bool counterKilled;
+
+  /// Gold from a counter kill.
+  final int gold;
+
+  /// The counter kill opened the shop.
+  final bool shopOpened;
 
   bool get happened => hits > 0 || blocked > 0;
 
@@ -135,7 +151,12 @@ class Run {
   int _shopsVisited = 0;
   Shop? _shop;
   final List<CardDef> _cards = [];
+
+  /// What was paid for each of [_cards], for selling.
+  final List<int> _paid = [];
   CardStats _stats = CardStats.none;
+  int _streak = 0;
+  int _lastSavings = 0;
 
   int get stage => _stage;
 
@@ -169,17 +190,22 @@ class Run {
   /// The hero's max HP, with Thick Hide and card bonuses.
   int get playerMaxHp => max(
     1,
-    (balance.playerBaseHp * (1 + meta.maxHpBonus) + _stats.bonusMaxHp).round(),
+    (balance.playerBaseHp * max(0.2, 1 + meta.maxHpBonus + _stats.maxHpScale) +
+            _stats.bonusMaxHp)
+        .round(),
   );
 
   /// Seconds until the monster attacks next.
   double get attackTimer => _attackTimer;
 
   /// Seconds between the current monster's attacks, slowed by cards and
-  /// armor.
+  /// armor (together capped at [Balance.maxAttackSlow]).
   double get attackSeconds =>
-      balance.attackSecondsForStage(_stage) *
-      (1 + _stats.attackSlow + meta.attackSlow);
+      balance.attackSecondsForStage(_stage) * (1 + attackSlow);
+
+  /// How much slower monsters attack, after the cap (0.2 = 20%).
+  double get attackSlow =>
+      min(balance.maxAttackSlow, _stats.attackSlow + meta.attackSlow);
 
   /// Blocks left this stage (Buckler).
   int get blocksLeft => _blocksLeft;
@@ -223,6 +249,28 @@ class Run {
   /// Cards bought this run, in the order they were bought.
   List<CardDef> get cards => List.unmodifiable(_cards);
 
+  /// Most cards the hero can hold ([Balance.cardSlots]).
+  int get cardSlots => balance.cardSlots;
+
+  /// True when buying needs a sale first.
+  bool get slotsFull => _cards.length >= cardSlots;
+
+  /// Gold that selling the card at [index] of [cards] pays.
+  int sellValue(int index) => (_paid[index] * balance.sellFraction).floor();
+
+  /// Kills in a row without taking a hit (Momentum).
+  int get streak => _streak;
+
+  /// Savings paid when the current (or last) shop opened.
+  int get lastSavings => _lastSavings;
+
+  /// Extra tap damage from combo cards right now (Momentum, Hoarder's
+  /// Blade, Collector's Charm). Adds to the other damage bonuses.
+  double get comboDamageBonus =>
+      _stats.momentumPerKill * min(_streak, CardStats.maxMomentumStacks) +
+      _stats.damagePerTenGold * min(_gold ~/ 10, CardStats.maxHoardSteps) +
+      _stats.damagePerCardKind * _stats.cardKinds;
+
   /// The combined effect of [cards].
   CardStats get stats => _stats;
 
@@ -246,7 +294,8 @@ class Run {
   /// bonuses (they add together).
   double get tapDamage {
     var dmg =
-        balance.baseTapDamage * (1 + _stats.damageBonus + meta.damageBonus);
+        balance.baseTapDamage *
+        (1 + _stats.damageBonus + meta.damageBonus + comboDamageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus;
     if (executeActive) dmg *= 1 + meta.skills.executeBonus;
     return dmg;
@@ -272,8 +321,12 @@ class Run {
     _blocksLeft = blocksPerStage;
   }
 
-  /// Blocks at the start of every stage (Buckler, Iron Guard).
-  int get blocksPerStage => _stats.blocksPerStage + meta.skills.blocksPerStage;
+  /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
+  /// stack past [Balance.maxBlocksPerStage].
+  int get blocksPerStage => min(
+    balance.maxBlocksPerStage,
+    _stats.blocksPerStage + meta.skills.blocksPerStage,
+  );
 
   void _heal(int amount) {
     final gained = min(amount, playerMaxHp - _hp);
@@ -283,10 +336,10 @@ class Run {
   }
 
   /// Rolls the damage for one tap.
-  ({int damage, bool isCrit}) rollDamage() {
+  ({int damage, bool isCrit}) rollDamage({bool forceCrit = false}) {
     final spread = balance.damageSpread;
     final roll = 1 - spread + _random.nextDouble() * 2 * spread;
-    final isCrit = _random.nextDouble() < critChance;
+    final isCrit = _random.nextDouble() < critChance || forceCrit;
     var damage = tapDamage * roll;
     if (isCrit) damage *= critMultiplier;
     return (damage: max(1, damage.round()), isCrit: isCrit);
@@ -299,11 +352,14 @@ class Run {
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
-      final second = rollDamage();
+      final second = rollDamage(forceCrit: _stats.echoAlwaysCrits);
       roll = (
         damage: roll.damage + second.damage,
         isCrit: roll.isCrit || second.isCrit,
       );
+    }
+    if (roll.isCrit && _stats.critHeal > 0) {
+      _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
     }
     final dealt = min(roll.damage, _monsterHp);
     _totalDamage += dealt;
@@ -340,6 +396,7 @@ class Run {
   /// the next stage and maybe open the shop.
   ({int gold, bool shopOpened, CompanionDef? found}) _killMonster() {
     _kills++;
+    _streak++;
     CompanionDef? found;
     if (isBoss) {
       _bossesKilled++;
@@ -360,6 +417,12 @@ class Run {
     final shopOpened = balance.shopAfterStage(cleared);
     if (shopOpened) {
       _shopsVisited++;
+      _lastSavings = balance.savingsFor(
+        _gold,
+        multiplier: 1 + _stats.savingsBoost,
+      );
+      _gold += _lastSavings;
+      _goldEarned += _lastSavings;
       _shop = Shop(
         number: _shopsVisited,
         balance: balance,
@@ -388,22 +451,37 @@ class Run {
         .round(),
   );
 
-  /// Buys the shop offer at [index]. Returns false if it can't be bought.
+  /// Buys the shop offer at [index]. Returns false if it can't be bought
+  /// (sold, too expensive, or every card slot is full).
   bool buy(int index) {
     final shop = _shop;
     if (shop == null || index < 0 || index >= shop.offers.length) {
       return false;
     }
     final offer = shop.offers[index];
-    if (offer.sold || offer.price > _gold) return false;
+    if (offer.sold || offer.price > _gold || slotsFull) return false;
     _gold -= offer.price;
     offer.sold = true;
     final oldMax = playerMaxHp;
     _cards.add(offer.card);
+    _paid.add(offer.price);
     _stats = CardStats.of(_cards);
     // Extra max HP comes in full, so a Vital Charm also heals.
     if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
-    _hp = min(_hp, playerMaxHp);
+    _hp = max(1, min(_hp, playerMaxHp));
+    return true;
+  }
+
+  /// Sells the card at [index] of [cards] for [sellValue], freeing its
+  /// slot. Only in the shop. Returns false if it can't be sold.
+  bool sell(int index) {
+    if (_shop == null || index < 0 || index >= _cards.length) return false;
+    final value = sellValue(index);
+    _cards.removeAt(index);
+    _paid.removeAt(index);
+    _gold += value;
+    _stats = CardStats.of(_cards);
+    _hp = max(1, min(_hp, playerMaxHp));
     return true;
   }
 
@@ -481,7 +559,7 @@ class Run {
     if (_isOver || inShop) return MonsterAttack.none;
     _tickCompanion(dt);
     if (inShop) return MonsterAttack.none;
-    var hits = 0, damage = 0, blocked = 0;
+    var hits = 0, damage = 0, blocked = 0, counter = 0;
     var revived = false;
     var attackTime = dt;
     while (!_isOver && _attackTimer <= attackTime) {
@@ -490,8 +568,29 @@ class Run {
       if (_blocksLeft > 0) {
         _blocksLeft--;
         blocked++;
+        if (_stats.blockCounter > 0) {
+          final hit = max(1, (tapDamage * _stats.blockCounter).round());
+          final dealt = min(hit, _monsterHp);
+          _monsterHp -= dealt;
+          _totalDamage += dealt;
+          counter += hit;
+          if (_monsterHp <= 0) {
+            final kill = _killMonster();
+            return MonsterAttack(
+              hits: hits,
+              damage: damage,
+              blocked: blocked,
+              revived: revived,
+              counterDamage: counter,
+              counterKilled: true,
+              gold: kill.gold,
+              shopOpened: kill.shopOpened,
+            );
+          }
+        }
         continue;
       }
+      _streak = 0;
       final dmg = min(monsterDamage, _hp);
       _hp -= dmg;
       _damageTaken += dmg;
@@ -514,6 +613,7 @@ class Run {
       damage: damage,
       blocked: blocked,
       revived: revived,
+      counterDamage: counter,
     );
   }
 }

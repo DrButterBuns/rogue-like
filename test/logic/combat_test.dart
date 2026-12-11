@@ -6,6 +6,7 @@ import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
+import 'package:rogue_like/logic/skills.dart';
 
 /// Monsters hit for exactly 10 every 1 second; the hero has 100 HP.
 const combat = Balance(
@@ -230,9 +231,10 @@ void main() {
     });
 
     test('damage reduction is capped', () {
-      final run = shopRun(List.filled(8, CardCatalog.ironSkin));
+      final run = shopRun(List.filled(4, CardCatalog.ironSkin));
       expect(run.damageReduction, run.balance.maxDamageReduction);
-      expect(run.monsterDamage, 5);
+      expect(run.balance.maxDamageReduction, 0.5);
+      expect(run.monsterDamage, 10);
     });
 
     test('Greedy Gauntlet and Iron Skin both apply', () {
@@ -260,15 +262,38 @@ void main() {
       expect(run.healed, 8);
     });
 
-    test('Buckler blocks the first hit of every stage', () {
+    test('Spiked Buckler blocks the first hit and hits back', () {
       final run = shopRun(const [CardCatalog.buckler]);
       expect(run.blocksLeft, 1);
       final first = run.tick(1.01);
       expect(first.blocked, 1);
       expect(first.hits, 0);
       expect(run.hp, 100);
-      expect(run.tick(1).hits, 1);
-      expect(run.hp, 80);
+      // 3x tap damage (30) kills the 10 HP monster, which opens the shop.
+      expect(first.counterDamage, 30);
+      expect(first.counterKilled, isTrue);
+      expect(first.gold, greaterThan(0));
+      expect(first.shopOpened, isTrue);
+      expect(run.stage, 3);
+    });
+
+    test('blocks never stack past one per stage', () {
+      final run = shopRun(const [
+        CardCatalog.buckler,
+      ], meta: const MetaBonuses(skills: SkillBonuses(blocksPerStage: 1)));
+      expect(run.blocksPerStage, 1);
+      expect(run.blocksLeft, 1);
+    });
+
+    test('a hit that lands resets Momentum, a block does not', () {
+      final run = Run(balance: combat, random: Random(1));
+      expect(run.streak, 0);
+      run.tap();
+      run.tap();
+      run.tap(); // kill
+      expect(run.streak, 1);
+      run.tick(1.01);
+      expect(run.streak, 0);
     });
 
     test('there are defensive cards in the shop pool', () {

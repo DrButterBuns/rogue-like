@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// All the tuning numbers for a run, in one place.
 ///
 /// This file is plain Dart (no Flutter or Flame imports) so it can be unit
@@ -12,14 +14,18 @@ class Balance {
     this.damageSpread = 0.2,
     this.critChance = 0.1,
     this.critMultiplier = 2.0,
-    this.baseGold = 15,
-    this.goldGrowthPerStage = 1.10,
+    this.baseGold = 10,
+    this.goldGrowthPerStage = 1.0,
     this.bossGoldMultiplier = 3,
     this.shopEvery = 3,
     this.shopOfferCount = 3,
-    this.priceGrowthPerShop = 0.12,
-    this.rerollBaseCost = 10,
-    this.rerollCostStep = 10,
+    this.priceGrowthPerShop = 0.06,
+    this.rerollBaseCost = 8,
+    this.rerollCostStep = 4,
+    this.cardSlots = 6,
+    this.sellFraction = 0.5,
+    this.savingsPerTenGold = 1,
+    this.savingsCap = 10,
     this.playerBaseHp = 100,
     this.baseMonsterDamage = 6,
     this.monsterDamageGrowthPerStage = 1.08,
@@ -28,7 +34,9 @@ class Balance {
     this.bossAttackSeconds = 3,
     this.shopHealFraction = 0.25,
     this.secondWindHealFraction = 0.5,
-    this.maxDamageReduction = 0.75,
+    this.maxDamageReduction = 0.5,
+    this.maxAttackSlow = 0.5,
+    this.maxBlocksPerStage = 1,
     this.companionFindChance = 0.2,
   });
 
@@ -63,8 +71,9 @@ class Balance {
   /// Gold for killing the stage 1 monster.
   final double baseGold;
 
-  /// Gold per kill is multiplied by this every stage. Grows slower than
-  /// monster HP, so cards matter (vault: Balance & Formulas).
+  /// Gold per kill is multiplied by this every stage. 1.0 = every monster
+  /// pays the same, so gold never snowballs and the shop stays a choice
+  /// (0.9.0 economy rework; it used to be 1.10).
   final double goldGrowthPerStage;
 
   /// Bosses drop this many times the normal gold.
@@ -84,6 +93,19 @@ class Balance {
 
   /// Each further reroll in the same shop costs this much more.
   final int rerollCostStep;
+
+  /// Most run cards the hero can hold. Buying past this needs a sale first.
+  final int cardSlots;
+
+  /// Selling a card pays back this share of what it cost.
+  final double sellFraction;
+
+  /// Savings: when a shop opens, the hero earns this much gold for every
+  /// full 10 gold they carry in...
+  final int savingsPerTenGold;
+
+  /// ...but never more than this per shop.
+  final int savingsCap;
 
   /// The hero's max HP before armor and cards.
   final double playerBaseHp;
@@ -112,8 +134,15 @@ class Balance {
   /// A revive (Phoenix Feather) brings the hero back with this share of max HP.
   final double secondWindHealFraction;
 
-  /// Damage reduction from cards never goes above this.
+  /// Damage reduction from cards and skills never goes above this.
   final double maxDamageReduction;
+
+  /// Attack slow from cards and armor adds up to at most this (0.5 = monsters
+  /// wait at most 50% longer).
+  final double maxAttackSlow;
+
+  /// Blocks per stage from cards and skills never go above this.
+  final int maxBlocksPerStage;
 
   static const standard = Balance();
 
@@ -140,6 +169,15 @@ class Balance {
     if (isBossStage(stage)) gold *= bossGoldMultiplier;
     return gold;
   }
+
+  /// Savings paid when a shop opens with [gold] in the hero's pocket.
+  /// [multiplier] is 2 with Piggy Bank (doubles the rate and the cap).
+  int savingsFor(int gold, {int multiplier = 1}) => gold <= 0
+      ? 0
+      : min(
+          savingsCap * multiplier,
+          (gold ~/ 10) * savingsPerTenGold * multiplier,
+        );
 
   /// True if a shop opens after clearing [stage].
   bool shopAfterStage(int stage) => shopEvery > 0 && stage % shopEvery == 0;

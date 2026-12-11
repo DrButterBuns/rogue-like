@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
 /// Every tap deals exactly 10, monsters have 1000 HP, shop after stage 1.
@@ -60,7 +61,7 @@ void main() {
       CardCatalog.greedyGauntlet,
     ]);
     expect(s.damageBonus, closeTo(0.7, 1e-9));
-    expect(s.attackSlow, closeTo(0.15, 1e-9));
+    expect(s.attackSlow, closeTo(0.12, 1e-9));
     expect(s.goldBonus, 0.5);
     expect(s.damageTakenBonus, 0.15);
   });
@@ -124,14 +125,40 @@ void main() {
   });
 
   test(
-    'Hourglass: monsters attack 15% slower, from the fight after the shop',
+    'Hourglass: monsters attack 12% slower, from the fight after the shop',
     () {
       final run = runWith(const [CardCatalog.hourglass]);
       final base = run.balance.monsterAttackSeconds;
-      expect(run.attackSeconds, closeTo(base * 1.15, 1e-9));
-      expect(run.attackTimer, closeTo(base * 1.15, 1e-9));
+      expect(run.attackSeconds, closeTo(base * 1.12, 1e-9));
+      expect(run.attackTimer, closeTo(base * 1.12, 1e-9));
     },
   );
+
+  test('attack slow from cards and armor is capped at 50%', () {
+    final run = Run(
+      balance: flat,
+      meta: const MetaBonuses(attackSlow: 0.3),
+      random: Random(7),
+    );
+    run.tap();
+    for (var i = 0; i < 3; i++) {
+      while (!run.shop!.offers.any(
+        (o) => o.card == CardCatalog.hourglass && !o.sold,
+      )) {
+        run.reroll();
+      }
+      run.buy(
+        run.shop!.offers.indexWhere(
+          (o) => o.card == CardCatalog.hourglass && !o.sold,
+        ),
+      );
+    }
+    expect(run.attackSlow, 0.5);
+    expect(
+      run.attackSeconds,
+      closeTo(run.balance.monsterAttackSeconds * 1.5, 1e-9),
+    );
+  });
 
   test('Greedy Gauntlet: more gold, but monsters hit 15% harder', () {
     final run = runWith(const [CardCatalog.greedyGauntlet]);

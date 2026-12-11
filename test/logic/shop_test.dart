@@ -40,16 +40,23 @@ void main() {
       expect(run.goldEarned, 20);
     });
 
-    test('gold per kill grows with the stage, bosses drop more', () {
+    test('every monster pays the same gold, bosses pay 3x', () {
       const b = Balance.standard;
-      expect(b.goldForStage(1), 15);
-      expect(b.goldForStage(2), greaterThan(b.goldForStage(1)));
-      expect(b.goldForStage(5), closeTo(b.goldForStage(4) * 1.1 * 3, 0.001));
+      expect(b.goldForStage(1), 10);
+      expect(b.goldForStage(4), 10);
+      expect(b.goldForStage(29), 10);
+      expect(b.goldForStage(5), 30);
+      expect(b.goldForStage(50), 30);
     });
 
-    test('gold grows slower than monster HP so cards matter', () {
+    test('savings pay 1 per 10 gold carried, up to 10', () {
       const b = Balance.standard;
-      expect(b.goldGrowthPerStage, lessThan(b.hpGrowthPerStage));
+      expect(b.savingsFor(0), 0);
+      expect(b.savingsFor(9), 0);
+      expect(b.savingsFor(47), 4);
+      expect(b.savingsFor(100), 10);
+      expect(b.savingsFor(500), 10);
+      expect(b.savingsFor(500, multiplier: 2), 20);
     });
 
     test('hits that do not kill drop no gold', () {
@@ -107,11 +114,14 @@ void main() {
   group('buying', () {
     test('costs gold and gives the card for the rest of the run', () {
       final run = runAtShop();
-      expect(run.gold, 40);
-      final offer = run.shop!.offers.firstWhere((o) => o.price <= 40);
+      // 2 kills x 20, plus 4 savings for carrying 40 into the shop.
+      expect(run.lastSavings, 4);
+      expect(run.gold, 44);
+      expect(run.goldEarned, 44);
+      final offer = run.shop!.offers.firstWhere((o) => o.price <= 44);
       final index = run.shop!.offers.indexOf(offer);
       expect(run.buy(index), isTrue);
-      expect(run.gold, 40 - offer.price);
+      expect(run.gold, 44 - offer.price);
       expect(offer.sold, isTrue);
       expect(run.cards, [offer.card]);
       // Can't buy the same offer twice.
@@ -167,14 +177,15 @@ void main() {
         shopEvery: 2,
       );
       final run = runAtShop(balance: rich);
-      expect(run.shop!.rerollCost, 10);
+      final start = run.gold;
+      expect(run.shop!.rerollCost, 8);
       final before = run.shop!.offers;
       expect(run.reroll(), isTrue);
-      expect(run.gold, 1990);
+      expect(run.gold, start - 8);
       expect(run.shop!.offers, isNot(same(before)));
-      expect(run.shop!.rerollCost, 20);
+      expect(run.shop!.rerollCost, 12);
       expect(run.reroll(), isTrue);
-      expect(run.gold, 1970);
+      expect(run.gold, start - 20);
     });
 
     test('is refused without enough gold', () {
@@ -199,9 +210,9 @@ void main() {
   group('prices and rarity', () {
     test('first shop uses the base price, later shops cost more', () {
       const b = Balance.standard;
-      expect(b.cardPrice(40, 1), 40);
-      expect(b.cardPrice(40, 2), 45);
-      expect(b.cardPrice(150, 5), 222);
+      expect(b.cardPrice(30, 1), 30);
+      expect(b.cardPrice(30, 2), 32);
+      expect(b.cardPrice(85, 5), 105);
     });
 
     test('offers carry the price for this shop', () {
