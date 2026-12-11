@@ -58,7 +58,7 @@ class MonsterAttack {
   /// Attacks stopped by a block (Buckler).
   final int blocked;
 
-  /// True if Second Wind saved the hero during this tick.
+  /// True if a revive (Phoenix Feather) saved the hero during this tick.
   final bool revived;
 
   bool get happened => hits > 0 || blocked > 0;
@@ -92,7 +92,7 @@ class Run {
 
   final Balance balance;
 
-  /// Permanent upgrades bought between runs.
+  /// Bonuses from the armor worn this run.
   final MetaBonuses meta;
 
   /// The companion fighting alongside the hero this run, or null.
@@ -168,7 +168,7 @@ class Run {
   double get attackTimer => _attackTimer;
 
   /// Seconds between the current monster's attacks, slowed by cards and
-  /// upgrades.
+  /// armor.
   double get attackSeconds =>
       balance.attackSecondsForStage(_stage) *
       (1 + _stats.attackSlow + meta.attackSlow);
@@ -176,7 +176,7 @@ class Run {
   /// Blocks left this stage (Buckler).
   int get blocksLeft => _blocksLeft;
 
-  /// Second Wind revives left this run.
+  /// Revives left this run (Phoenix Feather).
   int get revivesLeft => _revivesLeft;
 
   int get damageTaken => _damageTaken;
@@ -226,7 +226,7 @@ class Run {
       _stats.critMultiplierBonus +
       companionStats.critMultiplier;
 
-  /// Average tap damage before spread and crits, with card and upgrade
+  /// Average tap damage before spread and crits, with card and armor
   /// bonuses (they add together).
   double get tapDamage {
     var dmg =
@@ -334,7 +334,7 @@ class Run {
     return (gold: gold, shopOpened: shopOpened, found: found);
   }
 
-  /// Gold for killing the monster on [stage], with card and upgrade bonuses.
+  /// Gold for killing the monster on [stage], with card and armor bonuses.
   int goldForKill(int stage) => max(
     1,
     (balance.goldForStage(stage) *

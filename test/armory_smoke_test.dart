@@ -1,0 +1,79 @@
+import 'dart:convert';
+
+import 'package:flutter/painting.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/armor.dart';
+import 'package:rogue_like/logic/meta.dart';
+import 'package:rogue_like/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('an old save is refunded, a chest is opened, armor applies', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A 0.6 save with one level of Sharpened Edge (5 Shards).
+    SharedPreferences.setMockInitialValues({
+      'meta_progress_v1': jsonEncode({
+        'shards': 20,
+        'bestStage': 7,
+        'levels': {'sharpened_edge': 1},
+      }),
+    });
+
+    await tester.pumpWidget(const RogueLikeApp());
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('25 Shards'), findsOneWidget);
+    expect(find.textContaining('You got back 5 Shards'), findsOneWidget);
+
+    // The refund is saved straight away.
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic> saved() =>
+        jsonDecode(prefs.getString('meta_progress_v1')!);
+    expect(saved()['shards'], 25);
+    expect(saved().containsKey('levels'), isFalse);
+
+    await tester.tap(find.text('Armory'));
+    await tester.pump();
+    for (final c in ChestCatalog.all) {
+      expect(find.text(c.name), findsOneWidget);
+    }
+    final wooden = ChestCatalog.wooden;
+    await tester.tap(find.text('Open ${wooden.cost}'));
+    await tester.pump();
+    expect(find.text('You opened a ${wooden.name}'), findsOneWidget);
+    expect(find.text('New!\nWearing'), findsOneWidget);
+    expect(find.text('Take off'), findsOneWidget);
+
+    final after = MetaProgress.fromJson(saved());
+    expect(after.armor, hasLength(1));
+    final piece = after.armor.single;
+    expect(after.isEquipped(piece), isTrue);
+    expect(after.shards, 25 - wooden.cost);
+
+    await tester.ensureVisible(find.text('Start run'));
+    await tester.tap(find.text('Start run'));
+    await tester.pump();
+    final game = tester
+        .state<RogueLikeAppState>(find.byType(RogueLikeApp))
+        .game;
+    expect(
+      game.run!.playerMaxHp,
+      (game.run!.balance.playerBaseHp * (1 + piece.maxHpBonus)).round(),
+    );
+    expect(
+      game.run!.tapDamage,
+      closeTo(game.run!.balance.baseTapDamage * (1 + piece.damageBonus), 1e-9),
+    );
+
+    // Lose the run: shards are paid out and saved.
+    for (var i = 0; i < 200 && !game.run!.isOver; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Run over'), findsOneWidget);
+    expect(MetaProgress.fromJson(saved()).runs, 1);
+  });
+}

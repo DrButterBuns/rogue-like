@@ -85,7 +85,7 @@ class Balance {
   /// Each further reroll in the same shop costs this much more.
   final int rerollCostStep;
 
-  /// The hero's max HP before upgrades and cards.
+  /// The hero's max HP before armor and cards.
   final double playerBaseHp;
 
   /// Damage of one stage 1 monster attack.
@@ -109,7 +109,7 @@ class Balance {
   /// shop "plus maybe a heal").
   final double shopHealFraction;
 
-  /// Second Wind brings the hero back with this share of max HP.
+  /// A revive (Phoenix Feather) brings the hero back with this share of max HP.
   final double secondWindHealFraction;
 
   /// Damage reduction from cards never goes above this.

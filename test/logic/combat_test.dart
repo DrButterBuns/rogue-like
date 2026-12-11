@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -189,17 +190,23 @@ void main() {
     });
   });
 
-  group('upgrades', () {
-    test('Thick Hide adds 5% max HP per level', () {
-      final p = MetaProgress(levels: {'thick_hide': 4});
-      final run = Run(balance: combat, meta: p.bonuses);
+  group('armor', () {
+    MetaProgress wearing(String id) {
+      final a = ArmorCatalog.byId(id)!;
+      return MetaProgress(armor: [a], equipped: [a]);
+    }
+
+    test('Chainmail adds 20% max HP', () {
+      final run = Run(balance: combat, meta: wearing('chainmail').bonuses);
       expect(run.playerMaxHp, 120);
       expect(run.hp, 120);
     });
 
-    test('Second Wind revives once at half HP', () {
-      final p = MetaProgress(levels: {'second_wind': 1});
-      final run = Run(balance: combat, meta: p.bonuses);
+    test('Phoenix Feather revives once at half HP', () {
+      final run = Run(
+        balance: combat,
+        meta: wearing('phoenix_feather').bonuses,
+      );
       expect(run.revivesLeft, 1);
       final hit = run.tick(10.01);
       expect(hit.revived, isTrue);
@@ -210,12 +217,9 @@ void main() {
       expect(run.isOver, isTrue);
     });
 
-    test('Second Wind has one level', () {
-      expect(UpgradeCatalog.secondWind.maxLevel, 1);
-      final p = MetaProgress(shards: 1000);
-      expect(p.buy(UpgradeCatalog.secondWind), isTrue);
-      expect(p.buy(UpgradeCatalog.secondWind), isFalse);
-      expect(p.bonuses.revives, 1);
+    test('owned but not worn does nothing', () {
+      final p = MetaProgress(armor: [ArmorCatalog.byId('chainmail')!]);
+      expect(Run(balance: combat, meta: p.bonuses).playerMaxHp, 100);
     });
   });
 
@@ -278,39 +282,31 @@ void main() {
   });
 
   group('saves', () {
-    test('a save from 0.3 (before HP upgrades) still loads', () {
+    test('a save from 0.3 to 0.6 gets its upgrade Shards back', () {
       final p = MetaProgress.fromJson({
         'shards': 42,
         'bestStage': 11,
         'runs': 6,
-        'levels': {'sharpened_edge': 3, 'patience': 2, 'head_start': 1},
+        'levels': {'sharpened_edge': 3, 'patience': 2, 'second_wind': 1},
       });
-      expect(p.shards, 42);
-      expect(p.levelOf(UpgradeCatalog.sharpenedEdge), 3);
-      expect(p.levelOf(UpgradeCatalog.thickHide), 0);
-      expect(p.levelOf(UpgradeCatalog.secondWind), 0);
-      expect(p.bonuses.maxHpBonus, 0);
+      // Sharpened Edge 5+6+8, Patience 10+14, Second Wind 40.
+      expect(p.upgradeRefund, 19 + 24 + 40);
+      expect(p.shards, 42 + 83);
+      expect(p.bestStage, 11);
+      expect(p.armor, isEmpty);
       expect(p.bonuses.revives, 0);
-      final run = Run(meta: p.bonuses);
-      expect(run.hp, 100);
+      expect(Run(meta: p.bonuses).hp, 100);
     });
 
-    test('Patience levels bought for the old timer now slow attacks', () {
+    test('the refund is paid only once', () {
       final p = MetaProgress.fromJson({
         'shards': 5,
-        'levels': {'patience': 3},
+        'levels': {'thick_hide': 1},
       });
-      expect(p.levelOf(UpgradeCatalog.patience), 3);
-      expect(p.shards, 5);
-      final run = Run(meta: p.bonuses);
-      expect(run.attackSeconds, closeTo(3 * 1.09, 1e-9));
-    });
-
-    test('new upgrades round-trip through JSON', () {
-      final p = MetaProgress(levels: {'thick_hide': 2, 'second_wind': 1});
-      final back = MetaProgress.fromJson(p.toJson());
-      expect(back.levelOf(UpgradeCatalog.thickHide), 2);
-      expect(back.levelOf(UpgradeCatalog.secondWind), 1);
+      expect(p.shards, 10);
+      final again = MetaProgress.fromJson(p.toJson());
+      expect(again.shards, 10);
+      expect(again.upgradeRefund, 0);
     });
   });
 }

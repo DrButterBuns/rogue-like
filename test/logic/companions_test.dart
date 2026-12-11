@@ -119,8 +119,7 @@ void main() {
         'runs': 3,
         'levels': {'sharpened_edge': 2},
       });
-      expect(loaded.shards, 12);
-      expect(loaded.levelOf(UpgradeCatalog.sharpenedEdge), 2);
+      expect(loaded.shards, 12 + 5 + 6);
       expect(loaded.activeCompanion, isNull);
       expect(loaded.lockedCompanions, hasLength(4));
     });

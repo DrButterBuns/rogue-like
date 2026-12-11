@@ -26,8 +26,10 @@ void main() {
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
     await tester.pump();
-    expect(find.text('40 Shards'), findsOneWidget);
+    // The old Sharpened Edge level was refunded: +5.
+    expect(find.text('45 Shards'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Companions'));
     await tester.tap(find.text('Companions'));
     await tester.pump();
     final fox = CompanionCatalog.emberFox;
@@ -35,7 +37,7 @@ void main() {
     await tester.pump();
     expect(find.text('Level 1 / ${fox.maxLevel}'), findsOneWidget);
     expect(find.text('Taking along'), findsOneWidget);
-    expect(find.text('${40 - fox.unlockCost} Shards'), findsOneWidget);
+    expect(find.text('${45 - fox.unlockCost} Shards'), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(
@@ -43,7 +45,7 @@ void main() {
     );
     expect(saved.companionLevel(fox), 1);
     expect(saved.activeCompanion, fox);
-    expect(saved.levelOf(UpgradeCatalog.sharpenedEdge), 1);
+    expect(saved.shards, 45 - fox.unlockCost);
 
     await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));

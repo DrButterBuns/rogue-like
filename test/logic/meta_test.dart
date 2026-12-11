@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
@@ -42,59 +43,142 @@ void main() {
     });
   });
 
-  group('upgrade costs', () {
-    test('rise every level', () {
-      for (final u in UpgradeCatalog.all) {
-        expect(u.costAt(0), u.baseCost);
-        for (var l = 1; l < u.maxLevel; l++) {
+  group('armor and chests', () {
+    test('ids are unique and every slot has every rarity', () {
+      final ids = ArmorCatalog.all.map((a) => a.id).toSet();
+      expect(ids, hasLength(ArmorCatalog.all.length));
+      for (final slot in ArmorSlot.values) {
+        for (final r in ArmorRarity.values) {
           expect(
-            u.costAt(l),
-            greaterThanOrEqualTo(u.costAt(l - 1)),
-            reason: '$u level $l',
+            ArmorCatalog.all.where((a) => a.slot == slot && a.rarity == r),
+            hasLength(1),
+            reason: '$slot $r',
           );
         }
-        if (u.maxLevel > 1) {
-          expect(u.costAt(u.maxLevel - 1), greaterThan(u.costAt(0)));
+      }
+      for (final a in ArmorCatalog.all) {
+        expect(a.effects, isNotEmpty, reason: '$a');
+      }
+    });
+
+    test('better chests cost more, hold more and reach higher', () {
+      final chests = ChestCatalog.all;
+      for (var i = 1; i < chests.length; i++) {
+        expect(chests[i].cost, greaterThan(chests[i - 1].cost));
+        expect(chests[i].items, greaterThan(chests[i - 1].items));
+        expect(
+          chests[i].bestRarity.index,
+          greaterThan(chests[i - 1].bestRarity.index),
+        );
+      }
+      for (final c in chests) {
+        final total = c.odds.values.fold(0.0, (a, b) => a + b);
+        expect(total, closeTo(1, 1e-9), reason: '$c');
+        // Nothing better than common is ever promised.
+        expect(c.odds[ArmorRarity.common], greaterThan(0), reason: '$c');
+      }
+      expect(ChestCatalog.royal.bestRarity, ArmorRarity.legendary);
+    });
+
+    test('a chest never drops above its best rarity', () {
+      final random = Random(3);
+      for (final c in ChestCatalog.all) {
+        for (var i = 0; i < 300; i++) {
+          for (final a in c.roll(random)) {
+            expect(a.rarity.index, lessThanOrEqualTo(c.bestRarity.index));
+          }
         }
       }
     });
 
-    test('ids are unique', () {
-      final ids = UpgradeCatalog.all.map((u) => u.id).toSet();
-      expect(ids, hasLength(UpgradeCatalog.all.length));
+    test('better chests roll better on average', () {
+      double avg(ChestDef c) {
+        final random = Random(7);
+        var sum = 0;
+        for (var i = 0; i < 2000; i++) {
+          sum += c.rollRarity(random).index;
+        }
+        return sum / 2000;
+      }
+
+      final avgs = ChestCatalog.all.map(avg).toList();
+      for (var i = 1; i < avgs.length; i++) {
+        expect(avgs[i], greaterThan(avgs[i - 1]));
+      }
     });
   });
 
   group('MetaProgress', () {
-    test('buying spends shards and raises the level', () {
-      final edge = UpgradeCatalog.sharpenedEdge;
+    test('opening a chest spends shards and keeps the armor', () {
       final meta = MetaProgress(shards: 100);
-      expect(meta.buy(edge), isTrue);
-      expect(meta.levelOf(edge), 1);
-      expect(meta.shards, 100 - edge.costAt(0));
-      expect(meta.nextCost(edge), edge.costAt(1));
-    });
-
-    test('cannot buy without enough shards', () {
-      final edge = UpgradeCatalog.sharpenedEdge;
-      final meta = MetaProgress(shards: edge.baseCost - 1);
-      expect(meta.canBuy(edge), isFalse);
-      expect(meta.buy(edge), isFalse);
-      expect(meta.levelOf(edge), 0);
-      expect(meta.shards, edge.baseCost - 1);
-    });
-
-    test('stops at the max level', () {
-      final patience = UpgradeCatalog.patience;
-      final meta = MetaProgress(shards: 1000000);
-      for (var i = 0; i < patience.maxLevel; i++) {
-        expect(meta.buy(patience), isTrue);
+      final opening = meta.openChest(ChestCatalog.iron, Random(1))!;
+      expect(opening.drops, hasLength(ChestCatalog.iron.items));
+      expect(meta.shards, 100 - ChestCatalog.iron.cost + opening.salvage);
+      for (final d in opening.drops) {
+        expect(meta.ownsArmor(d.armor), isTrue);
       }
-      expect(meta.isMaxed(patience), isTrue);
-      expect(meta.nextCost(patience), isNull);
-      final left = meta.shards;
-      expect(meta.buy(patience), isFalse);
-      expect(meta.shards, left);
+    });
+
+    test('cannot open a chest without enough shards', () {
+      final meta = MetaProgress(shards: ChestCatalog.wooden.cost - 1);
+      expect(meta.canBuyChest(ChestCatalog.wooden), isFalse);
+      expect(meta.openChest(ChestCatalog.wooden, Random(1)), isNull);
+      expect(meta.shards, ChestCatalog.wooden.cost - 1);
+      expect(meta.armor, isEmpty);
+    });
+
+    test('new armor is worn if its slot is empty or it is rarer', () {
+      final meta = MetaProgress(shards: 100000);
+      final random = Random(5);
+      for (var i = 0; i < 60; i++) {
+        meta.openChest(ChestCatalog.royal, random);
+      }
+      // Only the piece actually worn is marked as worn.
+      final o = meta.openChest(ChestCatalog.royal, random)!;
+      for (final d in o.drops) {
+        expect(d.equipped, meta.isEquipped(d.armor));
+      }
+      for (final slot in ArmorSlot.values) {
+        final worn = meta.equippedIn(slot)!;
+        for (final a in meta.armor.where((a) => a.slot == slot)) {
+          expect(worn.rarity.index, greaterThanOrEqualTo(a.rarity.index));
+        }
+      }
+    });
+
+    test('duplicates are salvaged for shards', () {
+      final meta = MetaProgress(shards: 100000);
+      final random = Random(9);
+      var dupes = 0;
+      for (var i = 0; i < 40; i++) {
+        final o = meta.openChest(ChestCatalog.wooden, random)!;
+        for (final d in o.drops.where((d) => !d.isNew)) {
+          dupes++;
+          expect(d.salvage, d.armor.rarity.salvageShards);
+          expect(d.equipped, isFalse);
+        }
+      }
+      expect(dupes, greaterThan(0));
+    });
+
+    test('wear and take off', () {
+      final cap = ArmorCatalog.byId('leather_cap')!;
+      final helm = ArmorCatalog.byId('iron_helm')!;
+      final meta = MetaProgress(armor: [cap, helm]);
+      expect(meta.equippedIn(ArmorSlot.helm), isNull);
+      meta.equip(cap);
+      expect(meta.bonuses.critChanceBonus, closeTo(0.02, 1e-9));
+      meta.equip(helm);
+      expect(meta.isEquipped(cap), isFalse);
+      expect(meta.bonuses.critChanceBonus, closeTo(0.04, 1e-9));
+      meta.unequip(ArmorSlot.helm);
+      expect(meta.bonuses.critChanceBonus, 0);
+    });
+
+    test('cannot wear armor that is not owned', () {
+      final meta = MetaProgress();
+      meta.equip(ArmorCatalog.byId('titan_fists')!);
+      expect(meta.equippedIn(ArmorSlot.gloves), isNull);
     });
 
     test('finishRun pays shards, counts runs and tracks best stage', () {
@@ -107,48 +191,52 @@ void main() {
       expect(meta.runs, 2);
     });
 
-    test('bonuses add up per level', () {
-      final meta = MetaProgress(
-        levels: {
-          'sharpened_edge': 3,
-          'lucky_strike': 2,
-          'patience': 4,
-          'head_start': 2,
-          'deep_pockets': 1,
-        },
-      );
-      final b = meta.bonuses;
-      expect(b.damageBonus, closeTo(0.15, 1e-9));
-      expect(b.critChanceBonus, closeTo(0.02, 1e-9));
-      expect(b.attackSlow, closeTo(0.12, 1e-9));
-      expect(b.startingGold, 30);
-      expect(b.goldBonus, closeTo(0.05, 1e-9));
+    test('bonuses from every worn piece add up', () {
+      final worn = [
+        ArmorCatalog.byId('studded_gloves')!, // +20% dmg
+        ArmorCatalog.byId('hawkeye_visor')!, // +6% crit, +5% HP
+        ArmorCatalog.byId('bramble_plate')!, // +35% HP
+        ArmorCatalog.byId('shadowstride_boots')!, // 16% slow, +10% gold
+        ArmorCatalog.byId('merchants_ring')!, // +30% gold, 50 start gold
+      ];
+      final b = MetaProgress(armor: worn, equipped: worn).bonuses;
+      expect(b.damageBonus, closeTo(0.20, 1e-9));
+      expect(b.critChanceBonus, closeTo(0.06, 1e-9));
+      expect(b.maxHpBonus, closeTo(0.40, 1e-9));
+      expect(b.attackSlow, closeTo(0.16, 1e-9));
+      expect(b.goldBonus, closeTo(0.40, 1e-9));
+      expect(b.startingGold, 50);
     });
 
     test('survives a JSON round trip', () {
-      final meta = MetaProgress(shards: 42, bestStage: 17, runs: 5);
-      meta.buy(UpgradeCatalog.sharpenedEdge);
+      final meta = MetaProgress(shards: 400, bestStage: 17, runs: 5);
+      meta.openChest(ChestCatalog.golden, Random(2));
       final copy = MetaProgress.fromJson(meta.toJson());
       expect(copy.shards, meta.shards);
       expect(copy.bestStage, 17);
       expect(copy.runs, 5);
-      expect(copy.levelOf(UpgradeCatalog.sharpenedEdge), 1);
+      expect(copy.armor, meta.armor);
+      for (final slot in ArmorSlot.values) {
+        expect(copy.equippedIn(slot), meta.equippedIn(slot));
+      }
     });
 
     test('ignores junk in saved data', () {
       final meta = MetaProgress.fromJson({
         'shards': 'lots',
-        'levels': {'nonexistent': 3, 'patience': 999},
+        'levels': {'nonexistent': 3},
+        'armor': ['nope', 'chainmail', 7],
+        'equipped': {'chest': 'chainmail', 'helm': 'iron_helm', 'x': 'y'},
       });
       expect(meta.shards, 0);
-      expect(
-        meta.levelOf(UpgradeCatalog.patience),
-        UpgradeCatalog.patience.maxLevel,
-      );
+      expect(meta.armor, [ArmorCatalog.byId('chainmail')]);
+      expect(meta.equippedIn(ArmorSlot.chest), ArmorCatalog.byId('chainmail'));
+      // Not owned, so not worn.
+      expect(meta.equippedIn(ArmorSlot.helm), isNull);
     });
   });
 
-  group('Run with upgrades', () {
+  group('Run with armor', () {
     test('damage, crit, attack slow and gold bonuses apply', () {
       const meta = MetaBonuses(
         damageBonus: 0.5,
@@ -170,7 +258,7 @@ void main() {
       expect(run.goldForKill(1), 12);
     });
 
-    test('no upgrades changes nothing', () {
+    test('no armor changes nothing', () {
       final run = Run(balance: fixed);
       expect(run.tapDamage, 10);
       expect(run.gold, 0);
