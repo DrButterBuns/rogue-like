@@ -9,6 +9,7 @@ import '../logic/armor.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
+import '../logic/skills.dart';
 import 'companion_view.dart';
 import 'damage_number.dart';
 import 'gold_popup.dart';
@@ -24,6 +25,7 @@ class TapperGame extends FlameGame {
   static const shopOverlay = 'shop';
   static const armoryOverlay = 'armory';
   static const companionsOverlay = 'companions';
+  static const skillTreeOverlay = 'skillTree';
 
   TapperGame({MetaStore? store, Random? random})
     : store = store ?? PrefsMetaStore(),
@@ -124,7 +126,8 @@ class TapperGame extends FlameGame {
       ..remove(runOverOverlay)
       ..remove(shopOverlay)
       ..remove(armoryOverlay)
-      ..remove(companionsOverlay);
+      ..remove(companionsOverlay)
+      ..remove(skillTreeOverlay);
   }
 
   /// Opens the armory (chests and gear) from the start or run-over screen.
@@ -139,6 +142,30 @@ class TapperGame extends FlameGame {
   /// Goes back from the companion roster.
   void closeCompanions() => _closeMetaScreen(companionsOverlay);
 
+  /// Opens the skill tree from the start or run-over screen.
+  void openSkillTree() => _openMetaScreen(skillTreeOverlay);
+
+  /// Goes back from the skill tree.
+  void closeSkillTree() => _closeMetaScreen(skillTreeOverlay);
+
+  /// Buys a skill tree node with Shards and saves.
+  bool buySkill(SkillNode node) {
+    final bought = meta.buySkill(node);
+    if (bought) {
+      metaChanged.value++;
+      store.save(meta);
+    }
+    return bought;
+  }
+
+  /// Gives back every skill tree node for its Shards and saves.
+  int respecSkills() {
+    final refund = meta.respecSkills();
+    metaChanged.value++;
+    store.save(meta);
+    return refund;
+  }
+
   void _openMetaScreen(String overlay) {
     if (overlays.isActive(runOverOverlay)) {
       _returnTo = runOverOverlay;
@@ -150,6 +177,7 @@ class TapperGame extends FlameGame {
       ..remove(runOverOverlay)
       ..remove(armoryOverlay)
       ..remove(companionsOverlay)
+      ..remove(skillTreeOverlay)
       ..add(overlay);
   }
 
