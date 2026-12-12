@@ -123,6 +123,7 @@ class Run {
     this.meta = MetaBonuses.none,
     this.companion,
     Iterable<CompanionDef> findableCompanions = const [],
+    this.finalStage,
     Random? random,
   }) : _random = random ?? Random(),
        companionStats =
@@ -142,6 +143,18 @@ class Run {
   }
 
   final Balance balance;
+
+  /// The last stage of a challenge: killing its monster wins the run. Null
+  /// for the endless run.
+  final int? finalStage;
+
+  /// True if the hero beat [finalStage] (challenges only).
+  bool get won => _won;
+  bool _won = false;
+
+  /// Seconds spent fighting (shop time not counted).
+  double get fightSeconds => _fightSeconds;
+  double _fightSeconds = 0;
 
   /// Bonuses from the armor worn and the skill tree this run.
   final MetaBonuses meta;
@@ -508,7 +521,7 @@ class Run {
     }
     final overflow = roll.damage - dealt;
     final kill = _killMonster();
-    if (meta.skills.overkill && overflow > 0) {
+    if (meta.skills.overkill && overflow > 0 && !_isOver) {
       // Never kills the next monster outright, so one tap is one kill.
       final carried = min(overflow, _monsterHp - 1);
       _monsterHp -= carried;
@@ -560,6 +573,12 @@ class Run {
     final healOnKill = _stats.healOnKill + meta.healOnKill;
     if (healOnKill > 0) {
       _heal((playerMaxHp * healOnKill).round());
+    }
+    // The challenge's last monster: the run is won and stops here.
+    if (finalStage case final last? when cleared >= last) {
+      _won = true;
+      _isOver = true;
+      return (gold: gold, shopOpened: false, found: found);
     }
     // A rest stop has no monster: walk straight through it to the stage
     // after, collecting its surprise, and shop there.
@@ -905,6 +924,7 @@ class Run {
   /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
     if (_isOver || inShop) return MonsterAttack.none;
+    _fightSeconds += dt;
     _tickCompanion(dt);
     if (inShop) return MonsterAttack.none;
     _tickAutoAttack(dt);

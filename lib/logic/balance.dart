@@ -46,7 +46,15 @@ class Balance {
     this.maxAttackSlow = 0.5,
     this.maxBlocksPerStage = 1,
     this.companionFindChance = 0.35,
+    this.monsterHpScale = 1,
+    this.monsterDamageScale = 1,
   });
+
+  /// Every monster's HP is multiplied by this (challenges are tougher).
+  final double monsterHpScale;
+
+  /// Every monster hit is multiplied by this (challenges hit harder).
+  final double monsterDamageScale;
 
   /// Chance that killing a boss frees a companion the player doesn't own
   /// yet (it is unlocked for good).
@@ -181,6 +189,97 @@ class Balance {
 
   static const standard = Balance();
 
+  /// A copy with some numbers changed (challenge modifiers).
+  Balance copyWith({
+    double? baseMonsterHp,
+    double? hpGrowthPerStage,
+    int? bossEvery,
+    int? surpriseEvery,
+    int? surpriseOffset,
+    double? bossHpMultiplier,
+    double? baseTapDamage,
+    double? damageSpread,
+    double? critChance,
+    double? critMultiplier,
+    double? baseGold,
+    double? goldGrowthPerStage,
+    double? bossGoldMultiplier,
+    int? shopEvery,
+    int? basicOfferCount,
+    int? basicBasePrice,
+    double? basicPriceGrowth,
+    double? autoAttackSeconds,
+    double? autoAttackDamage,
+    double? maxAutoAttackSpeed,
+    int? shopOfferCount,
+    double? priceGrowthPerShop,
+    int? rerollBaseCost,
+    int? rerollCostStep,
+    int? cardSlots,
+    double? sellFraction,
+    int? savingsPerTenGold,
+    int? savingsCap,
+    double? playerBaseHp,
+    double? baseMonsterDamage,
+    double? monsterDamageGrowthPerStage,
+    double? bossDamageMultiplier,
+    double? monsterAttackSeconds,
+    double? bossAttackSeconds,
+    double? shopHealFraction,
+    double? secondWindHealFraction,
+    double? maxDamageReduction,
+    double? maxAttackSlow,
+    int? maxBlocksPerStage,
+    double? companionFindChance,
+    double? monsterHpScale,
+    double? monsterDamageScale,
+  }) => Balance(
+    baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
+    hpGrowthPerStage: hpGrowthPerStage ?? this.hpGrowthPerStage,
+    bossEvery: bossEvery ?? this.bossEvery,
+    surpriseEvery: surpriseEvery ?? this.surpriseEvery,
+    surpriseOffset: surpriseOffset ?? this.surpriseOffset,
+    bossHpMultiplier: bossHpMultiplier ?? this.bossHpMultiplier,
+    baseTapDamage: baseTapDamage ?? this.baseTapDamage,
+    damageSpread: damageSpread ?? this.damageSpread,
+    critChance: critChance ?? this.critChance,
+    critMultiplier: critMultiplier ?? this.critMultiplier,
+    baseGold: baseGold ?? this.baseGold,
+    goldGrowthPerStage: goldGrowthPerStage ?? this.goldGrowthPerStage,
+    bossGoldMultiplier: bossGoldMultiplier ?? this.bossGoldMultiplier,
+    shopEvery: shopEvery ?? this.shopEvery,
+    basicOfferCount: basicOfferCount ?? this.basicOfferCount,
+    basicBasePrice: basicBasePrice ?? this.basicBasePrice,
+    basicPriceGrowth: basicPriceGrowth ?? this.basicPriceGrowth,
+    autoAttackSeconds: autoAttackSeconds ?? this.autoAttackSeconds,
+    autoAttackDamage: autoAttackDamage ?? this.autoAttackDamage,
+    maxAutoAttackSpeed: maxAutoAttackSpeed ?? this.maxAutoAttackSpeed,
+    shopOfferCount: shopOfferCount ?? this.shopOfferCount,
+    priceGrowthPerShop: priceGrowthPerShop ?? this.priceGrowthPerShop,
+    rerollBaseCost: rerollBaseCost ?? this.rerollBaseCost,
+    rerollCostStep: rerollCostStep ?? this.rerollCostStep,
+    cardSlots: cardSlots ?? this.cardSlots,
+    sellFraction: sellFraction ?? this.sellFraction,
+    savingsPerTenGold: savingsPerTenGold ?? this.savingsPerTenGold,
+    savingsCap: savingsCap ?? this.savingsCap,
+    playerBaseHp: playerBaseHp ?? this.playerBaseHp,
+    baseMonsterDamage: baseMonsterDamage ?? this.baseMonsterDamage,
+    monsterDamageGrowthPerStage:
+        monsterDamageGrowthPerStage ?? this.monsterDamageGrowthPerStage,
+    bossDamageMultiplier: bossDamageMultiplier ?? this.bossDamageMultiplier,
+    monsterAttackSeconds: monsterAttackSeconds ?? this.monsterAttackSeconds,
+    bossAttackSeconds: bossAttackSeconds ?? this.bossAttackSeconds,
+    shopHealFraction: shopHealFraction ?? this.shopHealFraction,
+    secondWindHealFraction:
+        secondWindHealFraction ?? this.secondWindHealFraction,
+    maxDamageReduction: maxDamageReduction ?? this.maxDamageReduction,
+    maxAttackSlow: maxAttackSlow ?? this.maxAttackSlow,
+    maxBlocksPerStage: maxBlocksPerStage ?? this.maxBlocksPerStage,
+    companionFindChance: companionFindChance ?? this.companionFindChance,
+    monsterHpScale: monsterHpScale ?? this.monsterHpScale,
+    monsterDamageScale: monsterDamageScale ?? this.monsterDamageScale,
+  );
+
   bool isBossStage(int stage) => bossEvery > 0 && stage % bossEvery == 0;
 
   /// True for surprise rounds (stages ending in 5).
@@ -201,7 +300,7 @@ class Balance {
       hp *= hpGrowthPerStage;
     }
     if (isBossStage(stage)) hp *= bossHpMultiplier;
-    return hp.round();
+    return (hp * monsterHpScale).round();
   }
 
   /// Gold dropped by the monster on [stage], before card bonuses.
@@ -239,7 +338,7 @@ class Balance {
       dmg *= monsterDamageGrowthPerStage;
     }
     if (isBossStage(stage)) dmg *= bossDamageMultiplier;
-    return dmg;
+    return dmg * monsterDamageScale;
   }
 
   /// Seconds between monster attacks on [stage].

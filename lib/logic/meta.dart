@@ -8,6 +8,7 @@ library;
 import 'dart:math';
 
 import 'armor.dart';
+import 'challenges.dart';
 import 'companions.dart';
 import 'skills.dart';
 
@@ -90,7 +91,9 @@ class MetaProgress {
     String? activeCompanion,
     Iterable<SkillNode> skills = const [],
     this.upgradeRefund = 0,
-  }) : _armor = {...armor},
+    Map<int, int>? challengeStars,
+  }) : _challengeStars = {...?challengeStars},
+       _armor = {...armor},
        _skills = {...skills},
        _companionLevels = {...?companionLevels} {
     for (final a in equipped) {
@@ -123,6 +126,16 @@ class MetaProgress {
     }
     final active = json['activeCompanion'];
     final rawSkills = json['skills'];
+    final challengeStars = <int, int>{};
+    final rawChallenges = json['challenges'];
+    if (rawChallenges is Map) {
+      rawChallenges.forEach((k, v) {
+        final def = ChallengeCatalog.byNumber(int.tryParse('$k') ?? 0);
+        if (def != null && v is num && v >= 1) {
+          challengeStars[def.number] = v.toInt().clamp(1, 3);
+        }
+      });
+    }
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
     return MetaProgress(
@@ -141,6 +154,7 @@ class MetaProgress {
         if (rawSkills is List)
           for (final id in rawSkills) ?SkillCatalog.byId('$id'),
       ],
+      challengeStars: challengeStars,
     );
   }
 
@@ -211,6 +225,11 @@ class MetaProgress {
   ChestOpening? openChest(ChestDef chest, Random random) {
     if (!canBuyChest(chest)) return null;
     shards -= chest.cost;
+    return _openFree(chest, random);
+  }
+
+  /// Opens [chest] without paying (challenge prizes).
+  ChestOpening _openFree(ChestDef chest, Random random) {
     final drops = <ChestDrop>[];
     for (final a in chest.roll(random)) {
       if (ownsArmor(a)) {
@@ -353,6 +372,88 @@ class MetaProgress {
     return refund;
   }
 
+  /// Best stars on each challenge beaten (challenge number -> 1 to 3).
+  final Map<int, int> _challengeStars;
+
+  /// Best stars on [c] (0 if never beaten).
+  int challengeStars(ChallengeDef c) => _challengeStars[c.number] ?? 0;
+
+  /// Stars across the whole road.
+  int get totalStars => _challengeStars.values.fold(0, (a, b) => a + b);
+
+  /// Challenges beaten at least once.
+  int get challengesBeaten => _challengeStars.length;
+
+  /// Challenge 1 is always open; each one after opens when the one before
+  /// it is beaten.
+  bool challengeUnlocked(ChallengeDef c) =>
+      c.number == 1 || _challengeStars.containsKey(c.number - 1);
+
+  /// Records a finished challenge attempt: pays the run's normal Shards,
+  /// saves the best stars and hands out every prize earned for the first
+  /// time (first clear, first 3 stars, star milestones). Chests are opened
+  /// for free right away.
+  ChallengeOutcome finishChallenge({
+    required ChallengeDef challenge,
+    required bool won,
+    required double hpShare,
+    required double fightSeconds,
+    required int stageReached,
+    required int bossesKilled,
+    int bonusShards = 0,
+    required Random random,
+  }) {
+    final runShards =
+        (shardsForRun(stageReached: stageReached, bossesKilled: bossesKilled) *
+                (1 + skillBonuses.shardBonus))
+            .round() +
+        bonusShards;
+    shards += runShards;
+    runs++;
+    final stars = ChallengeDef.starsFor(
+      won: won,
+      hpShare: hpShare,
+      fightSeconds: fightSeconds,
+    );
+    final before = challengeStars(challenge);
+    final totalBefore = totalStars;
+    var prizeShards = 0;
+    final chests = <ChestDef>[];
+    var firstClear = false, firstThreeStars = false;
+    if (stars > before) {
+      _challengeStars[challenge.number] = stars;
+      if (before == 0) {
+        firstClear = true;
+        prizeShards += challenge.firstClearShards;
+        chests.addAll(challenge.firstClearChests);
+      }
+      if (stars == 3) {
+        firstThreeStars = true;
+        prizeShards += challenge.threeStarShards;
+      }
+    }
+    final milestones = [
+      for (final m in ChallengeCatalog.milestones)
+        if (m.stars > totalBefore && m.stars <= totalStars) m,
+    ];
+    for (final m in milestones) {
+      chests.addAll(m.chests);
+    }
+    shards += prizeShards;
+    return ChallengeOutcome(
+      challenge: challenge,
+      won: won,
+      stars: stars,
+      bestStars: challengeStars(challenge),
+      runShards: runShards,
+      prizeShards: prizeShards,
+      firstClear: firstClear,
+      firstThreeStars: firstThreeStars,
+      milestones: milestones,
+      openings: [for (final c in chests) _openFree(c, random)],
+    );
+  }
+
   /// Records a finished run and pays out its Shards. Returns the payout.
   /// [bonusShards] (Shard Cache) are added after the skill tree bonus.
   int finishRun({
@@ -422,5 +523,50 @@ class MetaProgress {
     'companions': {..._companionLevels},
     if (_active != null) 'activeCompanion': _active!.id,
     'skills': [for (final n in skills) n.id],
+    'challenges': {
+      for (final e in _challengeStars.entries) '${e.key}': e.value,
+    },
   };
+}
+
+/// What a finished challenge attempt paid out.
+class ChallengeOutcome {
+  const ChallengeOutcome({
+    required this.challenge,
+    required this.won,
+    required this.stars,
+    required this.bestStars,
+    required this.runShards,
+    required this.prizeShards,
+    required this.firstClear,
+    required this.firstThreeStars,
+    required this.milestones,
+    required this.openings,
+  });
+
+  final ChallengeDef challenge;
+  final bool won;
+
+  /// Stars this attempt earned (0 if lost).
+  final int stars;
+
+  /// Best stars on this challenge after this attempt.
+  final int bestStars;
+
+  /// The normal run payout (paid win or lose).
+  final int runShards;
+
+  /// First-clear and first-3-star Shards.
+  final int prizeShards;
+  final bool firstClear;
+  final bool firstThreeStars;
+
+  /// Star milestones reached by this attempt.
+  final List<StarMilestone> milestones;
+
+  /// Prize chests, already opened.
+  final List<ChestOpening> openings;
+
+  int get totalShards =>
+      runShards + prizeShards + openings.fold(0, (sum, o) => sum + o.salvage);
 }

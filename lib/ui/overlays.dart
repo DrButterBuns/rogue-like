@@ -7,11 +7,14 @@ import '../game/companion_view.dart';
 import '../game/tapper_game.dart';
 import '../logic/armor.dart';
 import '../logic/cards.dart';
+import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
 import '../logic/surprise.dart';
+
+part 'challenge_overlays.dart';
 
 /// Shown when the app opens.
 class StartOverlay extends StatelessWidget {
@@ -55,6 +58,8 @@ class StartOverlay extends StatelessWidget {
           ),
           child: const Text('Start run', style: TextStyle(fontSize: 20)),
         ),
+        const SizedBox(height: 12),
+        _ChallengeRoadButton(game: game),
         const SizedBox(height: 12),
         _ArmoryButton(game: game),
         const SizedBox(height: 12),
@@ -153,6 +158,8 @@ class RunOverOverlay extends StatelessWidget {
           child: const Text('Try again', style: TextStyle(fontSize: 20)),
         ),
         const SizedBox(height: 12),
+        _ChallengeRoadButton(game: game),
+        const SizedBox(height: 12),
         _ArmoryButton(game: game),
         const SizedBox(height: 12),
         _CompanionsButton(game: game),
@@ -239,7 +246,10 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     style: const TextStyle(fontSize: 13, color: _gold),
                   ),
                   if (shop.restStop case final rest?)
-                    _RestStopBanner(rest: rest),
+                    _RestStopBanner(
+                      rest: rest,
+                      word: widget.game.challenge == null ? 'Stage' : 'Level',
+                    ),
                   const SizedBox(height: 16),
                   _SectionTitle(
                     'Deck cards',
@@ -288,7 +298,8 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                     child: Text(
-                      'Fight stage ${run.stage}${run.isBoss ? ' (boss)' : ''}',
+                      'Fight ${widget.game.challenge == null ? 'stage' : 'level'} '
+                      '${run.stage}${run.isBoss ? ' (boss)' : ''}',
                       style: const TextStyle(fontSize: 20),
                     ),
                   ),
@@ -1306,7 +1317,8 @@ class _OpeningCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'You opened a ${opening.chest.name}',
+            'You opened ${'AEIOU'.contains(opening.chest.name[0]) ? 'an' : 'a'} '
+            '${opening.chest.name}',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
@@ -1537,9 +1549,12 @@ class _OwnedCardRow extends StatelessWidget {
 
 /// The rest stop this shop is at: what its surprises gave.
 class _RestStopBanner extends StatelessWidget {
-  const _RestStopBanner({required this.rest});
+  const _RestStopBanner({required this.rest, this.word = 'Stage'});
 
   final RestStop rest;
+
+  /// "Stage" in the endless run, "Level" in a challenge.
+  final String word;
 
   @override
   Widget build(BuildContext context) {
@@ -1554,7 +1569,7 @@ class _RestStopBanner extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'Stage ${rest.stage}: Rest stop',
+            '$word ${rest.stage}: Rest stop',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 20,

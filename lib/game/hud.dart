@@ -2,14 +2,18 @@ import 'package:flame/components.dart';
 import 'package:flame/text.dart';
 import 'package:flutter/painting.dart';
 
+import '../logic/challenges.dart';
 import '../logic/run.dart';
 
 /// Stage label, monster HP bar and hero HP bar, drawn straight from the
 /// [Run].
 class Hud extends PositionComponent {
-  Hud({required this.runProvider}) : super(priority: 5);
+  Hud({required this.runProvider, this.challengeProvider}) : super(priority: 5);
 
   final Run? Function() runProvider;
+
+  /// The challenge being played, or null in the endless run.
+  final ChallengeDef? Function()? challengeProvider;
 
   static final _stageText = TextPaint(
     style: const TextStyle(
@@ -92,18 +96,34 @@ class Hud extends PositionComponent {
     final w = game.size.x;
     final safeTop = 60.0;
 
-    // Stage label.
+    // Stage label (level in a challenge, with its name and the clock).
+    final challenge = challengeProvider?.call();
     _stageText.render(
       canvas,
-      'Stage ${run.stage}',
+      challenge == null
+          ? 'Stage ${run.stage}'
+          : 'Level ${run.stage} / ${ChallengeDef.levels}',
       Vector2(w / 2, safeTop),
       anchor: Anchor.topCenter,
     );
+    var below = safeTop + 40;
+    if (challenge != null) {
+      final secs = run.fightSeconds.floor();
+      final par = secs <= ChallengeDef.parSeconds;
+      (par ? _smallText : _overParText).render(
+        canvas,
+        'Challenge ${challenge.number}  ·  ${_clock(secs)} '
+        '(par ${_clock(ChallengeDef.parSeconds)})',
+        Vector2(w / 2, below),
+        anchor: Anchor.topCenter,
+      );
+      below += 18;
+    }
     if (run.isBoss) {
       _bossText.render(
         canvas,
         'BOSS',
-        Vector2(w / 2, safeTop + 40),
+        Vector2(w / 2, below),
         anchor: Anchor.topCenter,
       );
     }
@@ -214,6 +234,17 @@ class Hud extends PositionComponent {
       statsY,
     );
   }
+
+  static final _overParText = TextPaint(
+    style: const TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFFFF8A80),
+    ),
+  );
+
+  static String _clock(int seconds) =>
+      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   static String _pct(double v) {
     final p = v * 100;
