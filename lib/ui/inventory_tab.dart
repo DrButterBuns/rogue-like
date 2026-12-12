@@ -54,7 +54,7 @@ class _InventoryTabState extends State<InventoryTab> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                childAspectRatio: 1.05,
+                childAspectRatio: 0.95,
                 children: [
                   for (final s in ArmorSlot.values)
                     _SlotCard(
@@ -183,16 +183,20 @@ class _SlotCard extends StatelessWidget {
                   slot.label,
                   style: TextStyle(fontSize: 11, color: Colors.grey[400]),
                 ),
-                Text(
-                  a?.name ?? 'Empty',
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                    color: a == null ? Colors.grey[500] : color,
+                // Shrinks (and ellipsizes) a long two-line name instead of
+                // overflowing the card.
+                Flexible(
+                  child: Text(
+                    a?.name ?? 'Empty',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                      color: a == null ? Colors.grey[500] : color,
+                    ),
                   ),
                 ),
               ],
