@@ -786,13 +786,7 @@ class CardCatalog {
   );
 
   /// The special abilities. Sold in their own shop row, one at a time.
-  static const abilities = <CardDef>[
-    meteor,
-    frostNova,
-    aegis,
-    frenzy,
-    shatter,
-  ];
+  static const abilities = <CardDef>[meteor, frostNova, aegis, frenzy, shatter];
 
   /// Flat stats, no limit, rising price.
   static const basics = <CardDef>[

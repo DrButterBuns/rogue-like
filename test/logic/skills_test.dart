@@ -45,14 +45,14 @@ void main() {
 
   group('buying', () {
     test('nodes are bought in order and cost Shards', () {
-      final meta = MetaProgress(shards: 79);
+      final meta = MetaProgress(shards: 69);
       expect(
         meta.skillState(SkillCatalog.keenInstinct),
         SkillState.needsPrevious,
       );
       expect(meta.buySkill(SkillCatalog.keenInstinct), isFalse);
       expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
-      expect(meta.shards, 64);
+      expect(meta.shards, 54);
       expect(meta.skillState(SkillCatalog.sharpEdge), SkillState.owned);
       expect(meta.buySkill(SkillCatalog.keenInstinct), isTrue);
       expect(meta.shards, 14);
@@ -74,12 +74,12 @@ void main() {
     });
 
     test('respec gives every Shard back', () {
-      final meta = MetaProgress(shards: 65);
+      final meta = MetaProgress(shards: 55);
       meta.buySkill(SkillCatalog.sharpEdge);
       meta.buySkill(SkillCatalog.keenInstinct);
       expect(meta.shards, 0);
-      expect(meta.respecSkills(), 65);
-      expect(meta.shards, 65);
+      expect(meta.respecSkills(), 55);
+      expect(meta.shards, 55);
       expect(meta.skills, isEmpty);
     });
 
@@ -264,10 +264,18 @@ void main() {
       );
       final s = run.companionStats;
       expect(s.actionSeconds, closeTo(base.actionSeconds * 0.85, 1e-9));
-      // 3 levels past the cap, then 25% stronger.
+      // 3 levels past the cap (with the level 10 milestones), then 25%
+      // stronger.
       expect(
         s.attackShare,
-        closeTo((base.attackShare + 3 * fox.attackSharePerLevel) * 1.25, 1e-9),
+        closeTo(
+          (base.attackShare +
+                  3 *
+                      fox.attackSharePerLevel *
+                      CompanionDef.milestoneMultiplier(fox.maxLevel)) *
+              1.25,
+          1e-9,
+        ),
       );
       expect(
         run.companionFindChance,

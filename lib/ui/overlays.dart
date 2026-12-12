@@ -676,7 +676,10 @@ class _CompanionTile extends StatelessWidget {
           ),
           if (owned && cost != null)
             Text(
-              'Next: ${c.describe(level + 1)}',
+              CompanionDef.milestoneLevels.contains(level + 1)
+                  ? 'Next (milestone, everything +20%): '
+                        '${c.describe(level + 1)}'
+                  : 'Next: ${c.describe(level + 1)}',
               style: TextStyle(fontSize: 13, color: Palette.textSoft),
             ),
           const SizedBox(height: 10),
