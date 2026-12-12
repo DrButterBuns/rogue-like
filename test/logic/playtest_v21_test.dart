@@ -24,7 +24,7 @@ const plain = Balance(
 );
 
 void main() {
-  group('abilities can not be chained (0.20.0)', () {
+  group('abilities can not be chained (0.21.0)', () {
     for (final card in [
       CardCatalog.frostNova,
       CardCatalog.frenzy,
@@ -64,7 +64,7 @@ void main() {
     });
   });
 
-  group('Next stage (0.20.0)', () {
+  group('Next stage (0.21.0)', () {
     test('the run waits on a cleared stage until nextStage', () {
       final run = Run(
         balance: plain.copyWith(baseMonsterHp: 10),
@@ -111,7 +111,7 @@ void main() {
     });
   });
 
-  group('gold (0.20.0)', () {
+  group('gold (0.21.0)', () {
     test('extra gold from kills is capped at +100%', () {
       final run = Run(balance: plain, random: Random(1));
       for (var i = 0; i < 30; i++) {
@@ -134,7 +134,7 @@ void main() {
     });
   });
 
-  group('Shard cards (0.20.0)', () {
+  group('Shard cards (0.21.0)', () {
     test('they pay Shards when the run ends', () {
       final run = Run(
         balance: plain.copyWith(baseMonsterHp: 10),
@@ -177,7 +177,7 @@ void main() {
     });
   });
 
-  test('Road replays pay no Shards (0.20.0)', () {
+  test('Road replays pay no Shards (0.21.0)', () {
     final meta = MetaProgress();
     final c = ChallengeCatalog.all.first;
     ChallengeOutcome play() => meta.finishChallenge(

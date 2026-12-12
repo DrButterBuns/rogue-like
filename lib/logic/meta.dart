@@ -450,7 +450,7 @@ class MetaProgress {
     int bonusShards = 0,
     required Random random,
   }) {
-    // 0.20.0: the Road pays Shards only for the first clear and the first
+    // 0.21.0: the Road pays Shards only for the first clear and the first
     // 3 stars (the prizes below), never for replays. Stage, bosses and
     // bonus Shards are kept in the signature for the result screen.
     const runShards = 0;

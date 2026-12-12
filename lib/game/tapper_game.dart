@@ -39,7 +39,7 @@ class TapperGame extends FlameGame {
   /// The pause menu (Resume / Give up).
   static const pauseOverlay = 'pause';
 
-  /// The "Next stage" button after a kill (0.20.0).
+  /// The "Next stage" button after a kill (0.21.0).
   static const stageClearOverlay = 'stageClear';
 
   /// Every screen that is not part of a fight.

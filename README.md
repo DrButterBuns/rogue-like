@@ -130,7 +130,7 @@ What changed:
 - **Energy Potion** (`lib/logic/items.dart`): a stackable item saved under `items` in the save. 4% chance in a Golden Chest, 10% in a Royal Chest, 1 for the first clear of every 5th road challenge, 1 each at 30 and 60 stars. There is no energy system yet, so potions are kept and the Use button stays off.
 - **Road challenges are 30 monsters** (were 10): rest stops on 5, 15 and 25, bosses on 10, 20 and 30. Monsters grow a third as fast per level as per endless stage (`Balance.stageGrowthScale`), so a challenge still climbs about 11 stages. No Rest now turns the rest stops into fights and keeps the shops after bosses. Offsets refitted with `tool/fit_road.dart`; the 3rd star's par time is now 3:30 of fighting (was 1:30), checked with `tool/road_stars.dart`.
 
-## 0.20: playtest fixes
+## 0.21: playtest fixes
 
 - **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-up screens (that button, the shop, Run over, Challenge result) ignore taps for a moment after they appear, so stray taps can't buy or restart anything.
 - **Abilities can't be chained:** the meter doesn't fill while Frost Nova's freeze, Frenzy or Aegis blocks are still going.

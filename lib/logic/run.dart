@@ -172,7 +172,7 @@ class Run {
   }
 
   /// True: a kill moves straight on to the next monster (tests, the
-  /// simulator). False (the real game, 0.20.0): the run waits on a
+  /// simulator). False (the real game, 0.21.0): the run waits on a
   /// cleared stage until [nextStage], so the player can take a breath and
   /// stray taps can't land in the shop.
   final bool autoAdvance;
@@ -332,7 +332,7 @@ class Run {
   /// True while the held ability's own effect is still going (frozen
   /// monster, Frenzy, Aegis blocks left). The meter doesn't fill then, so
   /// an ability can't be fired again before the last one wears off
-  /// (0.20.0: Frost Nova could freeze a monster forever).
+  /// (0.21.0: Frost Nova could freeze a monster forever).
   bool get abilityEffectActive => switch (ability) {
     Ability.frostNova => _frozen > 0,
     Ability.frenzy => _frenzy > 0,
@@ -491,7 +491,7 @@ class Run {
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
 
   /// Extra Shards paid when this run ends: Shard Cache surprises plus
-  /// Shard cards (0.20.0).
+  /// Shard cards (0.21.0).
   int get bonusShards => _bonusShards + cardShards;
 
   /// Shards the Shard cards add when the run ends. Challenge runs pay no

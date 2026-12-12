@@ -1,4 +1,4 @@
-// Compares build strategies (0.20.0): the same model player, with the same
+// Compares build strategies (0.21.0): the same model player, with the same
 // saved progress, plays runs that chase one kind of card (gold, crit, raw
 // damage, defense, auto attack, ...). If one strategy reaches much further
 // than the others, it is too strong. Prints the median stage reached and

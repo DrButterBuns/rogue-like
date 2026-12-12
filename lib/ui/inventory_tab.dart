@@ -323,7 +323,7 @@ class _EmptyArmor extends StatelessWidget {
 }
 
 /// What a new run starts with, from worn armor, the skill tree and the
-/// chosen companion (0.20.0). Built from a fresh [Run], so it always
+/// chosen companion (0.21.0). Built from a fresh [Run], so it always
 /// matches the real rules and caps.
 class _BuildStats extends StatelessWidget {
   const _BuildStats({required this.meta});

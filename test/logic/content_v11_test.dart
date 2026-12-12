@@ -66,7 +66,7 @@ MetaBonuses withSkills(List<SkillNode> nodes) =>
 void main() {
   group('catalog', () {
     test('33 deck cards and 16 basic cards with unique ids', () {
-      // 0.20.0 added 3 Shard deck cards and the Shard Dust basic.
+      // 0.21.0 added 3 Shard deck cards and the Shard Dust basic.
       expect(CardCatalog.deck, hasLength(33));
       expect(CardCatalog.basics, hasLength(16));
       final ids = {for (final c in CardCatalog.all) c.id};
@@ -171,7 +171,7 @@ void main() {
       expect(run.goldForKill(3), withBosses.goldForStage(3).round());
     });
 
-    test('Golden Touch: crits pay 1 gold (0.20.0)', () {
+    test('Golden Touch: crits pay 1 gold (0.21.0)', () {
       const alwaysCrit = Balance(
         autoAttackSeconds: 0,
         rerollBaseCost: 0,

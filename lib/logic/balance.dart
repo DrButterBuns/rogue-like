@@ -202,7 +202,7 @@ class Balance {
   final double secondWindHealFraction;
 
   /// Extra gold from kills (cards, armor, skills and companion added up)
-  /// never goes above this: +100%, so kills pay at most double (0.20.0).
+  /// never goes above this: +100%, so kills pay at most double (0.21.0).
   /// Boss and every-5th-kill doubling come on top.
   static const maxGoldBonus = 1.0;
 

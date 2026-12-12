@@ -320,7 +320,7 @@ void main() {
       expect(again.firstClear, isFalse);
       expect(again.prizeShards, 0);
       expect(again.openings, isEmpty);
-      // 0.20.0: replays pay no Shards at all.
+      // 0.21.0: replays pay no Shards at all.
       expect(again.runShards, 0);
       expect(again.totalShards, 0);
     });

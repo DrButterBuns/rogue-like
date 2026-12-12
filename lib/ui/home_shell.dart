@@ -920,7 +920,7 @@ class PauseOverlay extends StatelessWidget {
 }
 
 /// Ignores taps for [delay] after it first shows, and fades in over that
-/// time (0.20.0). Wraps screens that pop up while the player is tapping
+/// time (0.21.0). Wraps screens that pop up while the player is tapping
 /// the monster (Next stage, shop, run over), so a stray tap can't press a
 /// button the player never saw.
 class TapGuard extends StatefulWidget {
@@ -969,7 +969,7 @@ class _TapGuardState extends State<TapGuard> {
 }
 
 /// After a kill: the stage is cleared and nothing happens until the
-/// player presses Next (0.20.0, replaces moving on by itself).
+/// player presses Next (0.21.0, replaces moving on by itself).
 class StageClearOverlay extends StatelessWidget {
   const StageClearOverlay({super.key, required this.game});
 

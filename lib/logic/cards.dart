@@ -232,7 +232,7 @@ class CardDef {
   /// +0.08 means +8% tap damage for every boss killed this run.
   final double damagePerBoss;
 
-  /// 1 Shard for every this many kills, paid when the run ends (0.20.0).
+  /// 1 Shard for every this many kills, paid when the run ends (0.21.0).
   /// Shard cards pay nothing on the Challenge Road and never show there.
   final int shardsPerKills;
 
@@ -739,7 +739,7 @@ class CardCatalog {
     burstMultiplier: 8,
   );
 
-  // Shard cards (0.20.0): no help in the fight, but the run pays more
+  // Shard cards (0.21.0): no help in the fight, but the run pays more
   // Shards when it ends. A slot spent on next time instead of now.
 
   static const shardPouch = CardDef(
