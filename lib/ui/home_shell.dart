@@ -61,7 +61,7 @@ String _tabTitle(HomeTab tab) => switch (tab) {
   HomeTab.armory => 'Armory',
   HomeTab.inventory => 'Inventory',
   HomeTab.companions => 'Companions',
-  HomeTab.skills => 'Skill Tree',
+  HomeTab.skills => 'Heroes',
   HomeTab.road => 'Challenge Road',
 };
 
@@ -170,7 +170,7 @@ class _BottomNav extends StatelessWidget {
         // A dot means "you can afford something here".
         final armoryDot = ChestCatalog.all.any(meta.canBuyChest);
         final companionDot = CompanionCatalog.all.any(meta.canBuyCompanion);
-        final skillDot = SkillCatalog.all.any(
+        final skillDot = meta.hero.nodes.any(
           (n) => meta.skillState(n) == SkillState.available,
         );
         // The Road is part of Play.
@@ -216,7 +216,7 @@ class _BottomNav extends StatelessWidget {
                     item(
                       HomeTab.skills,
                       Icons.account_tree,
-                      'Skills',
+                      'Heroes',
                       skillDot,
                     ),
                   ],
@@ -588,6 +588,7 @@ class _RunCard extends StatelessWidget {
         const SizedBox(height: 6),
         // A smaller hero on short screens keeps Start run in view.
         HeroPortrait(
+          hero: meta.hero,
           height: MediaQuery.sizeOf(context).height < 720 ? 110 : 200,
         ),
         const SizedBox(height: 10),
@@ -612,10 +613,11 @@ class _RunCard extends StatelessWidget {
   }
 }
 
-/// The hero knight standing on a soft glow.
+/// The picked hero standing on a soft glow.
 class HeroPortrait extends StatelessWidget {
-  const HeroPortrait({super.key, this.height = 200});
+  const HeroPortrait({super.key, required this.hero, this.height = 200});
 
+  final HeroDef hero;
   final double height;
 
   @override
@@ -649,20 +651,39 @@ class HeroPortrait extends StatelessWidget {
               ),
             ),
           ),
-          Image.asset(
-            heroImage,
-            height: height - 6,
-            fit: BoxFit.contain,
-            semanticLabel: 'Your knight',
-          ),
+          HeroImage(hero: hero, height: height - 6),
         ],
       ),
     );
   }
 }
 
-/// The hero's art, cut out on a transparent background.
-const heroImage = 'assets/images/hero_knight.png';
+/// A hero's art, cut out on a transparent background. Heroes without their
+/// own art yet borrow the knight's, tinted in their color.
+class HeroImage extends StatelessWidget {
+  const HeroImage({super.key, required this.hero, required this.height});
+
+  final HeroDef hero;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = Image.asset(
+      hero.image,
+      height: height,
+      fit: BoxFit.contain,
+      semanticLabel: 'Your ${hero.name.toLowerCase()}',
+    );
+    if (!hero.tinted) return image;
+    return ColorFiltered(
+      colorFilter: ColorFilter.mode(
+        Color(hero.color).withValues(alpha: 0.55),
+        BlendMode.srcATop,
+      ),
+      child: image,
+    );
+  }
+}
 
 class _BigStat extends StatelessWidget {
   const _BigStat(this.label, this.value);

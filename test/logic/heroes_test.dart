@@ -1,0 +1,183 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/balance.dart';
+import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/companions.dart';
+import 'package:rogue_like/logic/heroes.dart';
+import 'package:rogue_like/logic/meta.dart';
+import 'package:rogue_like/logic/run.dart';
+import 'package:rogue_like/logic/skills.dart';
+
+/// No spread, crits or auto attacks; monsters hit for 10 every second.
+const plain = Balance(
+  autoAttackSeconds: 0,
+  surpriseEvery: 0,
+  baseMonsterHp: 1000,
+  hpGrowthPerStage: 1,
+  bossEvery: 0,
+  baseTapDamage: 10,
+  damageSpread: 0,
+  critChance: 0,
+  playerBaseHp: 100,
+  baseMonsterDamage: 10,
+  monsterDamageGrowthPerStage: 1,
+  monsterAttackSeconds: 1,
+  shopEvery: 0,
+  enemyTraits: false,
+);
+
+void main() {
+  group('catalog', () {
+    test('four heroes, each with a signature and their own tree', () {
+      expect(HeroCatalog.all, hasLength(4));
+      final sigs = {for (final h in HeroCatalog.all) h.signature};
+      expect(sigs, hasLength(4));
+      for (final h in HeroCatalog.all) {
+        expect(h.signature.ability!.isSignature, isTrue);
+        expect(CardCatalog.abilities, isNot(contains(h.signature)));
+        expect(h.branches, isNotEmpty);
+        for (final b in h.branches) {
+          final tiers = [for (final n in SkillCatalog.branch(b)) n.tier];
+          expect(tiers, [1, 2, 3, 4, 5, 6]);
+        }
+        expect(h.nodes.length, h.branches.length * 6);
+      }
+      expect(HeroCatalog.knight.nodes, SkillCatalog.knight);
+      expect(HeroCatalog.knight.unlockStage, 0);
+      final ids = {for (final n in SkillCatalog.all) n.id};
+      expect(ids, hasLength(SkillCatalog.all.length));
+      expect(SkillCatalog.all, hasLength(36 + 3 * 18));
+    });
+  });
+
+  group('picking and unlocking', () {
+    test('old saves load as the Knight with every node kept', () {
+      final old = {
+        'shards': 5,
+        'bestStage': 12,
+        'skills': ['sharp_edge', 'tough_skin'],
+      };
+      final meta = MetaProgress.fromJson(old);
+      expect(meta.hero, HeroCatalog.knight);
+      expect(meta.skillsOf(), [SkillCatalog.sharpEdge, SkillCatalog.toughSkin]);
+      expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
+    });
+
+    test('heroes unlock by best stage; picks are saved', () {
+      final meta = MetaProgress(bestStage: 9);
+      expect(meta.heroUnlocked(HeroCatalog.ranger), isFalse);
+      expect(meta.selectHero(HeroCatalog.ranger), isFalse);
+      expect(meta.skillState(SkillCatalog.steadyAim), SkillState.heroLocked);
+      meta.bestStage = 10;
+      expect(meta.selectHero(HeroCatalog.ranger), isTrue);
+      final loaded = MetaProgress.fromJson(meta.toJson());
+      expect(loaded.hero, HeroCatalog.ranger);
+      expect(
+        MetaProgress.fromJson({'hero': 'nobody'}).hero,
+        HeroCatalog.knight,
+      );
+    });
+
+    test('only the picked hero tree counts; respec is per hero', () {
+      final meta = MetaProgress(shards: 1000, bestStage: 30);
+      expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
+      expect(meta.buySkill(SkillCatalog.heavyHands), isTrue);
+      expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
+      meta.selectHero(HeroCatalog.berserker);
+      // Heavy Hands +12% and the Berserker's own +20%.
+      expect(meta.skillBonuses.damageBonus, closeTo(0.32, 1e-9));
+      expect(meta.respecSkills(), SkillCatalog.heavyHands.cost);
+      expect(meta.skills, [SkillCatalog.sharpEdge]);
+      final saved = MetaProgress.fromJson(meta.toJson());
+      expect(saved.skills, [SkillCatalog.sharpEdge]);
+    });
+  });
+
+  group('in a run', () {
+    Run runAs(HeroDef hero, {List<SkillNode> skills = const []}) {
+      final meta = MetaProgress(bestStage: 99, skills: skills, hero: hero);
+      return Run(
+        balance: plain,
+        meta: meta.bonuses,
+        hero: hero,
+        random: Random(1),
+      );
+    }
+
+    test('every hero starts holding their signature ability', () {
+      for (final h in HeroCatalog.all) {
+        final run = runAs(h);
+        expect(run.abilityCard, h.signature);
+        expect(run.abilityCharge, 0);
+      }
+    });
+
+    test('hero stats: Ranger frail, Berserker hits and gets hit harder', () {
+      expect(runAs(HeroCatalog.ranger).playerMaxHp, 85);
+      final b = runAs(HeroCatalog.berserker);
+      expect(b.playerMaxHp, 120);
+      expect(b.tapDamage, closeTo(12, 1e-9));
+      expect(b.monsterDamage, 12);
+    });
+
+    test('Shield Bash hits and blocks the next two hits', () {
+      final run = runAs(HeroCatalog.knight)..fillAbility();
+      final r = run.useAbility()!;
+      expect(r.damage, 60);
+      final hp = run.hp;
+      run.tick(1.01);
+      run.tick(1.0);
+      expect(run.hp, hp);
+      run.tick(1.0);
+      expect(run.hp, hp - 10);
+    });
+
+    test('Volley fires five auto attacks at once', () {
+      final run = runAs(HeroCatalog.ranger)..fillAbility();
+      run.useAbility();
+      final shots = run.takeAutoAttacks();
+      expect(shots, hasLength(AbilityTuning.volleyShots));
+      expect(run.abilityCharge, 0);
+    });
+
+    test('Rampage doubles taps and heals on every tap', () {
+      final run = runAs(HeroCatalog.berserker);
+      run.tick(3.01);
+      final hurt = run.hp;
+      run.fillAbility();
+      run.useAbility();
+      expect(run.tap().damage, 24);
+      expect(run.hp, greaterThan(hurt));
+    });
+
+    test('Wild Call: companion acts 4 times, or a wolf bites', () {
+      final alone = runAs(HeroCatalog.beastcaller)..fillAbility();
+      expect(alone.useAbility()!.damage, 90);
+      final meta = MetaProgress(bestStage: 99, hero: HeroCatalog.beastcaller);
+      final run = Run(
+        balance: plain,
+        meta: meta.bonuses,
+        hero: HeroCatalog.beastcaller,
+        companion: ActiveCompanion(CompanionCatalog.emberFox, 1),
+        random: Random(1),
+      )..fillAbility();
+      run.takeCompanionActions();
+      run.useAbility();
+      expect(run.takeCompanionActions(), hasLength(4));
+    });
+
+    test('start charge and charge rate nodes', () {
+      final full = runAs(
+        HeroCatalog.berserker,
+        skills: SkillCatalog.branch(SkillBranch.juggernaut).take(4).toList(),
+      );
+      expect(full.abilityReady, isTrue);
+      final fast = runAs(HeroCatalog.berserker, skills: [SkillCatalog.brawler]);
+      for (var i = 0; i < 20; i++) {
+        fast.tap();
+      }
+      expect(fast.abilityCharge, closeTo(23, 1e-9));
+    });
+  });
+}

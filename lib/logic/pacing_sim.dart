@@ -28,6 +28,7 @@ import 'companions.dart';
 import 'enemies.dart';
 import 'meta.dart';
 import 'run.dart';
+import 'heroes.dart';
 import 'skills.dart';
 
 /// How the model player plays.
@@ -319,7 +320,8 @@ class SimCareer {
     while (true) {
       final options = <(int, void Function())>[];
       // Skill tree: the next node of each branch.
-      for (final b in SkillBranch.values) {
+      // The model player sticks with the Knight (the biggest tree).
+      for (final b in HeroCatalog.knight.branches) {
         for (final n in SkillCatalog.branch(b)) {
           if (meta.ownsSkill(n)) continue;
           final state = meta.skillState(n);
@@ -375,7 +377,7 @@ class SimCareer {
   }
 
   /// Share of the skill tree owned (0..1).
-  double get skillShare => meta.skills.length / SkillCatalog.all.length;
+  double get skillShare => meta.skills.length / SkillCatalog.knight.length;
 
   /// Share of the armor owned (0..1).
   double get armorShare => meta.armor.length / ArmorCatalog.all.length;
@@ -387,7 +389,7 @@ class SimCareer {
     final c = meta.activeCompanion;
     return 'day $days: best stage ${meta.bestStage}, '
         'road ${meta.challengesBeaten}/20 (${meta.totalStars}*), '
-        'skills ${meta.skills.length}/${SkillCatalog.all.length}, '
+        'skills ${meta.skills.length}/${SkillCatalog.knight.length}, '
         'armor ${meta.armor.length}/${ArmorCatalog.all.length}, '
         'companion ${c == null ? '-' : '${c.name} L${meta.companionLevel(c)}'}, '
         'shards earned $shardsEarned, runs $endlessRuns+$challengeAttempts';

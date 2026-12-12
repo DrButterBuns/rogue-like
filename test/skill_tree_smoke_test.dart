@@ -32,7 +32,7 @@ void main() {
     await tester.pump();
     expect(shardsChip(100), findsOneWidget);
 
-    await tester.tap(find.text('Skills'));
+    await tester.tap(find.text('Heroes'));
     await tester.pump();
     expect(find.text('Striker'), findsOneWidget);
     expect(find.text('Reach stage 10 to unlock'), findsNothing);

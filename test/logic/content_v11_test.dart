@@ -76,7 +76,7 @@ void main() {
 
     test('50 armor pieces and 36 skills', () {
       expect(ArmorCatalog.all, hasLength(50));
-      expect(SkillCatalog.all, hasLength(36));
+      expect(SkillCatalog.knight, hasLength(36));
     });
   });
 
