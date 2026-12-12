@@ -27,12 +27,10 @@ class StartOverlay extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Tap the monster as fast as you can. Your hero also '
-          'swings on their own.\n'
+          'Tap the monster as fast as you can.\n'
           'It hits back. When your HP runs out, the run ends.\n'
-          'Stages ending in 5 are surprises, every 10th is a boss, and a '
-          'shop opens after each.\n'
-          'Build a deck of 6 special cards, plus basic cards.\n'
+          'Stage 5: surprise. Stage 10: boss. Then shop.\n'
+          'Build a deck of 6 cards (choose well).\n'
           'Every run earns Shards for armor, companions and skills.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.4),

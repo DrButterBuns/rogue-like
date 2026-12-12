@@ -36,6 +36,7 @@ void main() {
     expect(saved()['shards'], 25);
     expect(saved().containsKey('levels'), isFalse);
 
+    await tester.ensureVisible(find.text('Armory'));
     await tester.tap(find.text('Armory'));
     await tester.pump();
     for (final c in ChestCatalog.all) {
