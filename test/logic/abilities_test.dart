@@ -25,8 +25,7 @@ const plain = Balance(
 );
 
 Run runWith(CardDef card, {Balance balance = plain, EnemyDef? enemy}) =>
-    Run(balance: balance, onlyEnemy: enemy, random: Random(1))
-      ..grantCard(card);
+    Run(balance: balance, onlyEnemy: enemy, random: Random(1))..grantCard(card);
 
 void main() {
   group('catalog', () {

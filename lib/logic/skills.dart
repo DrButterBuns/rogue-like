@@ -165,7 +165,7 @@ class SkillNode {
 
 class SkillCatalog {
   /// Shards per tier.
-  static const tierCosts = [15, 50, 150, 400, 900, 1600];
+  static const tierCosts = [15, 40, 105, 275, 715, 1860];
 
   /// Best stage needed per tier.
   static const tierStages = [0, 0, 10, 15, 20, 30];

@@ -35,7 +35,12 @@ void main() {
       expect(fox.statsAt(1).attackShare, closeTo(0.4, 1e-9));
       expect(fox.statsAt(3).attackShare, closeTo(0.6, 1e-9));
       expect(owl.statsAt(1).critChance, closeTo(0.05, 1e-9));
-      expect(magpie.statsAt(10).goldBonus, closeTo(0.65, 1e-9));
+      // Level 10 passes both milestones (x1.2 at 5 and 10, 0.19.0).
+      expect(magpie.statsAt(10).goldBonus, closeTo(0.65 * 1.44, 1e-9));
+      expect(fox.statsAt(4).attackShare, closeTo(0.7, 1e-9));
+      expect(fox.statsAt(5).attackShare, closeTo(0.8 * 1.2, 1e-9));
+      expect(CompanionDef.milestoneMultiplier(4), 1);
+      expect(CompanionDef.milestoneMultiplier(9), closeTo(1.2, 1e-9));
       // Clamped to max level.
       expect(
         fox.statsAt(99).attackShare,

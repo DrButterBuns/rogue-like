@@ -62,11 +62,27 @@ void main() {
     }
   });
 
+  test('a 20-minute first day still hooks: companion, skills, challenges', () {
+    // A typical mobile player plays about 22 minutes a day (GameAnalytics
+    // benchmarks; vault: 06 Business/Scaling & Monetization Research).
+    for (final seed in [1, 2, 3]) {
+      final c = SimCareer(
+        seed: seed,
+        player: const SimPlayer(minutesPerDay: 20),
+      )..playDay();
+      expect(c.meta.activeCompanion, isNotNull);
+      expect(c.meta.skills.length, greaterThanOrEqualTo(3));
+      expect(c.meta.challengesBeaten, greaterThanOrEqualTo(2));
+    }
+  });
+
   test('then it slows: weeks to finish the road and the skill tree', () {
     final c20 = medianDay((c) => c.challengeDay[20] ?? 999);
-    expect(c20, inInclusiveRange(28, 45));
+    // 0.19.0: paced for a typical 20-minute play day (about 7 to 8 weeks
+    // for the road), so a 45-minute player finishes in about 3 to 4 weeks.
+    expect(c20, inInclusiveRange(21, 40));
     final c10 = medianDay((c) => c.challengeDay[10] ?? 999);
-    expect(c10, inInclusiveRange(6, 14));
+    expect(c10, inInclusiveRange(5, 14));
     // The second half of the road takes longer than the first.
     expect(c20 - c10, greaterThan(c10));
     final tree = medianDay((c) => c.skillDay[SkillCatalog.all.length] ?? 999);

@@ -83,6 +83,22 @@ class CompanionDef {
   final double goldBonus;
   final double goldBonusPerLevel;
 
+  /// Levels that make every effect [milestoneBoost] times stronger on top
+  /// of the per-level gain (0.19.0). Linear gains feel smaller each level,
+  /// so these keep late levels worth buying (AdVenture Capitalist style x2
+  /// milestones; vault: 06 Business/Scaling & Monetization Research).
+  static const milestoneLevels = [5, 10];
+  static const milestoneBoost = 1.2;
+
+  /// The milestone multiplier at [level] (1, 1.2 or 1.44).
+  static double milestoneMultiplier(int level) {
+    var m = 1.0;
+    for (final l in milestoneLevels) {
+      if (level >= l) m *= milestoneBoost;
+    }
+    return m;
+  }
+
   /// Shards to go from [level] to [level] + 1.
   int levelUpCost(int level) =>
       (levelBaseCost * pow(levelCostGrowth, max(0, level - 1))).round();
@@ -99,7 +115,7 @@ class CompanionDef {
     double speed = 0,
   }) {
     final n = (level.clamp(1, maxLevel) - 1 + max(0, bonusLevels)).toDouble();
-    final p = 1 + power;
+    final p = (1 + power) * milestoneMultiplier(level.clamp(1, maxLevel));
     return CompanionStats(
       actionSeconds: actionSeconds * (1 - speed.clamp(0.0, 0.9)),
       attackShare: (attackShare + attackSharePerLevel * n) * p,
