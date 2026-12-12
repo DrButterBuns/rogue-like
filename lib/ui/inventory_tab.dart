@@ -78,7 +78,7 @@ class _InventoryTabState extends State<InventoryTab> {
                     child: Text(
                       '${meta.armor.length} / ${ArmorCatalog.all.length} '
                       'found',
-                      style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+                      style: TextStyle(fontSize: 13, color: Palette.textSoft),
                     ),
                   ),
                 ],
@@ -121,7 +121,7 @@ class _InventoryTabState extends State<InventoryTab> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      style: const TextStyle(fontSize: 20, fontFamily: Fonts.display),
     ),
   );
 
@@ -153,14 +153,14 @@ class _SlotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = armor;
-    final color = a == null ? Colors.grey[600]! : armorColor(a.rarity);
+    final color = a == null ? Palette.textMuted : armorColor(a.rarity);
     return Semantics(
       button: true,
       selected: selected,
       label: '${slot.label}: ${a?.name ?? 'empty'}',
       excludeSemantics: true,
       child: Material(
-        color: selected ? const Color(0xFF455A64) : const Color(0xFF37474F),
+        color: selected ? const Color(0xFF455A64) : const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
@@ -181,7 +181,7 @@ class _SlotCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   slot.label,
-                  style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+                  style: TextStyle(fontSize: 11, color: Palette.textSoft),
                 ),
                 // Shrinks (and ellipsizes) a long two-line name instead of
                 // overflowing the card.
@@ -194,8 +194,8 @@ class _SlotCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.15,
-                      fontWeight: FontWeight.w800,
-                      color: a == null ? Colors.grey[500] : color,
+                      fontFamily: Fonts.display,
+                      color: a == null ? Palette.textMuted : color,
                     ),
                   ),
                 ),
@@ -218,15 +218,15 @@ class _ItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final owned = count > 0;
-    final color = owned ? _potionColor : Colors.grey[500]!;
+    final color = owned ? _potionColor : Palette.textMuted;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: owned ? _potionColor : const Color(0xFF546E7A),
+          color: owned ? _potionColor : const Color(0xFF1B2560),
           width: 2,
         ),
       ),
@@ -251,7 +251,7 @@ class _ItemTile extends StatelessWidget {
                       item.name,
                       style: const TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontFamily: Fonts.display,
                       ),
                     ),
                     Text(
@@ -281,7 +281,7 @@ class _ItemTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             [?item.lockedReason, item.whereFound].join(' '),
-            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 12, color: Palette.textSoft),
           ),
         ],
       ),
@@ -300,7 +300,7 @@ class _EmptyArmor extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF263238),
+        color: const Color(0xFF1E3A9E),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -308,7 +308,7 @@ class _EmptyArmor extends StatelessWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey[400]),
+            style: TextStyle(color: Palette.textSoft),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(

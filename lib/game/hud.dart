@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flame/components.dart';
 import 'package:flame/text.dart';
 import 'package:flutter/painting.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/painting.dart';
 import '../logic/challenges.dart';
 import '../logic/enemies.dart';
 import '../logic/run.dart';
+import '../ui/style.dart';
 
 /// Stage label, monster HP bar and hero HP bar, drawn straight from the
 /// [Run].
@@ -18,89 +21,106 @@ class Hud extends PositionComponent {
 
   static final _stageText = TextPaint(
     style: const TextStyle(
-      fontSize: 30,
-      fontWeight: FontWeight.w900,
+      fontSize: 32,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFFFFF),
+      shadows: kOutline,
     ),
   );
   static final _bossText = TextPaint(
     style: const TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: Color(0xFFFF8A80),
-      letterSpacing: 4,
+      fontSize: 19,
+      fontFamily: Fonts.display,
+      color: Color(0xFFB8233A),
+      letterSpacing: 1,
     ),
   );
   static final _enemyText = TextPaint(
     style: const TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w800,
-      color: Color(0xFFCFD8DC),
-      letterSpacing: 3,
+      fontSize: 19,
+      fontFamily: Fonts.display,
+      color: Palette.ink,
+      letterSpacing: 1,
     ),
   );
   static final _promptText = TextPaint(
     style: const TextStyle(
-      fontSize: 24,
-      fontWeight: FontWeight.w900,
-      color: Color(0xFFFFEB3B),
-      shadows: [Shadow(blurRadius: 6, color: Color(0xFF000000))],
+      fontSize: 26,
+      fontFamily: Fonts.display,
+      color: Color(0xFFFFE766),
+      shadows: kOutline,
     ),
   );
   static final _warnText = TextPaint(
     style: const TextStyle(
-      fontSize: 20,
-      fontWeight: FontWeight.w800,
+      fontSize: 21,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFCC80),
-      shadows: [Shadow(blurRadius: 6, color: Color(0xFF000000))],
+      shadows: kOutline,
     ),
   );
   static final _barText = TextPaint(
     style: const TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w700,
+      fontSize: 16,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFFFFF),
+      shadows: _thinOutline,
     ),
   );
 
   static final _goldText = TextPaint(
     style: const TextStyle(
       fontSize: 22,
-      fontWeight: FontWeight.w900,
-      color: Color(0xFFFFCA28),
+      fontFamily: Fonts.display,
+      color: Color(0xFFFFFFFF),
+      shadows: _thinOutline,
     ),
   );
   static final _cardsText = TextPaint(
     style: const TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w700,
-      color: Color(0xFFB0BEC5),
+      fontSize: 15,
+      fontFamily: Fonts.display,
+      color: Palette.textSoft,
+      shadows: _thinOutline,
     ),
   );
 
   static final _statLabel = TextPaint(
     style: const TextStyle(
-      fontSize: 13,
+      fontSize: 12,
+      fontFamily: Fonts.body,
       fontWeight: FontWeight.w700,
-      color: Color(0xFF90A4AE),
-      letterSpacing: 2,
+      color: Palette.textMuted,
+      letterSpacing: 1.5,
     ),
   );
   static final _statValue = TextPaint(
     style: const TextStyle(
       fontSize: 22,
-      fontWeight: FontWeight.w900,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFFFFF),
+      shadows: kOutline,
     ),
   );
 
   static final _smallText = TextPaint(
     style: const TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      color: Color(0xFFB0BEC5),
+      fontSize: 13,
+      fontFamily: Fonts.body,
+      fontWeight: FontWeight.w600,
+      color: Palette.textSoft,
+      shadows: _thinOutline,
     ),
   );
+
+  /// A 1 px navy outline for small HUD text.
+  static const _thinOutline = [
+    Shadow(color: Palette.ink, offset: Offset(1, 1)),
+    Shadow(color: Palette.ink, offset: Offset(-1, 1)),
+    Shadow(color: Palette.ink, offset: Offset(1, -1)),
+    Shadow(color: Palette.ink, offset: Offset(-1, -1)),
+    Shadow(color: Palette.ink, offset: Offset(0, 2)),
+  ];
 
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
@@ -149,21 +169,53 @@ class Hud extends PositionComponent {
     }
     // Who you are fighting, and its trick.
     final enemy = run.enemy;
-    (enemy.isBoss ? _bossText : _enemyText).render(
+    final nameStyle = enemy.isBoss ? _bossText : _enemyText;
+    final name = [
+      if (enemy.isBoss) 'BOSS',
+      enemy.name,
+      if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
+    ].join('  ·  ');
+    // A cream name plate with a navy outline.
+    final plateW = nameStyle.getLineMetrics(name).width + 28;
+    final plate = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(w / 2, below + 12),
+        width: plateW,
+        height: 30,
+      ),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(
+      plate.shift(const Offset(0, 3)),
+      Paint()..color = Palette.ink,
+    );
+    canvas.drawRRect(
+      plate,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFF6DA), Color(0xFFFFE08A)],
+        ).createShader(plate.outerRect),
+    );
+    canvas.drawRRect(
+      plate,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = Palette.ink,
+    );
+    nameStyle.render(
       canvas,
-      [
-        if (enemy.isBoss) 'BOSS',
-        enemy.name.toUpperCase(),
-        if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
-      ].join('  ·  '),
-      Vector2(w / 2, below),
-      anchor: Anchor.topCenter,
+      name,
+      Vector2(w / 2, below + 12),
+      anchor: Anchor.center,
     );
     if (enemy.trait != EnemyTrait.none || enemy.isBoss) {
       _smallText.render(
         canvas,
         enemy.tag,
-        Vector2(w / 2, below + 22),
+        Vector2(w / 2, below + 34),
         anchor: Anchor.topCenter,
       );
     }
@@ -192,8 +244,29 @@ class Hud extends PositionComponent {
 
     // Gold, top left, with a drawn coin.
     final coin = Offset(28, safeTop - 34);
-    canvas.drawCircle(coin, 11, Paint()..color = const Color(0xFFFFB300));
-    canvas.drawCircle(coin, 7, Paint()..color = const Color(0xFFFFD54F));
+    // A dark pill behind the gold, like the menus' currency pills.
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(coin.dx - 15, coin.dy - 17, 96, 34),
+      const Radius.circular(17),
+    );
+    canvas.drawRRect(pill, Paint()..color = Palette.panel);
+    canvas.drawRRect(
+      pill,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = Palette.panelBorder,
+    );
+    canvas.drawCircle(coin, 12, Paint()..color = Palette.ink);
+    canvas.drawCircle(coin, 10, Paint()..color = const Color(0xFFFFC93C));
+    canvas.drawCircle(
+      coin,
+      5.5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = const Color(0xFFE08A00),
+    );
     _goldText.render(
       canvas,
       '${run.gold}',
@@ -206,7 +279,7 @@ class Hud extends PositionComponent {
         canvas,
         '$cardCount card${cardCount == 1 ? '' : 's'}',
         // Under the gold: the top right holds the pause button.
-        Vector2(coin.dx - 11, coin.dy + 24),
+        Vector2(coin.dx - 11, coin.dy + 32),
         anchor: Anchor.centerLeft,
       );
     }
@@ -334,6 +407,19 @@ class Hud extends PositionComponent {
   }
 
   void _stat(Canvas canvas, String label, String value, double x, double y) {
+    // A dark inset box behind each stat.
+    final box = RRect.fromRectAndRadius(
+      Rect.fromLTWH(x - 54, y - 22, 108, 52),
+      const Radius.circular(14),
+    );
+    canvas.drawRRect(box, Paint()..color = Palette.panel);
+    canvas.drawRRect(
+      box,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = Palette.panelBorder,
+    );
     _statLabel.render(
       canvas,
       label,
@@ -343,22 +429,63 @@ class Hud extends PositionComponent {
     _statValue.render(canvas, value, Vector2(x, y), anchor: Anchor.topCenter);
   }
 
+  /// A chunky bar: navy outline, dark trough, glossy fill.
   void _bar(Canvas canvas, Rect rect, double frac, Color color) {
     final radius = Radius.circular(rect.height / 2);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, radius),
-      Paint()..color = const Color(0x66000000),
-    );
+    final outer = RRect.fromRectAndRadius(rect.inflate(2), radius);
+    // Thick bars get a hard drop shadow, thin ones stay flat.
+    if (rect.height >= 16) {
+      canvas.drawRRect(
+        outer.shift(const Offset(0, 3)),
+        Paint()..color = Palette.ink,
+      );
+    }
+    canvas.drawRRect(outer, Paint()..color = Palette.ink);
+    final trough = RRect.fromRectAndRadius(rect, radius);
+    canvas.drawRRect(trough, Paint()..color = Palette.panelBorder);
     if (frac <= 0) return;
     final fill = Rect.fromLTWH(
       rect.left,
       rect.top,
-      rect.width * frac,
+      max(rect.height, rect.width * frac.clamp(0.0, 1.0)),
       rect.height,
     );
+    final fillR = RRect.fromRectAndRadius(fill, radius);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(fill, radius),
-      Paint()..color = color,
+      fillR,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(color, const Color(0xFFFFFFFF), 0.35)!, color],
+        ).createShader(fill),
     );
+    if (rect.height >= 12) {
+      // Darker band along the bottom and a shine along the top.
+      canvas.save();
+      canvas.clipRRect(fillR);
+      canvas.drawRect(
+        Rect.fromLTWH(
+          fill.left,
+          fill.bottom - rect.height * 0.22,
+          fill.width,
+          rect.height * 0.22,
+        ),
+        Paint()..color = const Color(0x2E000000),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            fill.left + 6,
+            fill.top + 3,
+            max(0, fill.width - 12),
+            3,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = const Color(0x73FFFFFF),
+      );
+      canvas.restore();
+    }
   }
 }

@@ -102,7 +102,8 @@ class TapperGame extends FlameGame {
   int _tapCount = 0;
 
   @override
-  Color backgroundColor() => const Color(0xFF263238);
+  // Transparent: the blue field is drawn behind the game (see main.dart).
+  Color backgroundColor() => const Color(0x00000000);
 
   @override
   Future<void> onLoad() async {

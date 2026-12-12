@@ -15,6 +15,7 @@ import '../logic/shop.dart';
 import '../logic/skills.dart';
 import '../logic/surprise.dart';
 import '../version.dart';
+import 'style.dart';
 
 part 'challenge_overlays.dart';
 part 'home_shell.dart';
@@ -32,9 +33,15 @@ class RunOverOverlay extends StatelessWidget {
     final newBest = game.lastRunWasBest;
     return _Panel(
       children: [
+        const HeroPortrait(height: 120),
+        const SizedBox(height: 4),
         const Text(
           'Run over',
-          style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900),
+          style: TextStyle(
+            fontSize: 36,
+            fontFamily: Fonts.display,
+            shadows: kOutline,
+          ),
         ),
         const Text(
           'You were defeated',
@@ -56,7 +63,7 @@ class RunOverOverlay extends StatelessWidget {
               'New best!',
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: Color(0xFFFFD54F),
               ),
             ),
@@ -66,7 +73,8 @@ class RunOverOverlay extends StatelessWidget {
           '+${game.lastRunShards} Shards',
           style: const TextStyle(
             fontSize: 24,
-            fontWeight: FontWeight.w900,
+            fontFamily: Fonts.display,
+            shadows: kOutline,
             color: _shardColor,
           ),
         ),
@@ -82,7 +90,7 @@ class RunOverOverlay extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: companionColor(c.role),
               ),
             ),
@@ -99,12 +107,12 @@ class RunOverOverlay extends StatelessWidget {
         _Stat('Best stage', '${game.bestStage}'),
         _Stat('Shards', '${game.meta.shards}'),
         const SizedBox(height: 24),
-        FilledButton(
+        ChunkyButton(
+          label: 'Try again',
+          icon: Icons.replay_rounded,
           onPressed: game.startRun,
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-          ),
-          child: const Text('Try again', style: TextStyle(fontSize: 20)),
+          height: 58,
+          fontSize: 24,
         ),
         const SizedBox(height: 12),
         _HomeButton(game: game),
@@ -131,8 +139,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
     final run = widget.game.run!;
     final shop = run.shop;
     if (shop == null) return const SizedBox.shrink();
-    return ColoredBox(
-      color: const Color(0xE6000000),
+    return GameBackground(
       child: SafeArea(
         // Pinned to the top so buying (which adds "Your cards" at the
         // bottom) never moves the buttons under the player's thumb.
@@ -149,13 +156,17 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   const Text(
                     'Shop',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontFamily: Fonts.display,
+                      shadows: kOutline,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Cards last until this run ends.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -163,7 +174,8 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 26,
-                      fontWeight: FontWeight.w900,
+                      fontFamily: Fonts.display,
+                      shadows: kOutline,
                       color: _gold,
                     ),
                   ),
@@ -172,14 +184,14 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: Fonts.display,
                       color: Color(0xFFEF5350),
                     ),
                   ),
                   Text(
                     'You rest and heal ${(run.balance.shopHealFraction * 100).round()}% of max HP.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+                    style: TextStyle(fontSize: 13, color: Palette.textSoft),
                   ),
                   Text(
                     'Savings +${run.lastSavings} gold (1 per 10 gold '
@@ -241,37 +253,33 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       onBuy: () => setState(() => run.buyBasic(i)),
                     ),
                   const SizedBox(height: 8),
-                  OutlinedButton(
+                  ChunkyButton(
+                    label: shop.rerollCost == 0
+                        ? 'Reroll cards (free)'
+                        : 'Reroll cards (${shop.rerollCost} gold)',
+                    icon: Icons.refresh_rounded,
+                    color: ChunkyColor.blue,
                     onPressed: shop.rerollCost <= run.gold
                         ? () => setState(run.reroll)
                         : null,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: Text(
-                      shop.rerollCost == 0
-                          ? 'Reroll cards (free)'
-                          : 'Reroll cards (${shop.rerollCost} gold)',
-                      style: const TextStyle(fontSize: 16),
-                    ),
+                    height: 50,
+                    fontSize: 18,
                   ),
                   const SizedBox(height: 12),
-                  FilledButton(
+                  ChunkyButton(
+                    label:
+                        'Fight ${widget.game.challenge == null ? 'stage' : 'level'} '
+                        '${run.stage}${run.isBoss ? ' (boss)' : ''}',
+                    color: ChunkyColor.green,
                     onPressed: widget.game.leaveShop,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    child: Text(
-                      'Fight ${widget.game.challenge == null ? 'stage' : 'level'} '
-                      '${run.stage}${run.isBoss ? ' (boss)' : ''}',
-                      style: const TextStyle(fontSize: 20),
-                    ),
+                    height: 60,
+                    fontSize: 24,
                   ),
                   const SizedBox(height: 20),
                   Text(
                     'Your deck ${run.cards.length} / ${run.cardSlots}'
                     '${run.slotsFull ? ' (full: sell one to buy)' : ''}',
-                    style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
                   ),
                   const SizedBox(height: 6),
                   for (final (i, card) in run.cards.indexed)
@@ -284,7 +292,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     const SizedBox(height: 12),
                     Text(
                       'Basic cards (${run.basicCards.length})',
-                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                      style: TextStyle(fontSize: 14, color: Palette.textSoft),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -391,7 +399,7 @@ class _BranchCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.7), width: 2),
       ),
@@ -407,7 +415,8 @@ class _BranchCard extends StatelessWidget {
                   branch.label,
                   style: const TextStyle(
                     fontSize: 20,
-                    fontWeight: FontWeight.w900,
+                    fontFamily: Fonts.display,
+                    shadows: kOutline,
                   ),
                 ),
               ),
@@ -472,9 +481,9 @@ class _SkillNodeRow extends StatelessWidget {
                     borderRadius: node.isCapstone
                         ? BorderRadius.circular(4)
                         : null,
-                    color: owned ? color : const Color(0xFF263238),
+                    color: owned ? color : const Color(0xFF1E3A9E),
                     border: Border.all(
-                      color: dim ? const Color(0xFF607D8B) : color,
+                      color: dim ? const Color(0xFF6E8BD8) : color,
                       width: 2,
                     ),
                   ),
@@ -483,7 +492,7 @@ class _SkillNodeRow extends StatelessWidget {
                   Expanded(
                     child: Container(
                       width: 2,
-                      color: owned ? color : const Color(0xFF607D8B),
+                      color: owned ? color : const Color(0xFF6E8BD8),
                     ),
                   ),
               ],
@@ -502,7 +511,7 @@ class _SkillNodeRow extends StatelessWidget {
                       node.isCapstone ? '${node.name} ★' : node.name,
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontFamily: Fonts.display,
                         color: owned ? color : null,
                       ),
                     ),
@@ -513,7 +522,7 @@ class _SkillNodeRow extends StatelessWidget {
                     if (state == SkillState.needsStage)
                       Text(
                         'Reach stage ${node.stageNeeded} to unlock',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                        style: TextStyle(fontSize: 12, color: Palette.textSoft),
                       ),
                   ],
                 ),
@@ -534,7 +543,7 @@ class _SkillNodeRow extends StatelessWidget {
                           'Owned',
                           style: TextStyle(
                             color: color,
-                            fontWeight: FontWeight.w800,
+                            fontFamily: Fonts.display,
                           ),
                         ),
                       )
@@ -623,14 +632,14 @@ class _CompanionTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: active
               ? color
               : owned
-              ? const Color(0xFF78909C)
-              : const Color(0xFF546E7A),
+              ? const Color(0xFF1B2560)
+              : const Color(0xFF1B2560),
           width: active ? 3 : 2,
         ),
       ),
@@ -639,14 +648,14 @@ class _CompanionTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.pets, color: owned ? color : Colors.grey[600]),
+              Icon(Icons.pets, color: owned ? color : Palette.textMuted),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   c.name,
                   style: const TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: Fonts.display,
                   ),
                 ),
               ),
@@ -658,7 +667,7 @@ class _CompanionTile extends StatelessWidget {
           ),
           Text(
             '${c.role.label} · ${c.flavor}',
-            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 12, color: Palette.textSoft),
           ),
           const SizedBox(height: 4),
           Text(
@@ -668,7 +677,7 @@ class _CompanionTile extends StatelessWidget {
           if (owned && cost != null)
             Text(
               'Next: ${c.describe(level + 1)}',
-              style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+              style: TextStyle(fontSize: 13, color: Palette.textSoft),
             ),
           const SizedBox(height: 10),
           Row(
@@ -791,7 +800,7 @@ class _ArmoryTabState extends State<ArmoryTab> {
                 child: Text(
                   'Buy armor outright. New stock in '
                   '${_countdown(ArmorShop.timeLeft(game.clock()))}.',
-                  style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+                  style: TextStyle(fontSize: 13, color: Palette.textSoft),
                 ),
               ),
               for (final a in game.armorShopOffers)
@@ -823,7 +832,7 @@ class _ArmoryTabState extends State<ArmoryTab> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      style: const TextStyle(fontSize: 20, fontFamily: Fonts.display),
     ),
   );
 }
@@ -858,7 +867,7 @@ class _ArmorOfferTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color, width: 2),
       ),
@@ -874,7 +883,7 @@ class _ArmorOfferTile extends StatelessWidget {
                   armor.name,
                   style: const TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: Fonts.display,
                   ),
                 ),
                 Text(
@@ -960,7 +969,7 @@ class _ChestTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: best, width: 2),
       ),
@@ -976,7 +985,7 @@ class _ChestTile extends StatelessWidget {
                   chest.name,
                   style: const TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: Fonts.display,
                   ),
                 ),
                 Text(
@@ -990,7 +999,7 @@ class _ChestTile extends StatelessWidget {
                     for (final e in chest.odds.entries)
                       '${e.key.label} ${(e.value * 100).round()}%',
                   ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                  style: TextStyle(fontSize: 12, color: Palette.textSoft),
                 ),
                 if (chest.potionChance > 0)
                   Text(
@@ -1031,9 +1040,9 @@ class _OpeningCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF263238),
+        color: const Color(0xFF1E3A9E),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF78909C), width: 2),
+        border: Border.all(color: const Color(0xFF1B2560), width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1042,7 +1051,7 @@ class _OpeningCard extends StatelessWidget {
             'You opened ${'AEIOU'.contains(opening.chest.name[0]) ? 'an' : 'a'} '
             '${opening.chest.name}',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 17, fontFamily: Fonts.display),
           ),
           const SizedBox(height: 8),
           for (final d in opening.drops)
@@ -1063,7 +1072,7 @@ class _OpeningCard extends StatelessWidget {
                           d.armor.name,
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontFamily: Fonts.display,
                             color: armorColor(d.armor.rarity),
                           ),
                         ),
@@ -1072,7 +1081,7 @@ class _OpeningCard extends StatelessWidget {
                           ' · ${d.armor.description}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey[400],
+                            color: Palette.textSoft,
                           ),
                         ),
                       ],
@@ -1107,7 +1116,7 @@ class _OpeningCard extends StatelessWidget {
                       'Energy Potion!',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontFamily: Fonts.display,
                         color: _potionColor,
                       ),
                     ),
@@ -1148,10 +1157,10 @@ class _ArmorTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF37474F),
+        color: const Color(0xFF2A4BC4),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: worn ? color : const Color(0xFF546E7A),
+          color: worn ? color : const Color(0xFF1B2560),
           width: worn ? 3 : 2,
         ),
       ),
@@ -1167,7 +1176,7 @@ class _ArmorTile extends StatelessWidget {
                   armor.name,
                   style: const TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: Fonts.display,
                   ),
                 ),
                 Text(
@@ -1224,7 +1233,7 @@ class _OwnedCardRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF263238),
+        color: const Color(0xFF1E3A9E),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: _rarityColor(card.rarity)),
       ),
@@ -1238,12 +1247,12 @@ class _OwnedCardRow extends StatelessWidget {
                   card.name,
                   style: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: Fonts.display,
                   ),
                 ),
                 Text(
                   card.description,
-                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                  style: TextStyle(fontSize: 12, color: Palette.textSoft),
                 ),
               ],
             ),
@@ -1288,7 +1297,8 @@ class _RestStopBanner extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 20,
-              fontWeight: FontWeight.w900,
+              fontFamily: Fonts.display,
+              shadows: kOutline,
               color: Color(0xFFFFD54F),
             ),
           ),
@@ -1304,7 +1314,7 @@ class _RestStopBanner extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: Color(0xFFFFD54F),
               ),
             ),
@@ -1346,11 +1356,15 @@ class _SectionTitle extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            style: const TextStyle(
+              fontSize: 18,
+              fontFamily: Fonts.display,
+              shadows: kOutline,
+            ),
           ),
           Text(
             subtitle,
-            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 12, color: Palette.textSoft),
           ),
         ],
       ),
@@ -1391,60 +1405,92 @@ class _OfferTile extends StatelessWidget {
     return Opacity(
       opacity: offer.sold ? 0.45 : 1,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFF37474F),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color, width: 2),
-        ),
-        child: Row(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: cardDecoration(color: Colors.white),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            // A coloured header in the card's rarity or ability colour.
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color.lerp(color, Colors.white, 0.3)!, color],
+                ),
+                border: const Border(
+                  bottom: BorderSide(color: Palette.ink, width: 2.5),
+                ),
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    card.name,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                  Expanded(
+                    child: Text(
+                      card.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: displayStyle(19, outline: 1.6, drop: 2),
                     ),
                   ),
                   Text(
                     card.label,
-                    style: TextStyle(fontSize: 12, color: color),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(card.description, style: const TextStyle(fontSize: 15)),
-                  if (card.comboHint case final hint?)
-                    Text(
-                      hint,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF80DEEA),
-                      ),
+                    style: const TextStyle(
+                      fontFamily: Fonts.display,
+                      fontSize: 12,
+                      color: Palette.ink,
                     ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 92,
-              height: 48,
-              child: FilledButton(
-                onPressed: !offer.sold && canAfford && !slotsFull
-                    ? onBuy
-                    : null,
-                style: FilledButton.styleFrom(padding: EdgeInsets.zero),
-                child: Text(
-                  offer.sold
-                      ? 'Bought'
-                      : slotsFull
-                      ? 'Full $cost'
-                      : '$verb $cost',
-                  style: const TextStyle(fontSize: 15),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          card.description,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF26315F),
+                          ),
+                        ),
+                        if (card.comboHint case final hint?)
+                          Text(
+                            hint,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1C7FA6),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 96,
+                    child: ChunkyButton(
+                      label: offer.sold
+                          ? 'Bought'
+                          : slotsFull
+                          ? 'Full $cost'
+                          : '$verb $cost',
+                      onPressed: !offer.sold && canAfford && !slotsFull
+                          ? onBuy
+                          : null,
+                      height: 44,
+                      fontSize: 16,
+                      radius: 14,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1476,7 +1522,7 @@ class _Stat extends StatelessWidget {
           ),
           Text(
             value,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 16, fontFamily: Fonts.display),
           ),
         ],
       ),
@@ -1492,17 +1538,20 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0xCC000000),
+      color: const Color(0xB30E1640),
       child: Center(
         // Scrolls on short screens instead of overflowing.
         child: SingleChildScrollView(
           child: Container(
             margin: const EdgeInsets.all(24),
-            padding: const EdgeInsets.all(28),
+            padding: const EdgeInsets.all(24),
             constraints: const BoxConstraints(maxWidth: 360),
-            decoration: BoxDecoration(
-              color: const Color(0xFF37474F),
-              borderRadius: BorderRadius.circular(20),
+            decoration: cardDecoration(radius: 24).copyWith(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF4A86F5), Color(0xFF2747BC)],
+              ),
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: children),
           ),

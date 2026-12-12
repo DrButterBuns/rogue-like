@@ -12,8 +12,6 @@ class HomeOverlay extends StatelessWidget {
 
   final TapperGame game;
 
-  static const background = Color(0xFF1B2328);
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
@@ -24,8 +22,8 @@ class HomeOverlay extends StatelessWidget {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) game.openTab(HomeTab.play);
         },
-        child: ColoredBox(
-          color: background,
+        // Its own field, so the idle game behind it never shows through.
+        child: GameBackground(
           child: Column(
             children: [
               SafeArea(
@@ -78,20 +76,13 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
       child: ValueListenableBuilder(
         valueListenable: game.metaChanged,
         builder: (context, _, _) => Row(
           children: [
             Expanded(
-              child: Text(
-                _tabTitle(tab),
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+              child: OutlinedText(_tabTitle(tab), size: 26, maxLines: 1),
             ),
             if (tab == HomeTab.road) ...[
               _Chip(
@@ -116,7 +107,7 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// A currency pill in the top bar.
+/// A currency pill in the top bar: a coloured badge icon and the amount.
 class _Chip extends StatelessWidget {
   const _Chip({
     super.key,
@@ -137,25 +128,24 @@ class _Chip extends StatelessWidget {
       label: semantics,
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
-        decoration: BoxDecoration(
-          color: const Color(0xFF263238),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
+        height: 36,
+        padding: const EdgeInsets.fromLTRB(3, 0, 14, 0),
+        decoration: pillDecoration(),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 18),
-            const SizedBox(width: 6),
-            Text(
-              text,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
                 color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Palette.ink, width: 2),
               ),
+              child: Icon(icon, color: Colors.white, size: 15),
             ),
+            const SizedBox(width: 8),
+            Text(text, style: displayStyle(18, outline: 1.4, drop: 1.5)),
           ],
         ),
       ),
@@ -163,15 +153,8 @@ class _Chip extends StatelessWidget {
   }
 }
 
-/// The tabs in the bottom bar, left to right.
-const _navTabs = [
-  HomeTab.armory,
-  HomeTab.inventory,
-  HomeTab.play,
-  HomeTab.companions,
-  HomeTab.skills,
-];
-
+/// The bottom bar: chunky blue tiles, with Play raised in the middle and
+/// red dots where something can be bought.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.game, required this.tab});
 
@@ -190,47 +173,161 @@ class _BottomNav extends StatelessWidget {
         final skillDot = SkillCatalog.all.any(
           (n) => meta.skillState(n) == SkillState.available,
         );
-        Widget icon(IconData data, bool dot) =>
-            Badge(isLabelVisible: dot, smallSize: 8, child: Icon(data));
-        return NavigationBar(
-          // The Road is part of Play.
-          selectedIndex: _navTabs.indexOf(
-            tab == HomeTab.road ? HomeTab.play : tab,
-          ),
-          onDestinationSelected: (i) => game.openTab(_navTabs[i]),
-          height: 68,
-          backgroundColor: const Color(0xFF232D33),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            NavigationDestination(
-              icon: icon(Icons.shield_outlined, armoryDot),
-              selectedIcon: icon(Icons.shield, armoryDot),
-              label: 'Armory',
+        // The Road is part of Play.
+        final selected = tab == HomeTab.road ? HomeTab.play : tab;
+        Widget item(HomeTab t, IconData icon, String label, bool dot) =>
+            Expanded(
+              flex: t == HomeTab.play ? 5 : 4,
+              child: _NavTile(
+                icon: icon,
+                label: label,
+                dot: dot,
+                selected: selected == t,
+                center: t == HomeTab.play,
+                onTap: () => game.openTab(t),
+              ),
+            );
+        // Play is taller than the bar, so it pokes up above it.
+        return Stack(
+          children: [
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              top: 14,
+              child: ColoredBox(color: Palette.panel),
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.backpack_outlined),
-              selectedIcon: Icon(Icons.backpack),
-              label: 'Inventory',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.play_circle_outline, size: 30),
-              selectedIcon: Icon(Icons.play_circle, size: 30),
-              label: 'Play',
-            ),
-            NavigationDestination(
-              icon: icon(Icons.pets_outlined, companionDot),
-              selectedIcon: icon(Icons.pets, companionDot),
-              label: 'Allies',
-              tooltip: 'Companions',
-            ),
-            NavigationDestination(
-              icon: icon(Icons.account_tree_outlined, skillDot),
-              selectedIcon: icon(Icons.account_tree, skillDot),
-              label: 'Skills',
+            SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 88,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    item(HomeTab.armory, Icons.shield, 'Armory', armoryDot),
+                    item(HomeTab.inventory, Icons.backpack, 'Inventory', false),
+                    item(HomeTab.play, Icons.play_arrow_rounded, 'Play', false),
+                    item(
+                      HomeTab.companions,
+                      Icons.pets,
+                      'Allies',
+                      companionDot,
+                    ),
+                    item(
+                      HomeTab.skills,
+                      Icons.account_tree,
+                      'Skills',
+                      skillDot,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// One tab in the bottom bar.
+class _NavTile extends StatelessWidget {
+  const _NavTile({
+    required this.icon,
+    required this.label,
+    required this.dot,
+    required this.selected,
+    required this.center,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool dot;
+  final bool selected;
+
+  /// Play: taller, with a round yellow icon.
+  final bool center;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = selected;
+    final colors = lit
+        ? const [Color(0xFF7AD0FF), Color(0xFF3D93F5)]
+        : const [Color(0xFF2F5FD8), Color(0xFF2149B4)];
+    final iconWidget = center
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFE766), Color(0xFFFFB300)],
+              ),
+              border: Border.all(color: Palette.ink, width: 3),
+            ),
+            child: Icon(icon, color: Palette.ink, size: 28),
+          )
+        : Icon(
+            icon,
+            size: lit ? 30 : 26,
+            color: lit ? Colors.white : const Color(0xFFBFD3FF),
+            shadows: outlineShadows(width: 1.6, drop: 2),
+          );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: center ? 86 : (lit ? 74 : 70),
+          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: center && !lit
+                  ? const [Color(0xFF6FC8FF), Color(0xFF2A86F0)]
+                  : colors,
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            border: const Border(
+              top: BorderSide(color: Palette.ink, width: 3),
+              left: BorderSide(color: Palette.ink, width: 3),
+              right: BorderSide(color: Palette.ink, width: 3),
+            ),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  iconWidget,
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: displayStyle(
+                      center ? 16 : 13,
+                      outline: 1.4,
+                      drop: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ),
+              if (dot)
+                const Positioned(top: 4, right: 6, child: CountBadge('')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -268,7 +365,7 @@ class _TabIntro extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       child: Text(
         text,
-        style: TextStyle(fontSize: 14, height: 1.35, color: Colors.grey[400]),
+        style: TextStyle(fontSize: 14, height: 1.35, color: Palette.textSoft),
       ),
     );
   }
@@ -283,19 +380,19 @@ class _HomeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
+    return ChunkyButton(
+      label: label,
+      icon: Icons.home_rounded,
+      color: ChunkyColor.blue,
       onPressed: game.goHome,
-      icon: const Icon(Icons.home_outlined),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-      ),
-      label: Text(label, style: const TextStyle(fontSize: 18)),
+      height: 52,
+      fontSize: 20,
     );
   }
 }
 
 /// Picks the way to play at the top of the Play tab: Endless or the
-/// Challenge Road.
+/// Challenge Road. The picked side is a yellow 3D key.
 class _ModeSwitch extends StatelessWidget {
   const _ModeSwitch({required this.game, required this.road});
 
@@ -304,26 +401,76 @@ class _ModeSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget side(String label, IconData icon, bool picked, HomeTab target) =>
+        Expanded(
+          child: Semantics(
+            button: true,
+            selected: picked,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => game.openTab(target),
+              child: Container(
+                height: 42,
+                decoration: picked
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: Palette.ink, width: 3),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFFE766), Color(0xFFFFB300)],
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0xFFE58A00),
+                            offset: Offset(0, -4),
+                            spreadRadius: -3,
+                          ),
+                        ],
+                      )
+                    : null,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: picked
+                          ? const Color(0xFF3B1F00)
+                          : Palette.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: Fonts.display,
+                          fontSize: 17,
+                          color: picked
+                              ? const Color(0xFF3B1F00)
+                              : Palette.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
     return Container(
       constraints: const BoxConstraints(maxWidth: 420),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(
-            value: false,
-            icon: Icon(Icons.all_inclusive),
-            label: Text('Endless'),
-          ),
-          ButtonSegment(
-            value: true,
-            icon: Icon(Icons.flag),
-            label: Text('Challenge Road'),
-          ),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.all(4),
+      decoration: insetDecoration(radius: 18),
+      child: Row(
+        children: [
+          side('Endless', Icons.all_inclusive, !road, HomeTab.play),
+          const SizedBox(width: 4),
+          side('Challenge Road', Icons.flag, road, HomeTab.road),
         ],
-        selected: {road},
-        showSelectedIcon: false,
-        onSelectionChanged: (s) =>
-            game.openTab(s.first ? HomeTab.road : HomeTab.play),
       ),
     );
   }
@@ -366,7 +513,7 @@ class PlayTab extends StatelessWidget {
                     child: _LoadoutTile(
                       icon: Icons.pets,
                       color: active == null
-                          ? Colors.grey[500]!
+                          ? Palette.textMuted
                           : companionColor(active.role),
                       title: active?.name ?? 'No companion',
                       subtitle: active == null
@@ -415,7 +562,7 @@ class PlayTab extends StatelessWidget {
   }
 }
 
-/// Best stage, runs played, and the big Start run button.
+/// The hero, best stage, runs played, and the big Start run button.
 class _RunCard extends StatelessWidget {
   const _RunCard({required this.game});
 
@@ -424,52 +571,98 @@ class _RunCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = game.meta;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2C3A42),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF3D4F59)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const OutlinedText(
+          'Endless run',
+          size: 30,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Fight as deep as you can. Every run earns Shards.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: Palette.textSoft),
+        ),
+        const SizedBox(height: 6),
+        // A smaller hero on short screens keeps Start run in view.
+        HeroPortrait(
+          height: MediaQuery.sizeOf(context).height < 720 ? 110 : 200,
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: _BigStat('Best stage', '${meta.bestStage}')),
+            const SizedBox(width: 10),
+            Expanded(child: _BigStat('Runs', '${meta.runs}')),
+          ],
+        ),
+        const SizedBox(height: 16),
+        ChunkyButton(
+          label: 'Start run',
+          icon: Icons.play_arrow_rounded,
+          onPressed: game.startRun,
+          height: 70,
+          fontSize: 32,
+          radius: 22,
+        ),
+      ],
+    );
+  }
+}
+
+/// The hero knight standing on a soft glow.
+class HeroPortrait extends StatelessWidget {
+  const HeroPortrait({super.key, this.height = 200});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
         children: [
-          const Text(
-            'Endless run',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Fight as deep as you can. Every run earns Shards.',
-            style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: _BigStat('Best stage', '${meta.bestStage}')),
-              Expanded(child: _BigStat('Runs', '${meta.runs}')),
-            ],
-          ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: game.startRun,
-            icon: const Icon(Icons.play_arrow, size: 28),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(60),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFF8CDCFF).withValues(alpha: 0.5),
+                    const Color(0x008CDCFF),
+                  ],
+                  radius: 0.6,
+                ),
               ),
             ),
-            label: const Text(
-              'Start run',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+          Positioned(
+            bottom: 2,
+            child: Container(
+              width: height * 0.6,
+              height: 14,
+              decoration: BoxDecoration(
+                color: const Color(0x590E1A5C),
+                borderRadius: BorderRadius.circular(height),
+              ),
             ),
+          ),
+          Image.asset(
+            heroImage,
+            height: height - 6,
+            fit: BoxFit.contain,
+            semanticLabel: 'Your knight',
           ),
         ],
       ),
     );
   }
 }
+
+/// The hero's art, cut out on a transparent background.
+const heroImage = 'assets/images/hero_knight.png';
 
 class _BigStat extends StatelessWidget {
   const _BigStat(this.label, this.value);
@@ -479,15 +672,22 @@ class _BigStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
-        ),
-        Text(label, style: TextStyle(fontSize: 13, color: Colors.grey[400])),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: insetDecoration(),
+      child: Column(
+        children: [
+          OutlinedText(value, size: 26),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Palette.textMuted,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -501,15 +701,7 @@ class _SmallHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          letterSpacing: 1.2,
-          fontWeight: FontWeight.w800,
-          color: Colors.grey[500],
-        ),
-      ),
+      child: OutlinedText(text, size: 17),
     );
   }
 }
@@ -534,43 +726,60 @@ class _LoadoutTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFF263238),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 26),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: Colors.grey[400]),
-                    ),
-                  ],
+    return Container(
+      decoration: cardDecoration(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Palette.ink, width: 2.5),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: Colors.white,
+                    size: 22,
+                    shadows: outlineShadows(width: 1.2, drop: 1.5),
+                  ),
                 ),
-              ),
-              ?trailing,
-              Icon(Icons.chevron_right, color: Colors.grey[600]),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: displayStyle(16, outline: 1.4, drop: 1.5),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.textSoft,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ?trailing,
+                const Icon(Icons.chevron_right, color: Palette.textSoft),
+              ],
+            ),
           ),
         ),
       ),
@@ -584,39 +793,43 @@ class _HowToPlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFF263238),
-      borderRadius: BorderRadius.circular(16),
+    return Container(
+      decoration: cardDecoration(),
       clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: const Icon(Icons.help_outline),
-        title: const Text(
-          'How to play',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          Text(
-            '• Tap the monster as fast as you can. It hits back, and the '
-            'run ends when your HP runs out.\n'
-            '• Stages ending in 5 are rest stops. Every 10th stage is a '
-            'boss. A shop opens after both.\n'
-            '• Monsters have tricks (shells, stings, healing, splitting, '
-            'stealing): the line under the stage name says what.\n'
-            '• Bosses use special attacks. Read the yellow prompt: stop '
-            'tapping, tap fast, tap the weak spot or break the shield.\n'
-            '• Build a deck of 6 cards in the shop (choose well).\n'
-            '• Shops also sell one special ability. Tapping charges it; '
-            'tap its button (bottom right) when it says TAP!\n'
-            '• Every run earns Shards. Spend them on armor, companions '
-            'and skills to go deeper next time.\n'
-            '• Pause any time with the button at the top right.',
-            style: TextStyle(fontSize: 14, height: 1.5),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          leading: const Icon(Icons.help_outline, color: Colors.white),
+          iconColor: Colors.white,
+          collapsedIconColor: Colors.white,
+          title: Text(
+            'How to play',
+            style: displayStyle(18, outline: 1.4, drop: 1.5),
           ),
-        ],
+          shape: const Border(),
+          collapsedShape: const Border(),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text(
+              '• Tap the monster as fast as you can. It hits back, and the '
+              'run ends when your HP runs out.\n'
+              '• Stages ending in 5 are rest stops. Every 10th stage is a '
+              'boss. A shop opens after both.\n'
+              '• Monsters have tricks (shells, stings, healing, splitting, '
+              'stealing): the line under the stage name says what.\n'
+              '• Bosses use special attacks. Read the yellow prompt: stop '
+              'tapping, tap fast, tap the weak spot or break the shield.\n'
+              '• Build a deck of 6 cards in the shop (choose well).\n'
+              '• Shops also sell one special ability. Tapping charges it; '
+              'tap its button (bottom right) when it says TAP!\n'
+              '• Every run earns Shards. Spend them on armor, companions '
+              'and skills to go deeper next time.\n'
+              '• Pause any time with the button at the top right.',
+              style: TextStyle(fontSize: 14, height: 1.5),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -634,11 +847,11 @@ class RunControlsOverlay extends StatelessWidget {
       child: Align(
         alignment: Alignment.topRight,
         child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: IconButton.filledTonal(
+          padding: const EdgeInsets.all(10),
+          child: ChunkyIconButton(
             onPressed: game.pauseRun,
             tooltip: 'Pause',
-            icon: const Icon(Icons.pause),
+            icon: Icons.pause_rounded,
           ),
         ),
       ),
@@ -665,7 +878,11 @@ class PauseOverlay extends StatelessWidget {
         children: [
           const Text(
             'Paused',
-            style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
+            style: TextStyle(
+              fontSize: 34,
+              fontFamily: Fonts.display,
+              shadows: kOutline,
+            ),
           ),
           const SizedBox(height: 6),
           if (run != null)
@@ -673,26 +890,24 @@ class PauseOverlay extends StatelessWidget {
               challenge == null
                   ? 'Stage ${run.stage}'
                   : '${challenge.name}, level ${run.stage}',
-              style: TextStyle(fontSize: 16, color: Colors.grey[400]),
+              style: TextStyle(fontSize: 16, color: Palette.textSoft),
             ),
           const SizedBox(height: 24),
-          FilledButton.icon(
+          ChunkyButton(
+            label: 'Resume',
+            icon: Icons.play_arrow_rounded,
             onPressed: game.resumeRun,
-            icon: const Icon(Icons.play_arrow),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-            ),
-            label: const Text('Resume', style: TextStyle(fontSize: 20)),
+            height: 58,
+            fontSize: 24,
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          ChunkyButton(
+            label: 'Give up',
+            icon: Icons.flag_rounded,
+            color: ChunkyColor.red,
             onPressed: game.giveUpRun,
-            icon: const Icon(Icons.flag_outlined),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              foregroundColor: const Color(0xFFFF8A80),
-            ),
-            label: const Text('Give up', style: TextStyle(fontSize: 18)),
+            height: 50,
+            fontSize: 20,
           ),
           const SizedBox(height: 10),
           Text(
@@ -701,7 +916,7 @@ class PauseOverlay extends StatelessWidget {
                       'stage you reached.'
                 : 'Giving up counts as a failed attempt.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 13, color: Palette.textSoft),
           ),
           const SizedBox(height: 16),
           Text(

@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 
 import '../logic/cards.dart';
 import '../logic/run.dart';
+import '../ui/style.dart';
 
 /// The special ability button, bottom right (0.17.0). A ring fills as taps
 /// and auto attacks charge the ability; once full it pulses and a tap
@@ -24,25 +25,31 @@ class AbilityButton extends PositionComponent with TapCallbacks {
 
   static final _nameText = TextPaint(
     style: const TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w900,
+      fontSize: 12,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFFFFF),
-      letterSpacing: 1,
+      letterSpacing: 0.5,
+      shadows: [
+        Shadow(color: Palette.ink, offset: Offset(1, 1)),
+        Shadow(color: Palette.ink, offset: Offset(-1, -1)),
+        Shadow(color: Palette.ink, offset: Offset(0, 2)),
+      ],
     ),
   );
   static final _readyText = TextPaint(
     style: const TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w900,
+      fontSize: 18,
+      fontFamily: Fonts.display,
       color: Color(0xFFFFFFFF),
-      shadows: [Shadow(blurRadius: 4, color: Color(0xFF000000))],
+      shadows: kOutline,
     ),
   );
   static final _pctText = TextPaint(
     style: const TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w900,
-      color: Color(0xFFCFD8DC),
+      fontSize: 17,
+      fontFamily: Fonts.display,
+      color: Color(0xFFFFFFFF),
+      shadows: kOutline,
     ),
   );
   static final _statusText = TextPaint(
@@ -88,24 +95,38 @@ class AbilityButton extends PositionComponent with TapCallbacks {
         Paint()..color = color.withValues(alpha: 0.35),
       );
     }
+    // Hard navy drop shadow and outline, then a glossy face.
+    canvas.drawCircle(
+      c + const Offset(0, 4),
+      r * pulse + 3,
+      Paint()..color = Palette.ink,
+    );
+    canvas.drawCircle(c, r * pulse + 3, Paint()..color = Palette.ink);
+    final face = Rect.fromCircle(center: c, radius: r * pulse);
     canvas.drawCircle(
       c,
       r * pulse,
       Paint()
-        ..color = ready ? color : const Color(0xFF37474F).withValues(alpha: 0.9),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: ready
+              ? [Color.lerp(color, const Color(0xFFFFFFFF), 0.35)!, color]
+              : const [Color(0xFF2F5FD8), Color(0xFF1A3590)],
+        ).createShader(face),
     );
     // Charge ring.
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
+      ..strokeWidth = 7
       ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(c, r, ring..color = const Color(0x66000000));
+    canvas.drawCircle(c, r - 5, ring..color = const Color(0x660E1640));
     canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r),
+      Rect.fromCircle(center: c, radius: r - 5),
       -pi / 2,
       2 * pi * run.abilityProgress,
       false,
-      ring..color = ready ? const Color(0xFFFFFFFF) : color,
+      ring..color = ready ? const Color(0xFFFFE766) : color,
     );
 
     _nameText.render(
