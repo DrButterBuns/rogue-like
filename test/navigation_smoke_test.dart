@@ -27,15 +27,15 @@ void main() {
     // Opens on Play, with every tab in the bar.
     expect(game.homeTab.value, HomeTab.play);
     expect(find.text('Start run'), findsOneWidget);
-    for (final label in ['Armory', 'Inventory', 'Play', 'Allies', 'Skills']) {
+    for (final label in ['Armory', 'Inventory', 'Play', 'Allies', 'Heroes']) {
       expect(find.text(label), findsWidgets);
     }
     expect(find.text('Road'), findsNothing);
 
-    await tester.tap(find.text('Skills'));
+    await tester.tap(find.text('Heroes'));
     await tester.pump();
     expect(game.homeTab.value, HomeTab.skills);
-    expect(find.text('Skill Tree'), findsOneWidget);
+    expect(find.text('Heroes'), findsNWidgets(2));
     expect(find.text('Start run'), findsNothing);
 
     // The Road is the second mode on Play; the bar keeps Play selected.

@@ -85,12 +85,14 @@ void main() {
     expect(c10, inInclusiveRange(5, 14));
     // The second half of the road takes longer than the first.
     expect(c20 - c10, greaterThan(c10));
-    final tree = medianDay((c) => c.skillDay[SkillCatalog.all.length] ?? 999);
+    final tree = medianDay(
+      (c) => c.skillDay[SkillCatalog.knight.length] ?? 999,
+    );
     expect(tree, inInclusiveRange(21, 50));
     // Not everything in a week.
     for (final m in atDay[7]!) {
       expect(m.challengesBeaten, lessThan(13));
-      expect(m.skills.length, lessThan(SkillCatalog.all.length * 0.75));
+      expect(m.skills.length, lessThan(SkillCatalog.knight.length * 0.75));
     }
   });
 

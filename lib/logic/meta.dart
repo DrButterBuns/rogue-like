@@ -10,6 +10,7 @@ import 'dart:math';
 import 'armor.dart';
 import 'challenges.dart';
 import 'companions.dart';
+import 'heroes.dart';
 import 'items.dart';
 import 'skills.dart';
 
@@ -94,6 +95,7 @@ class MetaProgress {
     this.upgradeRefund = 0,
     Map<int, int>? challengeStars,
     Map<String, int>? items,
+    this._hero = HeroCatalog.knight,
   }) : _challengeStars = {...?challengeStars},
        _items = {...?items},
        _armor = {...armor},
@@ -167,6 +169,7 @@ class MetaProgress {
       ],
       challengeStars: challengeStars,
       items: items,
+      hero: HeroCatalog.byId('${json['hero']}') ?? HeroCatalog.knight,
     );
   }
 
@@ -380,22 +383,48 @@ class MetaProgress {
     return c == null ? null : ActiveCompanion(c, companionLevel(c));
   }
 
-  /// Skill tree nodes owned.
+  // ---- Heroes (0.20.0) ----
+
+  HeroDef _hero;
+
+  /// The hero picked for the next run. Their tree is the one that counts.
+  HeroDef get hero => _hero;
+
+  /// True once [h] can be played.
+  bool heroUnlocked(HeroDef h) => bestStage >= h.unlockStage;
+
+  /// Picks [h] for the next runs. False if it is still locked.
+  bool selectHero(HeroDef h) {
+    if (!heroUnlocked(h)) return false;
+    _hero = h;
+    return true;
+  }
+
+  /// Skill tree nodes owned, across every hero.
   final Set<SkillNode> _skills;
 
   bool ownsSkill(SkillNode n) => _skills.contains(n);
 
-  /// Nodes owned, in catalog order.
+  /// Nodes owned, in catalog order, across every hero.
   List<SkillNode> get skills => [
     for (final n in SkillCatalog.all)
       if (_skills.contains(n)) n,
   ];
 
-  /// Shards spent on the nodes owned (what a respec gives back).
-  int get skillShardsSpent => _skills.fold(0, (sum, n) => sum + n.cost);
+  /// Nodes owned in [h]'s tree (the picked hero's by default).
+  List<SkillNode> skillsOf([HeroDef? h]) => [
+    for (final n in (h ?? _hero).nodes)
+      if (_skills.contains(n)) n,
+  ];
+
+  /// Shards spent on [h]'s tree (what its respec gives back).
+  int skillShardsSpent([HeroDef? h]) =>
+      skillsOf(h).fold(0, (sum, n) => sum + n.cost);
 
   SkillState skillState(SkillNode n) {
     if (ownsSkill(n)) return SkillState.owned;
+    final h = HeroCatalog.byId(n.heroId);
+    if (h != null && !heroUnlocked(h)) return SkillState.heroLocked;
     final previous = SkillCatalog.branch(n.branch)
         .where((p) => p.tier < n.tier);
     if (!previous.every(ownsSkill)) return SkillState.needsPrevious;
@@ -412,11 +441,14 @@ class MetaProgress {
     return true;
   }
 
-  /// Gives back every node for its full cost. Returns the Shards refunded.
-  int respecSkills() {
-    final refund = skillShardsSpent;
+  /// Gives back every node of [h]'s tree (the picked hero's by default)
+  /// for its full cost. Other heroes keep theirs. Returns the Shards
+  /// refunded.
+  int respecSkills([HeroDef? h]) {
+    final nodes = skillsOf(h);
+    final refund = nodes.fold(0, (sum, n) => sum + n.cost);
     shards += refund;
-    _skills.clear();
+    _skills.removeAll(nodes);
     return refund;
   }
 
@@ -524,17 +556,20 @@ class MetaProgress {
     return earned;
   }
 
-  SkillBonuses get skillBonuses => SkillBonuses.of(_skills);
+  /// The picked hero's built-in stats plus the nodes owned in their tree.
+  /// Other heroes' nodes do nothing until that hero is picked.
+  SkillBonuses get skillBonuses =>
+      SkillBonuses.of([?_hero.innate, ...skillsOf()]);
 
   MetaBonuses get bonuses {
     final skills = skillBonuses;
     var damage = skills.damageBonus, crit = skills.critChanceBonus;
-    var slow = 0.0, goldBonus = 0.0;
+    var slow = skills.attackSlow, goldBonus = 0.0;
     var startGold = skills.startingGold, revives = skills.revives;
     var maxHp = skills.maxHpBonus;
     var autoSpeed = skills.autoAttackSpeed;
     var reduction = skills.damageReduction, heal = skills.healOnKill;
-    var critMult = skills.critMultiplierBonus, boss = 0.0;
+    var critMult = skills.critMultiplierBonus, boss = skills.bossDamageBonus;
     for (final a in _equipped.values) {
       reduction += a.damageReduction;
       heal += a.healOnKill;
@@ -575,6 +610,7 @@ class MetaProgress {
     'companions': {..._companionLevels},
     if (_active != null) 'activeCompanion': _active!.id,
     'skills': [for (final n in skills) n.id],
+    'hero': _hero.id,
     'challenges': {
       for (final e in _challengeStars.entries) '${e.key}': e.value,
     },

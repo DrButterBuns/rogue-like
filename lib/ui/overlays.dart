@@ -9,6 +9,7 @@ import '../logic/armor.dart';
 import '../logic/cards.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
+import '../logic/heroes.dart';
 import '../logic/items.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
@@ -33,7 +34,7 @@ class RunOverOverlay extends StatelessWidget {
     final newBest = game.lastRunWasBest;
     return _Panel(
       children: [
-        const HeroPortrait(height: 120),
+        HeroPortrait(hero: game.meta.hero, height: 120),
         const SizedBox(height: 4),
         const Text(
           'Run over',
@@ -324,6 +325,15 @@ Color _branchColor(SkillBranch b) => switch (b) {
   SkillBranch.beastmaster => const Color(0xFF4FC3F7),
   SkillBranch.tactician => const Color(0xFFBA68C8),
   SkillBranch.wanderer => const Color(0xFFA1887F),
+  SkillBranch.marksman => const Color(0xFFFFCA28),
+  SkillBranch.trapper => const Color(0xFFA1887F),
+  SkillBranch.windrunner => const Color(0xFF9CCC65),
+  SkillBranch.fury => const Color(0xFFFF7043),
+  SkillBranch.bloodthirst => const Color(0xFFEF5350),
+  SkillBranch.juggernaut => const Color(0xFF90A4AE),
+  SkillBranch.pack => const Color(0xFF4FC3F7),
+  SkillBranch.wilds => const Color(0xFF81C784),
+  SkillBranch.spirit => const Color(0xFFBA68C8),
 };
 
 IconData _branchIcon(SkillBranch b) => switch (b) {
@@ -333,47 +343,225 @@ IconData _branchIcon(SkillBranch b) => switch (b) {
   SkillBranch.beastmaster => Icons.pets,
   SkillBranch.tactician => Icons.gps_fixed,
   SkillBranch.wanderer => Icons.explore,
+  SkillBranch.marksman => Icons.gps_fixed,
+  SkillBranch.trapper => Icons.lock_clock,
+  SkillBranch.windrunner => Icons.air,
+  SkillBranch.fury => Icons.local_fire_department,
+  SkillBranch.bloodthirst => Icons.water_drop,
+  SkillBranch.juggernaut => Icons.shield,
+  SkillBranch.pack => Icons.pets,
+  SkillBranch.wilds => Icons.forest,
+  SkillBranch.spirit => Icons.auto_awesome,
 };
 
-/// Skills tab: buy skill tree nodes with Shards, or respec for free.
-class SkillsTab extends StatelessWidget {
+/// Heroes tab (was Skills): pick the hero for the next run, then buy
+/// nodes in that hero's own skill tree with Shards, or respec it for free.
+class SkillsTab extends StatefulWidget {
   const SkillsTab({super.key, required this.game});
 
   final TapperGame game;
 
   @override
+  State<SkillsTab> createState() => _SkillsTabState();
+}
+
+class _SkillsTabState extends State<SkillsTab> {
+  /// The hero whose tree is shown. Starts on the picked hero; tapping a
+  /// locked hero previews their tree without picking them.
+  HeroDef? _viewing;
+
+  @override
   Widget build(BuildContext context) {
+    final game = widget.game;
     return _TabPage(
       child: ValueListenableBuilder(
         valueListenable: game.metaChanged,
         builder: (context, _, _) {
           final meta = game.meta;
-          final spent = meta.skillShardsSpent;
+          final hero = _viewing ?? meta.hero;
+          final unlocked = meta.heroUnlocked(hero);
+          final spent = meta.skillShardsSpent(hero);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro(
-                'Permanent skills, bought in order down each branch. '
-                'Deeper skills need a better best stage. '
-                'Respec any time for a full refund.',
+              Row(
+                children: [
+                  for (final h in HeroCatalog.all)
+                    Expanded(
+                      child: _HeroTile(
+                        hero: h,
+                        picked: meta.hero == h,
+                        viewing: hero == h,
+                        unlocked: meta.heroUnlocked(h),
+                        onTap: () {
+                          setState(() => _viewing = h);
+                          game.selectHero(h);
+                        },
+                      ),
+                    ),
+                ],
               ),
-              for (final b in SkillBranch.values)
+              const SizedBox(height: 10),
+              _HeroCard(hero: hero, unlocked: unlocked),
+              const SizedBox(height: 12),
+              for (final b in hero.branches)
                 _BranchCard(branch: b, meta: meta, onBuy: game.buySkill),
               const SizedBox(height: 4),
               OutlinedButton(
-                onPressed: spent > 0 ? game.respecSkills : null,
+                onPressed: spent > 0 ? () => game.respecSkills() : null,
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: Text(
-                  spent > 0 ? 'Respec (get $spent Shards back)' : 'Respec',
+                  spent > 0
+                      ? 'Respec ${hero.name} (get $spent Shards back)'
+                      : 'Respec',
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// One hero in the picker row: portrait, name, and a tick or a lock.
+class _HeroTile extends StatelessWidget {
+  const _HeroTile({
+    required this.hero,
+    required this.picked,
+    required this.viewing,
+    required this.unlocked,
+    required this.onTap,
+  });
+
+  final HeroDef hero;
+  final bool picked;
+  final bool viewing;
+  final bool unlocked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(hero.color);
+    return Semantics(
+      button: true,
+      selected: picked,
+      label: unlocked ? hero.name : '${hero.name}, locked',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+          decoration: BoxDecoration(
+            color: viewing ? const Color(0xFF2F5FD8) : const Color(0xFF2A4BC4),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: viewing ? color : const Color(0xFF1B2560),
+              width: viewing ? 3 : 2,
+            ),
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 58,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: unlocked ? 1 : 0.35,
+                      child: HeroImage(hero: hero, height: 58),
+                    ),
+                    if (!unlocked)
+                      const Icon(Icons.lock, size: 26, color: Colors.white),
+                    if (picked)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Icon(Icons.check_circle, size: 20, color: color),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                child: Text(
+                  hero.name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontFamily: Fonts.display,
+                    color: viewing ? color : null,
+                  ),
+                ),
+              ),
+              Text(
+                unlocked
+                    ? (picked ? 'Playing' : 'Tap to play')
+                    : 'Stage ${hero.unlockStage}',
+                style: const TextStyle(fontSize: 11, color: Palette.textSoft),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the shown hero does: title, perks, starting ability, and how to
+/// unlock them.
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.hero, required this.unlocked});
+
+  final HeroDef hero;
+  final bool unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(hero.color);
+    final sig = hero.signature;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A4BC4),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.8), width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${hero.name} · ${hero.title}',
+            style: TextStyle(
+              fontSize: 20,
+              fontFamily: Fonts.display,
+              color: color,
+              shadows: kOutline,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final p in hero.perks)
+            Text('• $p', style: const TextStyle(fontSize: 14)),
+          Text(
+            '• Starts with ${sig.name}: ${sig.description}',
+            style: const TextStyle(fontSize: 14),
+          ),
+          if (!unlocked)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Reach stage ${hero.unlockStage} to unlock.',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFFFE766),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

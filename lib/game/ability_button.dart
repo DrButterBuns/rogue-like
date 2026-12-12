@@ -155,7 +155,10 @@ class AbilityButton extends PositionComponent with TapCallbacks {
     final status = [
       if (run.isFrozen) 'Frozen ${run.frozenSeconds.ceil()}s',
       if (run.frenzyActive) 'Frenzy ${run.frenzySeconds.ceil()}s',
-      if (run.aegisLeft > 0) 'Aegis x${run.aegisLeft}',
+      if (run.rampageActive) 'Rampage ${run.rampageSeconds.ceil()}s',
+      if (run.aegisLeft > 0)
+        '${run.ability == Ability.shieldBash ? 'Block' : 'Aegis'} '
+            'x${run.aegisLeft}',
     ];
     if (status.isNotEmpty) {
       _statusText.render(
