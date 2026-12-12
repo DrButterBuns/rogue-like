@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/tapper_game.dart';
 import 'ui/overlays.dart';
-import 'version.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,51 +30,22 @@ class RogueLikeAppState extends State<RogueLikeApp> {
         brightness: Brightness.dark,
         colorSchemeSeed: const Color(0xFF7E57C2),
       ),
-      home: Scaffold(
-        body: Stack(
-          children: [
-            Positioned.fill(child: _game()),
-            // Build label, bottom left, above every screen.
-            Positioned(
-              left: 0,
-              bottom: 0,
-              child: SafeArea(
-                child: IgnorePointer(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                    child: Text(
-                      versionLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0x99FFFFFF),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      home: Scaffold(body: _game()),
     );
   }
 
   Widget _game() {
     return GameWidget<TapperGame>(
       game: game,
-      initialActiveOverlays: const [TapperGame.startOverlay],
+      initialActiveOverlays: const [TapperGame.homeOverlay],
       overlayBuilderMap: {
-        TapperGame.startOverlay: (context, game) => StartOverlay(game: game),
+        TapperGame.homeOverlay: (context, game) => HomeOverlay(game: game),
         TapperGame.runOverOverlay: (context, game) =>
             RunOverOverlay(game: game),
         TapperGame.shopOverlay: (context, game) => ShopOverlay(game: game),
-        TapperGame.armoryOverlay: (context, game) => ArmoryOverlay(game: game),
-        TapperGame.companionsOverlay: (context, game) =>
-            CompanionsOverlay(game: game),
-        TapperGame.skillTreeOverlay: (context, game) =>
-            SkillTreeOverlay(game: game),
-        TapperGame.challengeRoadOverlay: (context, game) =>
-            ChallengeRoadOverlay(game: game),
+        TapperGame.runControlsOverlay: (context, game) =>
+            RunControlsOverlay(game: game),
+        TapperGame.pauseOverlay: (context, game) => PauseOverlay(game: game),
         TapperGame.challengeOverOverlay: (context, game) =>
             ChallengeOverOverlay(game: game),
       },

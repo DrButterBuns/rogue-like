@@ -146,8 +146,9 @@ class Hud extends PositionComponent {
       _cardsText.render(
         canvas,
         '$cardCount card${cardCount == 1 ? '' : 's'}',
-        Vector2(w - 16, coin.dy),
-        anchor: Anchor.centerRight,
+        // Under the gold: the top right holds the pause button.
+        Vector2(coin.dx - 11, coin.dy + 24),
+        anchor: Anchor.centerLeft,
       );
     }
 

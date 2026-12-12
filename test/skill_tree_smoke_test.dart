@@ -30,10 +30,9 @@ void main() {
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
     await tester.pump();
-    expect(find.text('100 Shards'), findsOneWidget);
+    expect(shardsChip(100), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Skill Tree'));
-    await tester.tap(find.text('Skill Tree'));
+    await tester.tap(find.text('Skills'));
     await tester.pump();
     expect(find.text('Striker'), findsOneWidget);
     expect(find.text('Reach stage 10 to unlock'), findsNothing);
@@ -47,7 +46,7 @@ void main() {
     );
     await tester.tap(buy);
     await tester.pump();
-    expect(find.text('85 Shards'), findsOneWidget);
+    expect(shardsChip(85), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(
@@ -56,6 +55,9 @@ void main() {
     expect(saved.skills, [SkillCatalog.toughSkin]);
     expect(saved.companionLevel(saved.activeCompanion!), 2);
 
+    // Back to the Play tab to start.
+    await tester.tap(find.text('Play'));
+    await tester.pump();
     await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));
     await tester.pump();
@@ -69,3 +71,9 @@ void main() {
     }
   });
 }
+
+/// The Shards balance in the main menu's top bar.
+Finder shardsChip(int shards) => find.descendant(
+  of: find.byKey(const Key('shards')),
+  matching: find.text('$shards'),
+);

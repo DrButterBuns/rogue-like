@@ -1,0 +1,87 @@
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/game/tapper_game.dart';
+import 'package:rogue_like/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('bottom nav switches tabs; pause, resume, give up, go home', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'meta_progress_v1': jsonEncode({'shards': 30, 'bestStage': 4}),
+    });
+
+    await tester.pumpWidget(const RogueLikeApp());
+    await tester.pump();
+    await tester.pump();
+    final game = tester
+        .state<RogueLikeAppState>(find.byType(RogueLikeApp))
+        .game;
+
+    // Opens on Play, with every tab in the bar.
+    expect(game.homeTab.value, HomeTab.play);
+    expect(find.text('Start run'), findsOneWidget);
+    for (final label in ['Armory', 'Allies', 'Play', 'Skills', 'Road']) {
+      expect(find.text(label), findsWidgets);
+    }
+
+    await tester.tap(find.text('Skills'));
+    await tester.pump();
+    expect(game.homeTab.value, HomeTab.skills);
+    expect(find.text('Skill Tree'), findsOneWidget);
+    expect(find.text('Start run'), findsNothing);
+
+    await tester.tap(find.text('Road'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Challenge Road'), findsOneWidget);
+
+    // The loadout tile on Play jumps to the Companions tab.
+    await tester.tap(find.text('Play').last);
+    await tester.pump();
+    await tester.tap(find.text('No companion'));
+    await tester.pump();
+    expect(game.homeTab.value, HomeTab.companions);
+
+    // Start a run: the menu goes, the pause button comes.
+    await tester.tap(find.text('Play').last);
+    await tester.pump();
+    await tester.tap(find.text('Start run'));
+    await tester.pump();
+    expect(game.overlays.isActive(TapperGame.homeOverlay), isFalse);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pump();
+    expect(find.text('Paused'), findsOneWidget);
+    expect(game.paused, isTrue);
+
+    await tester.tap(find.text('Resume'));
+    await tester.pump();
+    expect(find.text('Paused'), findsNothing);
+    expect(game.paused, isFalse);
+
+    // Giving up pays out like a defeat.
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pump();
+    await tester.tap(find.text('Give up'));
+    await tester.pump();
+    expect(find.text('Run over'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsNothing);
+    expect(game.meta.runs, 1);
+
+    await tester.ensureVisible(find.text('Home'));
+    await tester.tap(find.text('Home'));
+    await tester.pump();
+    expect(find.text('Run over'), findsNothing);
+    expect(game.homeTab.value, HomeTab.play);
+    expect(game.run, isNull);
+    expect(find.text('Start run'), findsOneWidget);
+  });
+}
