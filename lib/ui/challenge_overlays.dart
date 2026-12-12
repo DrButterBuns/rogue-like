@@ -81,9 +81,10 @@ class _RoadTabState extends State<RoadTab> {
         children: [
           const SizedBox(height: 4),
           Text(
-            '${ChallengeDef.levels} levels each, boss on the last. '
-            'Beat one to open the next. Each is much harder than the '
-            'one before, so gear up between them.',
+            '${ChallengeDef.levels} monsters each: rest stops on 5, 15 '
+            'and 25, bosses on 10, 20 and 30. Beat one to open the next. '
+            'Each is much harder than the one before, so gear up between '
+            'them.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: Colors.grey[400]),
           ),
@@ -107,7 +108,8 @@ class _RoadTabState extends State<RoadTab> {
             next == null
                 ? 'Every star prize claimed!'
                 : 'At ${next.stars} stars: free '
-                      '${_chestList(next.chests)}',
+                      '${_chestList(next.chests)}'
+                      '${next.potions > 0 ? ' + Energy Potion' : ''}',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: Colors.grey[400]),
           ),
@@ -152,7 +154,7 @@ class _StarRules extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          rule(1, 'Beat the boss on level ${ChallengeDef.levels}.'),
+          rule(1, 'Beat all ${ChallengeDef.levels} monsters.'),
           rule(
             2,
             '...and finish with at least '
@@ -196,6 +198,9 @@ class _ChallengeTile extends StatelessWidget {
     final cleared = stars > 0;
     final threeStars = stars == 3;
     final from = c.stageOffset + 1;
+    final potionText = c.firstClearPotions > 0
+        ? ' + ${c.firstClearPotions} Energy Potion'
+        : '';
     return Opacity(
       opacity: unlocked ? 1 : 0.5,
       child: Container(
@@ -227,8 +232,8 @@ class _ChallengeTile extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    'Monsters like stages $from-${from + ChallengeDef.levels - 1}'
-                    '${c.isGate ? ' · Gate' : ''}',
+                    '${ChallengeDef.levels} monsters like stages '
+                    '$from-${c.toughestStage}${c.isGate ? ' · Gate' : ''}',
                     style: TextStyle(fontSize: 12, color: Colors.grey[400]),
                   ),
                   for (final m in c.modifiers)
@@ -239,7 +244,8 @@ class _ChallengeTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'First clear: ${_chestList(c.firstClearChests)} + '
-                    '${c.firstClearShards} Shards${cleared ? ' (claimed)' : ''}',
+                    '${c.firstClearShards} Shards$potionText'
+                    '${cleared ? ' (claimed)' : ''}',
                     style: TextStyle(
                       fontSize: 12,
                       color: cleared ? Colors.grey[500] : _shardColor,
@@ -374,6 +380,19 @@ class ChallengeOverOverlay extends StatelessWidget {
         ),
         if (outcome.firstClear)
           _Stat('First clear prize', '+${c.firstClearShards}'),
+        if (outcome.prizePotions > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '+${outcome.prizePotions} Energy Potion! (in your Inventory)',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: armorColor(ItemCatalog.energyPotion.rarity),
+              ),
+            ),
+          ),
         if (outcome.firstThreeStars)
           _Stat('3-star prize', '+${c.threeStarShards}'),
         _Stat('Run payout', '+${outcome.runShards}'),
@@ -381,7 +400,8 @@ class ChallengeOverOverlay extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '${m.stars} stars reached: ${_chestList(m.chests)}!',
+              '${m.stars} stars reached: ${_chestList(m.chests)}'
+              '${m.potions > 0 ? ' + Energy Potion' : ''}!',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 15,

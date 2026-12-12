@@ -10,6 +10,7 @@ import 'dart:math';
 import 'armor.dart';
 import 'challenges.dart';
 import 'companions.dart';
+import 'items.dart';
 import 'skills.dart';
 
 /// Shards paid out when a run ends.
@@ -92,7 +93,9 @@ class MetaProgress {
     Iterable<SkillNode> skills = const [],
     this.upgradeRefund = 0,
     Map<int, int>? challengeStars,
+    Map<String, int>? items,
   }) : _challengeStars = {...?challengeStars},
+       _items = {...?items},
        _armor = {...armor},
        _skills = {...skills},
        _companionLevels = {...?companionLevels} {
@@ -136,6 +139,14 @@ class MetaProgress {
         }
       });
     }
+    final items = <String, int>{};
+    final rawItems = json['items'];
+    if (rawItems is Map) {
+      rawItems.forEach((k, v) {
+        final def = ItemCatalog.byId('$k');
+        if (def != null && v is num && v >= 1) items[def.id] = v.toInt();
+      });
+    }
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
     return MetaProgress(
@@ -155,6 +166,7 @@ class MetaProgress {
           for (final id in rawSkills) ?SkillCatalog.byId('$id'),
       ],
       challengeStars: challengeStars,
+      items: items,
     );
   }
 
@@ -196,6 +208,37 @@ class MetaProgress {
 
   /// Takes off whatever is in [slot].
   void unequip(ArmorSlot slot) => _equipped.remove(slot);
+
+  /// Stackable items owned (item id -> count, missing = none).
+  final Map<String, int> _items;
+
+  /// How many of [item] are owned.
+  int itemCount(ItemDef item) => _items[item.id] ?? 0;
+
+  /// Adds [count] of [item] to the inventory.
+  void addItem(ItemDef item, [int count = 1]) {
+    if (count <= 0) return;
+    _items[item.id] = itemCount(item) + count;
+  }
+
+  /// Items owned at least once, in catalog order.
+  List<ItemDef> get items => [
+    for (final i in ItemCatalog.all)
+      if (itemCount(i) > 0) i,
+  ];
+
+  /// Uses one [item]. Returns false if none is owned or it can't be used
+  /// yet (the Energy Potion waits for the energy system).
+  bool useItem(ItemDef item) {
+    if (!item.usable || itemCount(item) <= 0) return false;
+    final left = itemCount(item) - 1;
+    if (left == 0) {
+      _items.remove(item.id);
+    } else {
+      _items[item.id] = left;
+    }
+    return true;
+  }
 
   bool canBuyChest(ChestDef c) => c.cost <= shards;
 
@@ -250,9 +293,14 @@ class MetaProgress {
       if (wear) _equipped[a.slot] = a;
       drops.add(ChestDrop(armor: a, isNew: true, equipped: false, salvage: 0));
     }
+    final potions =
+        chest.potionChance > 0 && random.nextDouble() < chest.potionChance
+        ? 1
+        : 0;
+    addItem(ItemCatalog.energyPotion, potions);
     // A later piece from the same chest may have replaced an earlier one,
     // so mark what is worn once everything is out.
-    return ChestOpening(chest, [
+    return ChestOpening(chest, potions: potions, [
       for (final d in drops)
         d.isNew
             ? ChestDrop(
@@ -417,7 +465,7 @@ class MetaProgress {
     );
     final before = challengeStars(challenge);
     final totalBefore = totalStars;
-    var prizeShards = 0;
+    var prizeShards = 0, prizePotions = 0;
     final chests = <ChestDef>[];
     var firstClear = false, firstThreeStars = false;
     if (stars > before) {
@@ -425,6 +473,7 @@ class MetaProgress {
       if (before == 0) {
         firstClear = true;
         prizeShards += challenge.firstClearShards;
+        prizePotions += challenge.firstClearPotions;
         chests.addAll(challenge.firstClearChests);
       }
       if (stars == 3) {
@@ -438,8 +487,10 @@ class MetaProgress {
     ];
     for (final m in milestones) {
       chests.addAll(m.chests);
+      prizePotions += m.potions;
     }
     shards += prizeShards;
+    addItem(ItemCatalog.energyPotion, prizePotions);
     return ChallengeOutcome(
       challenge: challenge,
       won: won,
@@ -450,6 +501,7 @@ class MetaProgress {
       firstClear: firstClear,
       firstThreeStars: firstThreeStars,
       milestones: milestones,
+      prizePotions: prizePotions,
       openings: [for (final c in chests) _openFree(c, random)],
     );
   }
@@ -526,6 +578,7 @@ class MetaProgress {
     'challenges': {
       for (final e in _challengeStars.entries) '${e.key}': e.value,
     },
+    if (_items.isNotEmpty) 'items': {..._items},
   };
 }
 
@@ -542,6 +595,7 @@ class ChallengeOutcome {
     required this.firstThreeStars,
     required this.milestones,
     required this.openings,
+    this.prizePotions = 0,
   });
 
   final ChallengeDef challenge;
@@ -566,6 +620,14 @@ class ChallengeOutcome {
 
   /// Prize chests, already opened.
   final List<ChestOpening> openings;
+
+  /// Energy Potions won as prizes (first clear of a gate, star
+  /// milestones). Potions found in [openings] are counted there.
+  final int prizePotions;
+
+  /// Every Energy Potion this attempt added to the inventory.
+  int get totalPotions =>
+      prizePotions + openings.fold(0, (sum, o) => sum + o.potions);
 
   int get totalShards =>
       runShards + prizeShards + openings.fold(0, (sum, o) => sum + o.salvage);

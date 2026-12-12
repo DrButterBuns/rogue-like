@@ -1,5 +1,6 @@
 /// Challenge Road: a second mode next to the endless run. 20 hand-made
-/// challenges of 10 levels each (rest stop on level 5, boss on level 10).
+/// challenges of 30 levels each (0.16.0, was 10): rest stops on levels 5,
+/// 15 and 25, bosses on 10, 20 and 30.
 /// Each one is clearly harder than the last and pays a one-time prize for
 /// the first clear and for the first 3-star clear.
 ///
@@ -20,7 +21,11 @@ enum ChallengeModifier {
   tyrant('Tyrant', 'The boss has double HP.'),
   leanPurse('Lean Purse', 'Monsters drop half the gold.'),
   fragile('Fragile', 'You have 30% less max HP.'),
-  noRest('No Rest', 'Level 5 is a fight: no rest stop and no shop.'),
+  noRest(
+    'No Rest',
+    'No rest stops: levels 5, 15 and 25 are fights. Shops open only after '
+        'bosses.',
+  ),
   alone('Alone', 'Your companion stays home.'),
   heavyArms('Heavy Arms', 'Your auto attack is 50% slower.'),
   dullBlades(
@@ -45,7 +50,7 @@ enum ChallengeModifier {
     tyrant => balance.copyWith(bossHpMultiplier: balance.bossHpMultiplier * 2),
     leanPurse => balance.copyWith(baseGold: balance.baseGold * 0.5),
     fragile => balance.copyWith(playerBaseHp: balance.playerBaseHp * 0.7),
-    noRest => balance.copyWith(surpriseEvery: 0, shopEvery: 0),
+    noRest => balance.copyWith(surpriseEvery: 0, shopEvery: balance.bossEvery),
     alone => balance,
     heavyArms => balance.copyWith(
       autoAttackSeconds: balance.autoAttackSeconds * 1.5,
@@ -63,6 +68,7 @@ class ChallengeDef {
     required this.firstClearChests,
     required this.firstClearShards,
     required this.threeStarShards,
+    this.firstClearPotions = 0,
     this.modifiers = const [],
   });
 
@@ -71,8 +77,11 @@ class ChallengeDef {
   final String name;
 
   /// How many endless-run stages tougher its monsters are: level 1 hits as
-  /// hard and has as much HP as stage 1 + [stageOffset] would (level 10 is
-  /// still a boss, level 5 still a rest stop).
+  /// hard and has as much HP as stage 1 + [stageOffset] would. Monsters
+  /// then grow a third as fast per level as they do per endless stage
+  /// ([levelGrowth]), so level 30 is about as tough as stage
+  /// [stageOffset] + 11 (and every 10th level is still a boss, levels 5,
+  /// 15 and 25 still rest stops).
   final int stageOffset;
 
   /// Chests opened for free the first time it is beaten.
@@ -81,17 +90,29 @@ class ChallengeDef {
 
   /// Paid the first time it is beaten with 3 stars.
   final int threeStarShards;
+
+  /// Energy Potions for the first clear (gate challenges).
+  final int firstClearPotions;
   final List<ChallengeModifier> modifiers;
 
   /// Levels in every challenge. The last one is a boss.
-  static const levels = 10;
+  static const levels = 30;
+
+  /// How much one level counts toward monster growth, against one endless
+  /// stage (see [Balance.stageGrowthScale]).
+  static const levelGrowth = 1 / 3;
+
+  /// The endless stage the last level's monsters are as tough as.
+  int get toughestStage =>
+      (1 + stageOffset + (levels - 1) * levelGrowth).round();
 
   /// 2nd star: end the challenge with at least this share of max HP.
   static const hpStarShare = 0.5;
 
   /// 3rd star: beat it within this many seconds of fighting (shop time
-  /// doesn't count).
-  static const parSeconds = 90;
+  /// doesn't count). 0.16.0: 3:30 for 30 levels (was 1:30 for 10), checked
+  /// with the pacing simulator (tool/road_stars.dart).
+  static const parSeconds = 210;
 
   /// True on gate challenges (every 5th), which pay double chests.
   bool get isGate => number % 5 == 0;
@@ -99,6 +120,7 @@ class ChallengeDef {
   /// The rules for a run of this challenge.
   Balance get balance {
     var b = Balance.standard.copyWith(
+      stageGrowthScale: levelGrowth,
       monsterHpScale: pow(
         Balance.standard.hpGrowthPerStage,
         stageOffset,
@@ -136,9 +158,12 @@ class ChallengeDef {
 
 /// A reward for reaching a total number of stars across the road.
 class StarMilestone {
-  const StarMilestone(this.stars, this.chests);
+  const StarMilestone(this.stars, this.chests, {this.potions = 0});
   final int stars;
   final List<ChestDef> chests;
+
+  /// Energy Potions paid with it.
+  final int potions;
 }
 
 class ChallengeCatalog {
@@ -150,25 +175,25 @@ class ChallengeCatalog {
   /// challenge with harsh twists (No Rest, Alone).
   static const offsets = [
     0,
-    1,
-    2,
-    2,
-    1,
-    5,
-    5,
+    3,
+    4,
     6,
-    7,
     5,
+    7,
     8,
     9,
-    9,
-    9,
+    10,
     9,
     12,
-    13,
     11,
-    14,
+    12,
     13,
+    14,
+    15,
+    16,
+    16,
+    17,
+    16,
   ];
 
   /// The day a 45-minute-a-day model player should first beat each
@@ -266,6 +291,7 @@ class ChallengeCatalog {
         firstClearChests: [chestFor(n), if (n % 5 == 0) chestFor(n)],
         firstClearShards: 20 + 8 * (n - 1),
         threeStarShards: 10 + 4 * (n - 1),
+        firstClearPotions: n % 5 == 0 ? 1 : 0,
         modifiers: _modifiers[n - 1],
       ),
   ];
@@ -284,10 +310,10 @@ class ChallengeCatalog {
   static const milestones = <StarMilestone>[
     StarMilestone(10, [ChestCatalog.iron]),
     StarMilestone(20, [ChestCatalog.golden]),
-    StarMilestone(30, [ChestCatalog.golden]),
+    StarMilestone(30, [ChestCatalog.golden], potions: 1),
     StarMilestone(40, [ChestCatalog.royal]),
     StarMilestone(50, [ChestCatalog.royal]),
-    StarMilestone(60, [ChestCatalog.royal, ChestCatalog.royal]),
+    StarMilestone(60, [ChestCatalog.royal, ChestCatalog.royal], potions: 1),
   ];
 
   /// The next milestone above [stars], or null if all are reached.

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/game/tapper_game.dart';
 import 'package:rogue_like/logic/challenges.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/main.dart';
@@ -23,9 +24,12 @@ void main() {
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
 
-    await tester.tap(find.text('Road'));
+    // The Road is a mode on the Play tab, not a tab of its own.
+    expect(find.text('Road'), findsNothing);
+    await tester.tap(find.text('Challenge Road'));
     await tester.pump();
     await tester.pump();
+    expect(game.homeTab.value, HomeTab.road);
     expect(find.text('0 / 60 stars'), findsOneWidget);
     expect(find.text('1. Old Mill Road'), findsOneWidget);
     // The tile's Play button (the nav bar's Play tab comes after it).
@@ -35,7 +39,7 @@ void main() {
     await tester.tap(play);
     await tester.pump();
     expect(game.challenge, ChallengeCatalog.all.first);
-    expect(game.run!.finalStage, 10);
+    expect(game.run!.finalStage, 30);
 
     // Win fast: tap through every level, skipping the rest stop shop.
     final run = game.run!;

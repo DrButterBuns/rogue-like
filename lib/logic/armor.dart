@@ -625,6 +625,7 @@ class ChestDef {
     required this.cost,
     required this.items,
     required this.odds,
+    this.potionChance = 0,
   });
 
   final String id;
@@ -636,6 +637,10 @@ class ChestDef {
 
   /// Chance of each rarity per item. Rarities not listed can't drop.
   final Map<ArmorRarity, double> odds;
+
+  /// Chance that an Energy Potion is in the chest as well as its armor
+  /// (0.16.0). Only the better chests have one.
+  final double potionChance;
 
   /// Best rarity this chest can hold.
   ArmorRarity get bestRarity =>
@@ -698,6 +703,7 @@ class ChestCatalog {
       ArmorRarity.rare: 0.22,
       ArmorRarity.epic: 0.08,
     },
+    potionChance: 0.04,
   );
 
   static const royal = ChestDef(
@@ -712,6 +718,7 @@ class ChestCatalog {
       ArmorRarity.epic: 0.15,
       ArmorRarity.legendary: 0.05,
     },
+    potionChance: 0.10,
   );
 
   static const all = <ChestDef>[wooden, iron, golden, royal];
@@ -741,10 +748,13 @@ class ChestDrop {
 
 /// What came out of a chest.
 class ChestOpening {
-  const ChestOpening(this.chest, this.drops);
+  const ChestOpening(this.chest, this.drops, {this.potions = 0});
 
   final ChestDef chest;
   final List<ChestDrop> drops;
+
+  /// Energy Potions found in it (0 or 1).
+  final int potions;
 
   int get salvage => drops.fold(0, (s, d) => s + d.salvage);
 }

@@ -4,8 +4,9 @@ part of 'overlays.dart';
 /// the tab's page, and a bottom navigation bar.
 ///
 /// Play sits in the middle of the bar (the thumb's resting spot), with
-/// the gear tabs (Armory, Companions) on the left and the progress tabs
-/// (Skills, Road) on the right.
+/// the gear tabs (Armory, Inventory) on the left and Companions and Skills
+/// on the right. Challenge Road is a mode inside Play (0.16.0), so it has
+/// no button of its own.
 class HomeOverlay extends StatelessWidget {
   const HomeOverlay({super.key, required this.game});
 
@@ -31,12 +32,17 @@ class HomeOverlay extends StatelessWidget {
                 bottom: false,
                 child: _TopBar(game: game, tab: tab),
               ),
+              // Endless or Road: pinned, so it stays put while the page
+              // scrolls.
+              if (tab == HomeTab.play || tab == HomeTab.road)
+                _ModeSwitch(game: game, road: tab == HomeTab.road),
               Expanded(
                 child: KeyedSubtree(
                   key: ValueKey(tab),
                   child: switch (tab) {
                     HomeTab.play => PlayTab(game: game),
                     HomeTab.armory => ArmoryTab(game: game),
+                    HomeTab.inventory => InventoryTab(game: game),
                     HomeTab.companions => CompanionsTab(game: game),
                     HomeTab.skills => SkillsTab(game: game),
                     HomeTab.road => RoadTab(game: game),
@@ -55,6 +61,7 @@ class HomeOverlay extends StatelessWidget {
 String _tabTitle(HomeTab tab) => switch (tab) {
   HomeTab.play => 'Roguelike Tapper',
   HomeTab.armory => 'Armory',
+  HomeTab.inventory => 'Inventory',
   HomeTab.companions => 'Companions',
   HomeTab.skills => 'Skill Tree',
   HomeTab.road => 'Challenge Road',
@@ -156,6 +163,15 @@ class _Chip extends StatelessWidget {
   }
 }
 
+/// The tabs in the bottom bar, left to right.
+const _navTabs = [
+  HomeTab.armory,
+  HomeTab.inventory,
+  HomeTab.play,
+  HomeTab.companions,
+  HomeTab.skills,
+];
+
 class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.game, required this.tab});
 
@@ -177,8 +193,11 @@ class _BottomNav extends StatelessWidget {
         Widget icon(IconData data, bool dot) =>
             Badge(isLabelVisible: dot, smallSize: 8, child: Icon(data));
         return NavigationBar(
-          selectedIndex: tab.index,
-          onDestinationSelected: (i) => game.openTab(HomeTab.values[i]),
+          // The Road is part of Play.
+          selectedIndex: _navTabs.indexOf(
+            tab == HomeTab.road ? HomeTab.play : tab,
+          ),
+          onDestinationSelected: (i) => game.openTab(_navTabs[i]),
           height: 68,
           backgroundColor: const Color(0xFF232D33),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -188,11 +207,10 @@ class _BottomNav extends StatelessWidget {
               selectedIcon: icon(Icons.shield, armoryDot),
               label: 'Armory',
             ),
-            NavigationDestination(
-              icon: icon(Icons.pets_outlined, companionDot),
-              selectedIcon: icon(Icons.pets, companionDot),
-              label: 'Allies',
-              tooltip: 'Companions',
+            const NavigationDestination(
+              icon: Icon(Icons.backpack_outlined),
+              selectedIcon: Icon(Icons.backpack),
+              label: 'Inventory',
             ),
             const NavigationDestination(
               icon: Icon(Icons.play_circle_outline, size: 30),
@@ -200,14 +218,15 @@ class _BottomNav extends StatelessWidget {
               label: 'Play',
             ),
             NavigationDestination(
+              icon: icon(Icons.pets_outlined, companionDot),
+              selectedIcon: icon(Icons.pets, companionDot),
+              label: 'Allies',
+              tooltip: 'Companions',
+            ),
+            NavigationDestination(
               icon: icon(Icons.account_tree_outlined, skillDot),
               selectedIcon: icon(Icons.account_tree, skillDot),
               label: 'Skills',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.flag_outlined),
-              selectedIcon: Icon(Icons.flag),
-              label: 'Road',
             ),
           ],
         );
@@ -275,6 +294,41 @@ class _HomeButton extends StatelessWidget {
   }
 }
 
+/// Picks the way to play at the top of the Play tab: Endless or the
+/// Challenge Road.
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.game, required this.road});
+
+  final TapperGame game;
+  final bool road;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(
+            value: false,
+            icon: Icon(Icons.all_inclusive),
+            label: Text('Endless'),
+          ),
+          ButtonSegment(
+            value: true,
+            icon: Icon(Icons.flag),
+            label: Text('Challenge Road'),
+          ),
+        ],
+        selected: {road},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) =>
+            game.openTab(s.first ? HomeTab.road : HomeTab.play),
+      ),
+    );
+  }
+}
+
 /// The Play tab: start a run, see your loadout, jump to the road.
 class PlayTab extends StatelessWidget {
   const PlayTab({super.key, required this.game});
@@ -328,20 +382,20 @@ class PlayTab extends StatelessWidget {
                       color: _shardColor,
                       title: 'Armor',
                       subtitle: '$worn / ${ArmorSlot.values.length} worn',
-                      onTap: () => game.openTab(HomeTab.armory),
+                      onTap: () => game.openTab(HomeTab.inventory),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 20),
-              const _SmallHeading('Challenge Road'),
+              const _SmallHeading('Or try the Challenge Road'),
               _LoadoutTile(
                 icon: Icons.flag,
                 color: _roadColor,
                 title: '${nextChallenge.number}. ${nextChallenge.name}',
                 subtitle:
-                    '${meta.totalStars} / ${ChallengeCatalog.maxStars} stars '
-                    'collected',
+                    '${ChallengeDef.levels} monsters · ${meta.totalStars} / '
+                    '${ChallengeCatalog.maxStars} stars',
                 trailing: _Stars(meta.challengeStars(nextChallenge)),
                 onTap: () => game.openTab(HomeTab.road),
               ),

@@ -51,7 +51,14 @@ class Balance {
     this.enrageAfterSeconds = 45,
     this.enrageGrowthPerSecond = 0.04,
     this.enemyTraits = true,
+    this.stageGrowthScale = 1,
   });
+
+  /// How much one stage counts toward monster HP and damage growth (1 =
+  /// every stage grows by the full [hpGrowthPerStage] and
+  /// [monsterDamageGrowthPerStage]). Challenge Road levels use 1/3 so a
+  /// 30-level challenge climbs about as steeply as 10 endless stages.
+  final double stageGrowthScale;
 
   /// True: every stage rolls a monster kind with its own trick, and bosses
   /// use special attacks (lib/logic/enemies.dart, 0.15.0). False: the plain
@@ -252,6 +259,7 @@ class Balance {
     double? monsterDamageScale,
     double? enrageAfterSeconds,
     double? enrageGrowthPerSecond,
+    double? stageGrowthScale,
     bool? enemyTraits,
   }) => Balance(
     baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
@@ -301,6 +309,7 @@ class Balance {
     enrageAfterSeconds: enrageAfterSeconds ?? this.enrageAfterSeconds,
     enrageGrowthPerSecond: enrageGrowthPerSecond ?? this.enrageGrowthPerSecond,
     enemyTraits: enemyTraits ?? this.enemyTraits,
+    stageGrowthScale: stageGrowthScale ?? this.stageGrowthScale,
   );
 
   /// Monster damage multiplier after [seconds] spent fighting one monster.
@@ -324,10 +333,9 @@ class Balance {
   /// Max HP of the monster on [stage] (stages start at 1).
   int monsterHpForStage(int stage) {
     assert(stage >= 1);
-    var hp = baseMonsterHp;
-    for (var i = 1; i < stage; i++) {
-      hp *= hpGrowthPerStage;
-    }
+    var hp =
+        baseMonsterHp *
+        pow(hpGrowthPerStage, (stage - 1) * stageGrowthScale).toDouble();
     if (isBossStage(stage)) hp *= bossHpMultiplier;
     return (hp * monsterHpScale).round();
   }
@@ -362,10 +370,12 @@ class Balance {
   /// Damage of one monster attack on [stage], before card effects.
   double monsterDamageForStage(int stage) {
     assert(stage >= 1);
-    var dmg = baseMonsterDamage;
-    for (var i = 1; i < stage; i++) {
-      dmg *= monsterDamageGrowthPerStage;
-    }
+    var dmg =
+        baseMonsterDamage *
+        pow(
+          monsterDamageGrowthPerStage,
+          (stage - 1) * stageGrowthScale,
+        ).toDouble();
     if (isBossStage(stage)) dmg *= bossDamageMultiplier;
     return dmg * monsterDamageScale;
   }
