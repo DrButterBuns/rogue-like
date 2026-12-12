@@ -130,6 +130,16 @@ What changed:
 - **Energy Potion** (`lib/logic/items.dart`): a stackable item saved under `items` in the save. 4% chance in a Golden Chest, 10% in a Royal Chest, 1 for the first clear of every 5th road challenge, 1 each at 30 and 60 stars. There is no energy system yet, so potions are kept and the Use button stays off.
 - **Road challenges are 30 monsters** (were 10): rest stops on 5, 15 and 25, bosses on 10, 20 and 30. Monsters grow a third as fast per level as per endless stage (`Balance.stageGrowthScale`), so a challenge still climbs about 11 stages. No Rest now turns the rest stops into fights and keeps the shops after bosses. Offsets refitted with `tool/fit_road.dart`; the 3rd star's par time is now 3:30 of fighting (was 1:30), checked with `tool/road_stars.dart`.
 
+## 0.20: Heroes
+
+- **Four heroes**, picked on the **Heroes** tab (was Skills). Each has their own stats, a **starting ability** held from the first tap of every run (it takes a deck slot and can be swapped in the shop like any ability), and **their own skill tree**.
+- **Knight** (from the start): no stat changes, the original 36-skill tree (old saves keep every skill bought). Starts with **Shield Bash** (charge 50: 6x tap damage, then block the next 2 hits).
+- **Ranger** (best stage 10): auto attacks 30% faster and 25% harder, 15% less max HP. Starts with **Volley** (charge 60: 5 auto attacks at once). Tree: Marksman (crits, first hits, bosses), Trapper (slow monsters, heal, block, revive), Windrunner (auto attacks, ability charge).
+- **Berserker** (best stage 20): +20% tap damage and max HP, takes 20% more damage. Starts with **Rampage** (charge 70: 8s of double tap damage, each tap heals 1% max HP). Tree: Fury (damage, more when under half HP), Bloodthirst (heal on kill, revive), Juggernaut (damage reduction, start runs with the ability full).
+- **Beastcaller** (best stage 30): companion 30% stronger and 20% faster, 10% less tap damage. Starts with **Wild Call** (charge 60: the companion acts 4 times at once, or a spirit wolf bites for 10x tap damage). Tree: Pack (companion power), Wilds (companion speed, toughness), Spirit (ability charge, damage, revive).
+- New heroes' trees are 3 branches x 6 tiers (18 skills) with the same tier prices and stage gates as the Knight's. Skills only work for the hero they belong to; respec is per hero.
+- Placeholder art: the new heroes use the knight sprite tinted in their color.
+
 ## 0.21: playtest fixes
 
 - **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-up screens (that button, the shop, Run over, Challenge result) ignore taps for a moment after they appear, so stray taps can't buy or restart anything.

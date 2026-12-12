@@ -4,6 +4,7 @@ import 'balance.dart';
 import 'cards.dart';
 import 'companions.dart';
 import 'enemies.dart';
+import 'heroes.dart';
 import 'meta.dart';
 import 'shop.dart';
 import 'skills.dart';
@@ -152,6 +153,7 @@ class Run {
     this.finalStage,
     this.onlyEnemy,
     this.autoAdvance = true,
+    this.hero,
     int firstStage = 1,
     Random? random,
   }) : _random = random ?? Random(),
@@ -169,6 +171,10 @@ class Run {
     _gold = meta.startingGold;
     _hp = playerMaxHp;
     _startStage(firstStage);
+    if (hero case final h?) {
+      _addCard(h.signature, paid: 0);
+      _charge = abilityChargeNeeded * min(1.0, meta.skills.startCharge);
+    }
   }
 
   /// True: a kill moves straight on to the next monster (tests, the
@@ -176,6 +182,10 @@ class Run {
   /// cleared stage until [nextStage], so the player can take a breath and
   /// stray taps can't land in the shop.
   final bool autoAdvance;
+
+  /// The hero playing this run, or null (tests). The hero's stats and tree
+  /// come in through [meta]; this only hands them their signature ability.
+  final HeroDef? hero;
 
   /// Every stage uses this monster or boss (tests and tools). Null rolls
   /// them as normal.
@@ -283,6 +293,7 @@ class Run {
   double _charge = 0;
   double _frozen = 0;
   double _frenzy = 0;
+  double _rampage = 0;
   int _aegis = 0;
   int _abilitiesUsed = 0;
 
@@ -323,6 +334,10 @@ class Run {
   double get frenzySeconds => _frenzy;
   bool get frenzyActive => _frenzy > 0;
 
+  /// Seconds of Rampage left (Berserker).
+  double get rampageSeconds => _rampage;
+  bool get rampageActive => _rampage > 0;
+
   /// Hits the Aegis will still block.
   int get aegisLeft => _aegis;
 
@@ -330,19 +345,23 @@ class Run {
   int get abilitiesUsed => _abilitiesUsed;
 
   /// True while the held ability's own effect is still going (frozen
-  /// monster, Frenzy, Aegis blocks left). The meter doesn't fill then, so
+  /// monster, Frenzy, Rampage, Aegis or Shield Bash blocks left). The meter doesn't fill then, so
   /// an ability can't be fired again before the last one wears off
   /// (0.21.0: Frost Nova could freeze a monster forever).
   bool get abilityEffectActive => switch (ability) {
     Ability.frostNova => _frozen > 0,
     Ability.frenzy => _frenzy > 0,
-    Ability.aegis => _aegis > 0,
+    Ability.aegis || Ability.shieldBash => _aegis > 0,
+    Ability.rampage => _rampage > 0,
     _ => false,
   };
 
   void _addCharge(double amount) {
     if (ability == null || abilityEffectActive) return;
-    _charge = min(abilityChargeNeeded.toDouble(), _charge + amount);
+    _charge = min(
+      abilityChargeNeeded.toDouble(),
+      _charge + amount * (1 + meta.skills.chargeRate),
+    );
   }
 
   /// What was paid for each of [_cards], for selling.
@@ -560,11 +579,13 @@ class Run {
       _stats.damagePerTenGold * min(_gold ~/ 10, CardStats.maxHoardSteps) +
       _stats.damagePerCardKind * _stats.cardKinds +
       _stats.damagePerBoss * _bossesKilled +
-      (bloodlustActive ? _stats.lowHpDamage : 0);
+      (bloodlustActive ? _stats.lowHpDamage + meta.skills.lowHpDamage : 0);
 
-  /// True while Bloodlust adds damage (under half HP).
+  /// True while Bloodlust (card) or Bloodied (skill) adds damage (under
+  /// half HP).
   bool get bloodlustActive =>
-      _stats.lowHpDamage > 0 && _hp < playerMaxHp * CardStats.lowHpBelow;
+      _stats.lowHpDamage + meta.skills.lowHpDamage > 0 &&
+      _hp < playerMaxHp * CardStats.lowHpBelow;
 
   /// The combined effect of [cards].
   CardStats get stats => _stats;
@@ -609,6 +630,7 @@ class Run {
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
     if (executeActive) dmg *= 1 + executeBonus;
     if (frenzyActive) dmg *= AbilityTuning.frenzyDamage;
+    if (rampageActive) dmg *= AbilityTuning.rampageDamage;
     return dmg;
   }
 
@@ -690,6 +712,9 @@ class Run {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
     _addCharge(1);
+    if (rampageActive) {
+      _heal((playerMaxHp * AbilityTuning.rampageHealPct / 100).round());
+    }
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -1148,8 +1173,8 @@ class Run {
 
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
   /// times tap damage. Crits count like tap crits.
-  void _autoAttack() {
-    _addCharge(AbilityTuning.autoCharge.toDouble());
+  void _autoAttack({bool charge = true}) {
+    if (charge) _addCharge(AbilityTuning.autoCharge.toDouble());
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
@@ -1205,6 +1230,7 @@ class Run {
     _fightSeconds += dt;
     _monsterSeconds += dt;
     if (_frenzy > 0) _frenzy = max(0, _frenzy - dt);
+    if (_rampage > 0) _rampage = max(0, _rampage - dt);
     _tickCompanion(dt);
     if (_idle) return MonsterAttack.none;
     _tickAutoAttack(dt);
@@ -1539,6 +1565,9 @@ class Run {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
     _addCharge(1);
+    if (rampageActive) {
+      _heal((playerMaxHp * AbilityTuning.rampageHealPct / 100).round());
+    }
     final roll = rollDamage(forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
     _endSpecial(countered: 'Weak spot!');
@@ -1633,6 +1662,37 @@ class Run {
         _frenzy = AbilityTuning.frenzySeconds.toDouble();
         // The faster auto attack starts now, not after the old wait.
         _autoTimer = min(_autoTimer, autoAttackSeconds);
+        return AbilityResult(ability: a);
+      case Ability.shieldBash:
+        _aegis = max(_aegis, AbilityTuning.bashBlocks);
+        return _abilityHit(
+          a,
+          max(1, (tapDamage * AbilityTuning.bashDamage).round()),
+        );
+      case Ability.volley:
+        // The shots show up through takeAutoAttacks like normal ones, and
+        // stop at the first kill (one volley, one monster).
+        final stageBefore = _stage;
+        for (var i = 0; i < AbilityTuning.volleyShots; i++) {
+          if (_isOver || _idle || _stage != stageBefore) break;
+          _autoAttack(charge: false);
+        }
+        return AbilityResult(ability: a);
+      case Ability.rampage:
+        _rampage = AbilityTuning.rampageSeconds.toDouble();
+        return AbilityResult(ability: a);
+      case Ability.wildCall:
+        if (!companionStats.acts) {
+          return _abilityHit(
+            a,
+            max(1, (tapDamage * AbilityTuning.wildCallBite).round()),
+          );
+        }
+        final stageBefore = _stage;
+        for (var i = 0; i < AbilityTuning.wildCallActions; i++) {
+          if (_isOver || _idle || _stage != stageBefore) break;
+          _companionAct();
+        }
         return AbilityResult(ability: a);
     }
   }

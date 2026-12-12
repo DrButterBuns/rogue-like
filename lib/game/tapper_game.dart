@@ -10,6 +10,7 @@ import '../logic/cards.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/enemies.dart';
+import '../logic/heroes.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
 import '../logic/skills.dart';
@@ -163,6 +164,8 @@ class TapperGame extends FlameGame {
     final debug = _debugStart();
     final run = Run(
       meta: meta.bonuses,
+      // A debug ability replaces the hero's own one.
+      hero: debug.ability == null ? meta.hero : null,
       companion: meta.companionForRun,
       findableCompanions: meta.lockedCompanions,
       firstStage: debug.stage,
@@ -190,7 +193,10 @@ class TapperGame extends FlameGame {
     return (
       stage: max(1, int.tryParse(q['stage'] ?? '') ?? 1),
       enemy: EnemyCatalog.byId(q['enemy'] ?? ''),
-      ability: CardCatalog.abilities.where((c) => c.id == id).firstOrNull,
+      ability: [
+        ...CardCatalog.abilities,
+        ...CardCatalog.signatures,
+      ].where((c) => c.id == id).firstOrNull,
       charged: q['charged'] == '1',
     );
   }
@@ -205,6 +211,7 @@ class TapperGame extends FlameGame {
       Run(
         balance: c.balance,
         meta: meta.bonuses,
+        hero: meta.hero,
         companion: c.allowsCompanion ? meta.companionForRun : null,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
@@ -291,7 +298,17 @@ class TapperGame extends FlameGame {
     return bought;
   }
 
-  /// Gives back every skill tree node for its Shards and saves.
+  /// Picks [hero] for the next runs and saves. False if still locked.
+  bool selectHero(HeroDef hero) {
+    final picked = meta.selectHero(hero);
+    if (picked) {
+      metaChanged.value++;
+      store.save(meta);
+    }
+    return picked;
+  }
+
+  /// Gives back every node of the picked hero's tree and saves.
   int respecSkills() {
     final refund = meta.respecSkills();
     metaChanged.value++;

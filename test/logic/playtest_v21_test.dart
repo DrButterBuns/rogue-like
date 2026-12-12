@@ -29,9 +29,14 @@ void main() {
       CardCatalog.frostNova,
       CardCatalog.frenzy,
       CardCatalog.aegis,
+      CardCatalog.shieldBash,
+      CardCatalog.rampage,
     ]) {
       test('${card.name}: no charge while its effect is going', () {
-        final run = Run(balance: plain, random: Random(1))..grantCard(card);
+        final run = Run(
+          balance: plain.copyWith(baseMonsterHp: 100000),
+          random: Random(1),
+        )..grantCard(card);
         run.fillAbility();
         expect(run.useAbility(), isNotNull);
         expect(run.abilityEffectActive, isTrue);

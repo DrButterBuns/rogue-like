@@ -10,16 +10,37 @@
 library;
 
 enum SkillBranch {
-  striker('Striker', 'Damage'),
-  survivor('Survivor', 'Survival'),
-  merchant('Merchant', 'Greed'),
-  beastmaster('Beastmaster', 'Companions'),
-  tactician('Tactician', 'Auto attacks'),
-  wanderer('Wanderer', 'Rest stops');
+  // The Knight's tree (the original one, so old saves keep their nodes).
+  striker('Striker', 'Damage', 'knight'),
+  survivor('Survivor', 'Survival', 'knight'),
+  merchant('Merchant', 'Greed', 'knight'),
+  beastmaster('Beastmaster', 'Companions', 'knight'),
+  tactician('Tactician', 'Auto attacks', 'knight'),
+  wanderer('Wanderer', 'Rest stops', 'knight'),
 
-  const SkillBranch(this.label, this.theme);
+  // 0.20.0: one focused tree per new hero (lib/logic/heroes.dart).
+  marksman('Marksman', 'Crits', 'ranger'),
+  trapper('Trapper', 'Control', 'ranger'),
+  windrunner('Windrunner', 'Auto attacks', 'ranger'),
+  fury('Fury', 'Tap damage', 'berserker'),
+  bloodthirst('Bloodthirst', 'Healing', 'berserker'),
+  juggernaut('Juggernaut', 'Toughness', 'berserker'),
+  pack('Pack', 'Companion power', 'beastcaller'),
+  wilds('Wilds', 'Companion speed', 'beastcaller'),
+  spirit('Spirit', 'Abilities', 'beastcaller');
+
+  const SkillBranch(this.label, this.theme, this.heroId);
   final String label;
   final String theme;
+
+  /// The hero whose tree this branch belongs to ([HeroDef.id]).
+  final String heroId;
+
+  /// The branches of [heroId]'s tree, in order.
+  static List<SkillBranch> ofHero(String heroId) => [
+    for (final b in values)
+      if (b.heroId == heroId) b,
+  ];
 }
 
 /// One node. Every number is what the node adds; [SkillBonuses.of] adds up
@@ -61,6 +82,11 @@ class SkillNode {
     this.extraSurprises = 0,
     this.bossGoldBonus = 0,
     this.extraBasicOffers = 0,
+    this.chargeRate = 0,
+    this.lowHpDamage = 0,
+    this.attackSlow = 0,
+    this.startCharge = 0,
+    this.bossDamageBonus = 0,
   });
 
   final String id;
@@ -158,6 +184,24 @@ class SkillNode {
 
   /// Extra basic cards for sale at every shop.
   final int extraBasicOffers;
+
+  /// +0.25 means the ability meter fills 25% faster.
+  final double chargeRate;
+
+  /// Extra tap damage while under half HP (like Bloodlust).
+  final double lowHpDamage;
+
+  /// 0.08 means monsters wait 8% longer between attacks (shares the cap).
+  final double attackSlow;
+
+  /// Share of the ability meter already full when a run starts (0..1).
+  final double startCharge;
+
+  /// +0.25 means 25% more damage to bosses.
+  final double bossDamageBonus;
+
+  /// The hero this node belongs to.
+  String get heroId => branch.heroId;
 
   @override
   String toString() => 'SkillNode($id)';
@@ -490,7 +534,551 @@ class SkillCatalog {
     extraSurprises: 1,
   );
 
-  static const all = [
+  // ---- Ranger (0.20.0) ----
+
+  // Marksman: crits and big opening shots.
+  static const steadyAim = SkillNode(
+    id: 'steady_aim',
+    name: 'Steady Aim',
+    description: '+5% crit chance.',
+    branch: SkillBranch.marksman,
+    tier: 1,
+    critChanceBonus: 0.05,
+  );
+  static const hawkEye = SkillNode(
+    id: 'hawk_eye',
+    name: 'Hawk Eye',
+    description: 'Crits deal +0.5x damage.',
+    branch: SkillBranch.marksman,
+    tier: 2,
+    critMultiplierBonus: 0.5,
+  );
+  static const calledShot = SkillNode(
+    id: 'called_shot',
+    name: 'Called Shot',
+    description: 'First hit on each monster deals double.',
+    branch: SkillBranch.marksman,
+    tier: 3,
+    firstHitBonus: 1.0,
+  );
+  static const piercingShot = SkillNode(
+    id: 'piercing_shot',
+    name: 'Piercing Shot',
+    description: '+30% damage to bosses.',
+    branch: SkillBranch.marksman,
+    tier: 4,
+    bossDamageBonus: 0.30,
+  );
+  static const sniper = SkillNode(
+    id: 'sniper',
+    name: 'Sniper',
+    description: '+8% crit chance, crits +0.5x damage.',
+    branch: SkillBranch.marksman,
+    tier: 5,
+    critChanceBonus: 0.08,
+    critMultiplierBonus: 0.5,
+  );
+  static const deadeye = SkillNode(
+    id: 'deadeye',
+    name: 'Deadeye',
+    description: '+20% tap damage. First hit on each monster deals 5x.',
+    branch: SkillBranch.marksman,
+    tier: 6,
+    damageBonus: 0.20,
+    firstHitBonus: 3.0,
+  );
+
+  // Trapper: slow monsters down and stay safe.
+  static const snare = SkillNode(
+    id: 'snare',
+    name: 'Snare',
+    description: 'Monsters attack 8% slower.',
+    branch: SkillBranch.trapper,
+    tier: 1,
+    attackSlow: 0.08,
+  );
+  static const fieldDressing = SkillNode(
+    id: 'field_dressing',
+    name: 'Field Dressing',
+    description: 'Heal 3% max HP on every kill.',
+    branch: SkillBranch.trapper,
+    tier: 2,
+    healOnKill: 0.03,
+  );
+  static const huntersMark = SkillNode(
+    id: 'hunters_mark',
+    name: "Hunter's Mark",
+    description: '+50% damage to monsters under 30% HP.',
+    branch: SkillBranch.trapper,
+    tier: 3,
+    executeBonus: 0.5,
+  );
+  static const tripwire = SkillNode(
+    id: 'tripwire',
+    name: 'Tripwire',
+    description: 'Block the first hit of every stage.',
+    branch: SkillBranch.trapper,
+    tier: 4,
+    blocksPerStage: 1,
+  );
+  static const bearTrap = SkillNode(
+    id: 'bear_trap',
+    name: 'Bear Trap',
+    description: 'Monsters attack 12% slower. Take 5% less damage.',
+    branch: SkillBranch.trapper,
+    tier: 5,
+    attackSlow: 0.12,
+    damageReduction: 0.05,
+  );
+  static const camouflage = SkillNode(
+    id: 'camouflage',
+    name: 'Camouflage',
+    description: '+10% max HP. Once per run, get back up at 50% HP.',
+    branch: SkillBranch.trapper,
+    tier: 6,
+    maxHpBonus: 0.10,
+    revives: 1,
+  );
+
+  // Windrunner: auto attacks and ability charge.
+  static const quickDraw = SkillNode(
+    id: 'quick_draw',
+    name: 'Quick Draw',
+    description: 'Auto attacks 15% faster.',
+    branch: SkillBranch.windrunner,
+    tier: 1,
+    autoAttackSpeed: 0.15,
+  );
+  static const broadheads = SkillNode(
+    id: 'broadheads',
+    name: 'Broadheads',
+    description: 'Auto attacks hit 30% harder.',
+    branch: SkillBranch.windrunner,
+    tier: 2,
+    autoDamageBonus: 0.30,
+  );
+  static const fullQuiver = SkillNode(
+    id: 'full_quiver',
+    name: 'Full Quiver',
+    description: 'Start runs with your ability half charged.',
+    branch: SkillBranch.windrunner,
+    tier: 3,
+    startCharge: 0.5,
+  );
+  static const doubleNock = SkillNode(
+    id: 'double_nock',
+    name: 'Double Nock',
+    description: 'Auto attacks hit one more time.',
+    branch: SkillBranch.windrunner,
+    tier: 4,
+    autoAttackHits: 1,
+  );
+  static const tailwind = SkillNode(
+    id: 'tailwind',
+    name: 'Tailwind',
+    description: 'Auto attacks 20% faster. Ability charges 20% faster.',
+    branch: SkillBranch.windrunner,
+    tier: 5,
+    autoAttackSpeed: 0.20,
+    chargeRate: 0.20,
+  );
+  static const arrowStorm = SkillNode(
+    id: 'arrow_storm',
+    name: 'Arrow Storm',
+    description: 'Auto attacks hit one more time and 50% harder.',
+    branch: SkillBranch.windrunner,
+    tier: 6,
+    autoAttackHits: 1,
+    autoDamageBonus: 0.5,
+  );
+
+  // ---- Berserker (0.20.0) ----
+
+  // Fury: hit hard, harder when hurt.
+  static const heavyHands = SkillNode(
+    id: 'heavy_hands',
+    name: 'Heavy Hands',
+    description: '+12% tap damage.',
+    branch: SkillBranch.fury,
+    tier: 1,
+    damageBonus: 0.12,
+  );
+  static const bloodied = SkillNode(
+    id: 'bloodied',
+    name: 'Bloodied',
+    description: 'Under half HP, +30% tap damage.',
+    branch: SkillBranch.fury,
+    tier: 2,
+    lowHpDamage: 0.30,
+  );
+  static const cleaver = SkillNode(
+    id: 'cleaver',
+    name: 'Cleaver',
+    description: '+50% damage to monsters under 30% HP.',
+    branch: SkillBranch.fury,
+    tier: 3,
+    executeBonus: 0.5,
+  );
+  static const carnage = SkillNode(
+    id: 'carnage',
+    name: 'Carnage',
+    description: 'Extra damage from a kill carries to the next monster.',
+    branch: SkillBranch.fury,
+    tier: 4,
+    overkill: true,
+  );
+  static const seeingRed = SkillNode(
+    id: 'seeing_red',
+    name: 'Seeing Red',
+    description: 'Under half HP, +40% more tap damage. Crits +0.5x.',
+    branch: SkillBranch.fury,
+    tier: 5,
+    lowHpDamage: 0.40,
+    critMultiplierBonus: 0.5,
+  );
+  static const warcry = SkillNode(
+    id: 'warcry',
+    name: 'Warcry',
+    description: '+35% tap damage. First hit on each monster deals triple.',
+    branch: SkillBranch.fury,
+    tier: 6,
+    damageBonus: 0.35,
+    firstHitBonus: 2.0,
+  );
+
+  // Bloodthirst: heal by killing.
+  static const tasteOfBlood = SkillNode(
+    id: 'taste_of_blood',
+    name: 'Taste of Blood',
+    description: 'Heal 3% max HP on every kill.',
+    branch: SkillBranch.bloodthirst,
+    tier: 1,
+    healOnKill: 0.03,
+  );
+  static const thickBlood = SkillNode(
+    id: 'thick_blood',
+    name: 'Thick Blood',
+    description: '+15% max HP.',
+    branch: SkillBranch.bloodthirst,
+    tier: 2,
+    maxHpBonus: 0.15,
+  );
+  static const feast = SkillNode(
+    id: 'feast',
+    name: 'Feast',
+    description: 'Heal 4% more max HP on every kill.',
+    branch: SkillBranch.bloodthirst,
+    tier: 3,
+    healOnKill: 0.04,
+  );
+  static const deathWish = SkillNode(
+    id: 'death_wish',
+    name: 'Death Wish',
+    description: 'Under 30% HP, take 35% less damage.',
+    branch: SkillBranch.bloodthirst,
+    tier: 4,
+    lastStandReduction: 0.35,
+  );
+  static const bloodbath = SkillNode(
+    id: 'bloodbath',
+    name: 'Bloodbath',
+    description: 'Heal 5% more max HP on every kill.',
+    branch: SkillBranch.bloodthirst,
+    tier: 5,
+    healOnKill: 0.05,
+  );
+  static const unkillable = SkillNode(
+    id: 'unkillable',
+    name: 'Unkillable',
+    description: '+15% max HP. Once per run, get back up at 50% HP.',
+    branch: SkillBranch.bloodthirst,
+    tier: 6,
+    maxHpBonus: 0.15,
+    revives: 1,
+  );
+
+  // Juggernaut: shrug off hits, rage builds fast.
+  static const brawler = SkillNode(
+    id: 'brawler',
+    name: 'Brawler',
+    description: 'Ability charges 15% faster.',
+    branch: SkillBranch.juggernaut,
+    tier: 1,
+    chargeRate: 0.15,
+  );
+  static const hideArmor = SkillNode(
+    id: 'hide_armor',
+    name: 'Hide Armor',
+    description: 'Take 5% less damage.',
+    branch: SkillBranch.juggernaut,
+    tier: 2,
+    damageReduction: 0.05,
+  );
+  static const shrugOff = SkillNode(
+    id: 'shrug_off',
+    name: 'Shrug Off',
+    description: 'Block the first hit of every stage.',
+    branch: SkillBranch.juggernaut,
+    tier: 3,
+    blocksPerStage: 1,
+  );
+  static const rageBuilds = SkillNode(
+    id: 'rage_builds',
+    name: 'Rage Builds',
+    description: 'Start runs with your ability fully charged.',
+    branch: SkillBranch.juggernaut,
+    tier: 4,
+    startCharge: 1.0,
+  );
+  static const ironHide = SkillNode(
+    id: 'iron_hide',
+    name: 'Iron Hide',
+    description: 'Take 10% less damage.',
+    branch: SkillBranch.juggernaut,
+    tier: 5,
+    damageReduction: 0.10,
+  );
+  static const titan = SkillNode(
+    id: 'titan',
+    name: 'Titan',
+    description: '+25% max HP and boss damage. Ability charges 25% faster.',
+    branch: SkillBranch.juggernaut,
+    tier: 6,
+    maxHpBonus: 0.25,
+    bossDamageBonus: 0.25,
+    chargeRate: 0.25,
+  );
+
+  // ---- Beastcaller (0.20.0) ----
+
+  // Pack: stronger companions.
+  static const kinship = SkillNode(
+    id: 'kinship',
+    name: 'Kinship',
+    description: 'Companion effects 20% stronger.',
+    branch: SkillBranch.pack,
+    tier: 1,
+    companionPower: 0.20,
+  );
+  static const feralBond = SkillNode(
+    id: 'feral_bond',
+    name: 'Feral Bond',
+    description: 'Companion fights 2 levels higher.',
+    branch: SkillBranch.pack,
+    tier: 2,
+    companionBonusLevels: 2,
+  );
+  static const callOfHome = SkillNode(
+    id: 'call_of_home',
+    name: 'Call of Home',
+    description: 'Bosses twice as likely to free a companion.',
+    branch: SkillBranch.pack,
+    tier: 3,
+    companionFindBonus: 1.0,
+  );
+  static const alphaCall = SkillNode(
+    id: 'alpha_call',
+    name: 'Alpha Call',
+    description: 'Companion effects 30% stronger.',
+    branch: SkillBranch.pack,
+    tier: 4,
+    companionPower: 0.30,
+  );
+  static const ancientBond = SkillNode(
+    id: 'ancient_bond',
+    name: 'Ancient Bond',
+    description: 'Companion fights 3 more levels higher.',
+    branch: SkillBranch.pack,
+    tier: 5,
+    companionBonusLevels: 3,
+  );
+  static const primalPack = SkillNode(
+    id: 'primal_pack',
+    name: 'Primal Pack',
+    description: 'Companion effects 40% stronger, 2 more levels.',
+    branch: SkillBranch.pack,
+    tier: 6,
+    companionPower: 0.40,
+    companionBonusLevels: 2,
+  );
+
+  // Wilds: a faster companion and a sturdier hero.
+  static const swiftPaws = SkillNode(
+    id: 'swift_paws',
+    name: 'Swift Paws',
+    description: 'Companion acts 15% more often.',
+    branch: SkillBranch.wilds,
+    tier: 1,
+    companionSpeed: 0.15,
+  );
+  static const mossBed = SkillNode(
+    id: 'moss_bed',
+    name: 'Moss Bed',
+    description: 'Rest stops heal 25% max HP.',
+    branch: SkillBranch.wilds,
+    tier: 2,
+    restHeal: 0.25,
+  );
+  static const thicket = SkillNode(
+    id: 'thicket',
+    name: 'Thicket',
+    description: '+15% max HP.',
+    branch: SkillBranch.wilds,
+    tier: 3,
+    maxHpBonus: 0.15,
+  );
+  static const stampede = SkillNode(
+    id: 'stampede',
+    name: 'Stampede',
+    description: 'Companion acts 25% more often.',
+    branch: SkillBranch.wilds,
+    tier: 4,
+    companionSpeed: 0.25,
+  );
+  static const barkskin = SkillNode(
+    id: 'barkskin',
+    name: 'Barkskin',
+    description: 'Take 10% less damage.',
+    branch: SkillBranch.wilds,
+    tier: 5,
+    damageReduction: 0.10,
+  );
+  static const wildSurge = SkillNode(
+    id: 'wild_surge',
+    name: 'Wild Surge',
+    description: 'Companion acts 30% more often. +15% tap damage.',
+    branch: SkillBranch.wilds,
+    tier: 6,
+    companionSpeed: 0.30,
+    damageBonus: 0.15,
+  );
+
+  // Spirit: the signature ability and the hero's own hits.
+  static const spiritCall = SkillNode(
+    id: 'spirit_call',
+    name: 'Spirit Call',
+    description: 'Ability charges 15% faster.',
+    branch: SkillBranch.spirit,
+    tier: 1,
+    chargeRate: 0.15,
+  );
+  static const totem = SkillNode(
+    id: 'totem',
+    name: 'Totem',
+    description: 'Start runs with your ability half charged.',
+    branch: SkillBranch.spirit,
+    tier: 2,
+    startCharge: 0.5,
+  );
+  static const kindredStrikes = SkillNode(
+    id: 'kindred_strikes',
+    name: 'Kindred Strikes',
+    description: '+15% tap damage, +5% crit chance.',
+    branch: SkillBranch.spirit,
+    tier: 3,
+    damageBonus: 0.15,
+    critChanceBonus: 0.05,
+  );
+  static const spiritWard = SkillNode(
+    id: 'spirit_ward',
+    name: 'Spirit Ward',
+    description: 'Block the first hit of every stage.',
+    branch: SkillBranch.spirit,
+    tier: 4,
+    blocksPerStage: 1,
+  );
+  static const moonHowl = SkillNode(
+    id: 'moon_howl',
+    name: 'Moon Howl',
+    description: 'Ability charges 25% faster.',
+    branch: SkillBranch.spirit,
+    tier: 5,
+    chargeRate: 0.25,
+  );
+  static const greatSpirit = SkillNode(
+    id: 'great_spirit',
+    name: 'Great Spirit',
+    description: '+25% tap damage. Once per run, get back up at 50% HP.',
+    branch: SkillBranch.spirit,
+    tier: 6,
+    damageBonus: 0.25,
+    revives: 1,
+  );
+
+  static const ranger = [
+    steadyAim,
+    hawkEye,
+    calledShot,
+    piercingShot,
+    sniper,
+    deadeye,
+    snare,
+    fieldDressing,
+    huntersMark,
+    tripwire,
+    bearTrap,
+    camouflage,
+    quickDraw,
+    broadheads,
+    fullQuiver,
+    doubleNock,
+    tailwind,
+    arrowStorm,
+  ];
+
+  static const berserker = [
+    heavyHands,
+    bloodied,
+    cleaver,
+    carnage,
+    seeingRed,
+    warcry,
+    tasteOfBlood,
+    thickBlood,
+    feast,
+    deathWish,
+    bloodbath,
+    unkillable,
+    brawler,
+    hideArmor,
+    shrugOff,
+    rageBuilds,
+    ironHide,
+    titan,
+  ];
+
+  static const beastcaller = [
+    kinship,
+    feralBond,
+    callOfHome,
+    alphaCall,
+    ancientBond,
+    primalPack,
+    swiftPaws,
+    mossBed,
+    thicket,
+    stampede,
+    barkskin,
+    wildSurge,
+    spiritCall,
+    totem,
+    kindredStrikes,
+    spiritWard,
+    moonHowl,
+    greatSpirit,
+  ];
+
+  /// Every node of every hero.
+  static const all = [...knight, ...ranger, ...berserker, ...beastcaller];
+
+  /// The nodes of [heroId]'s tree, in catalog order.
+  static List<SkillNode> ofHero(String heroId) => [
+    for (final n in all)
+      if (n.heroId == heroId) n,
+  ];
+
+  /// The Knight's tree: the original 36 nodes (kept from before heroes).
+  static const knight = [
     sharpEdge,
     keenInstinct,
     executioner,
@@ -544,7 +1132,16 @@ class SkillCatalog {
 }
 
 /// Why a node can or can't be bought right now.
-enum SkillState { owned, available, tooExpensive, needsPrevious, needsStage }
+enum SkillState {
+  owned,
+  available,
+  tooExpensive,
+  needsPrevious,
+  needsStage,
+
+  /// The node's hero isn't unlocked yet.
+  heroLocked,
+}
 
 /// The combined effect of the owned nodes.
 class SkillBonuses {
@@ -579,6 +1176,11 @@ class SkillBonuses {
     this.extraSurprises = 0,
     this.bossGoldBonus = 0,
     this.extraBasicOffers = 0,
+    this.chargeRate = 0,
+    this.lowHpDamage = 0,
+    this.attackSlow = 0,
+    this.startCharge = 0,
+    this.bossDamageBonus = 0,
   });
 
   static const none = SkillBonuses();
@@ -623,6 +1225,11 @@ class SkillBonuses {
         extraSurprises: b.extraSurprises + n.extraSurprises,
         bossGoldBonus: b.bossGoldBonus + n.bossGoldBonus,
         extraBasicOffers: b.extraBasicOffers + n.extraBasicOffers,
+        chargeRate: b.chargeRate + n.chargeRate,
+        lowHpDamage: b.lowHpDamage + n.lowHpDamage,
+        attackSlow: b.attackSlow + n.attackSlow,
+        startCharge: b.startCharge + n.startCharge,
+        bossDamageBonus: b.bossDamageBonus + n.bossDamageBonus,
       );
     }
     return b;
@@ -658,4 +1265,9 @@ class SkillBonuses {
   final int extraSurprises;
   final double bossGoldBonus;
   final int extraBasicOffers;
+  final double chargeRate;
+  final double lowHpDamage;
+  final double attackSlow;
+  final double startCharge;
+  final double bossDamageBonus;
 }

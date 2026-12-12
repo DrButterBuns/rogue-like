@@ -31,10 +31,10 @@ void main() {
   group('catalog', () {
     test('five abilities, all deck cards with their own charge', () {
       expect(CardCatalog.abilities, hasLength(5));
-      expect(
-        CardCatalog.abilities.map((c) => c.ability).toSet(),
-        Ability.values.toSet(),
-      );
+      expect(CardCatalog.abilities.map((c) => c.ability).toSet(), {
+        for (final a in Ability.values)
+          if (!a.isSignature) a,
+      });
       for (final c in CardCatalog.abilities) {
         expect(c.isBasic, isFalse);
         expect(c.type, CardType.ability);

@@ -843,6 +843,58 @@ class CardCatalog {
     ability: Ability.shatter,
   );
 
+  // Hero signature abilities (0.20.0). Each hero starts every run holding
+  // theirs (see HeroDef.signature). Selling one gives nothing back.
+
+  static const shieldBash = CardDef(
+    id: 'shield_bash',
+    name: 'Shield Bash',
+    description:
+        'Charge ${AbilityTuning.bashCharge}: ${AbilityTuning.bashDamage}x '
+        'tap damage, then block the next ${AbilityTuning.bashBlocks} hits.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.shieldBash,
+  );
+
+  static const volley = CardDef(
+    id: 'volley',
+    name: 'Volley',
+    description:
+        'Charge ${AbilityTuning.volleyCharge}: fire '
+        '${AbilityTuning.volleyShots} auto attacks at once.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.volley,
+  );
+
+  static const rampage = CardDef(
+    id: 'rampage',
+    name: 'Rampage',
+    description:
+        'Charge ${AbilityTuning.rampageCharge}: for '
+        '${AbilityTuning.rampageSeconds}s, taps deal double and heal '
+        '${AbilityTuning.rampageHealPct}% max HP.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.rampage,
+  );
+
+  static const wildCall = CardDef(
+    id: 'wild_call',
+    name: 'Wild Call',
+    description:
+        'Charge ${AbilityTuning.wildCallCharge}: your companion acts '
+        '${AbilityTuning.wildCallActions} times at once. No companion? A '
+        'spirit wolf bites for ${AbilityTuning.wildCallBite}x tap damage.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.wildCall,
+  );
+
+  /// The heroes' starting abilities. Never offered in shops.
+  static const signatures = <CardDef>[shieldBash, volley, rampage, wildCall];
+
   /// The special abilities. Sold in their own shop row, one at a time.
   static const abilities = <CardDef>[meteor, frostNova, aegis, frenzy, shatter];
 
@@ -903,7 +955,7 @@ class CardCatalog {
     philosophersStone,
   ];
 
-  static const all = <CardDef>[...basics, ...deck, ...abilities];
+  static const all = <CardDef>[...basics, ...deck, ...abilities, ...signatures];
 
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
 }
@@ -914,7 +966,14 @@ enum Ability {
   frostNova('Frost Nova', 0xFF4FC3F7),
   aegis('Aegis', 0xFFFFD54F),
   frenzy('Frenzy', 0xFFEF5350),
-  shatter('Shatter', 0xFFB388FF);
+  shatter('Shatter', 0xFFB388FF),
+
+  // Hero signature abilities (0.20.0): each hero starts every run holding
+  // one. Never sold in shops.
+  shieldBash('Shield Bash', 0xFF90CAF9),
+  volley('Volley', 0xFF9CCC65),
+  rampage('Rampage', 0xFFE53935),
+  wildCall('Wild Call', 0xFF4DB6AC);
 
   const Ability(this.label, this.color);
 
@@ -930,7 +989,14 @@ enum Ability {
     aegis => AbilityTuning.aegisCharge,
     frenzy => AbilityTuning.frenzyCharge,
     shatter => AbilityTuning.shatterCharge,
+    shieldBash => AbilityTuning.bashCharge,
+    volley => AbilityTuning.volleyCharge,
+    rampage => AbilityTuning.rampageCharge,
+    wildCall => AbilityTuning.wildCallCharge,
   };
+
+  /// A hero's starting ability (not sold in shops).
+  bool get isSignature => index >= shieldBash.index;
 }
 
 /// Numbers for the special abilities. A tap adds 1 charge, an auto attack
@@ -954,6 +1020,25 @@ class AbilityTuning {
 
   static const shatterCharge = 60;
   static const shatterDamage = 12;
+
+  // Hero signature abilities (0.20.0).
+  static const bashCharge = 50;
+  static const bashDamage = 6;
+  static const bashBlocks = 2;
+
+  static const volleyCharge = 60;
+  static const volleyShots = 5;
+
+  static const rampageCharge = 70;
+  static const rampageSeconds = 8;
+  static const rampageDamage = 2.0;
+  static const rampageHealPct = 1;
+
+  static const wildCallCharge = 60;
+  static const wildCallActions = 4;
+
+  /// Wild Call with no companion: a spirit wolf bites for this x tap damage.
+  static const wildCallBite = 10;
 }
 
 /// [cards] with duplicates merged, in the order each card was first bought.

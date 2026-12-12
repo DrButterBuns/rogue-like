@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/companions.dart';
+import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 import 'package:rogue_like/logic/skills.dart';
@@ -32,7 +33,7 @@ MetaBonuses withSkills(List<SkillNode> nodes) {
 void main() {
   group('catalog', () {
     test('six branches of six, in tier order, ids unique', () {
-      expect(SkillBranch.values, hasLength(6));
+      expect(HeroCatalog.knight.branches, hasLength(6));
       for (final b in SkillBranch.values) {
         final nodes = SkillCatalog.branch(b);
         expect([for (final n in nodes) n.tier], [1, 2, 3, 4, 5, 6]);
