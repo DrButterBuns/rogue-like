@@ -288,6 +288,7 @@ void main() {
         damageSpread: 0,
         critChance: 0,
         shopEvery: 0,
+        enemyTraits: false,
       );
       final run = Run(balance: bossy);
       for (var i = 0; i < 4; i++) {

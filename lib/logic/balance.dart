@@ -50,7 +50,13 @@ class Balance {
     this.monsterDamageScale = 1,
     this.enrageAfterSeconds = 45,
     this.enrageGrowthPerSecond = 0.04,
+    this.enemyTraits = true,
   });
+
+  /// True: every stage rolls a monster kind with its own trick, and bosses
+  /// use special attacks (lib/logic/enemies.dart, 0.15.0). False: the plain
+  /// monster of 0.14 on every stage (rule tests use this).
+  final bool enemyTraits;
 
   /// A monster still alive after this many seconds of fighting it gets
   /// enraged: its hits grow stronger every second (0 turns it off). Stops
@@ -246,6 +252,7 @@ class Balance {
     double? monsterDamageScale,
     double? enrageAfterSeconds,
     double? enrageGrowthPerSecond,
+    bool? enemyTraits,
   }) => Balance(
     baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
     hpGrowthPerStage: hpGrowthPerStage ?? this.hpGrowthPerStage,
@@ -293,6 +300,7 @@ class Balance {
     monsterDamageScale: monsterDamageScale ?? this.monsterDamageScale,
     enrageAfterSeconds: enrageAfterSeconds ?? this.enrageAfterSeconds,
     enrageGrowthPerSecond: enrageGrowthPerSecond ?? this.enrageGrowthPerSecond,
+    enemyTraits: enemyTraits ?? this.enemyTraits,
   );
 
   /// Monster damage multiplier after [seconds] spent fighting one monster.

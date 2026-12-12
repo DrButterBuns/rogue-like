@@ -3,6 +3,7 @@ import 'package:flame/text.dart';
 import 'package:flutter/painting.dart';
 
 import '../logic/challenges.dart';
+import '../logic/enemies.dart';
 import '../logic/run.dart';
 
 /// Stage label, monster HP bar and hero HP bar, drawn straight from the
@@ -28,6 +29,30 @@ class Hud extends PositionComponent {
       fontWeight: FontWeight.w800,
       color: Color(0xFFFF8A80),
       letterSpacing: 4,
+    ),
+  );
+  static final _enemyText = TextPaint(
+    style: const TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w800,
+      color: Color(0xFFCFD8DC),
+      letterSpacing: 3,
+    ),
+  );
+  static final _promptText = TextPaint(
+    style: const TextStyle(
+      fontSize: 24,
+      fontWeight: FontWeight.w900,
+      color: Color(0xFFFFEB3B),
+      shadows: [Shadow(blurRadius: 6, color: Color(0xFF000000))],
+    ),
+  );
+  static final _warnText = TextPaint(
+    style: const TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w800,
+      color: Color(0xFFFFCC80),
+      shadows: [Shadow(blurRadius: 6, color: Color(0xFF000000))],
     ),
   );
   static final _barText = TextPaint(
@@ -80,6 +105,9 @@ class Hud extends PositionComponent {
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
 
+  /// The top of the monster, for boss special prompts.
+  double monsterTop = 0;
+
   /// Seconds of white flash left on the hero HP bar after a hit.
   double hurtFlash = 0;
 
@@ -119,15 +147,46 @@ class Hud extends PositionComponent {
       );
       below += 18;
     }
-    if (run.isBoss || run.isEnraged) {
-      _bossText.render(
+    // Who you are fighting, and its trick.
+    final enemy = run.enemy;
+    (enemy.isBoss ? _bossText : _enemyText).render(
+      canvas,
+      [
+        if (enemy.isBoss) 'BOSS',
+        enemy.name.toUpperCase(),
+        if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
+      ].join('  ·  '),
+      Vector2(w / 2, below),
+      anchor: Anchor.topCenter,
+    );
+    if (enemy.trait != EnemyTrait.none || enemy.isBoss) {
+      _smallText.render(
         canvas,
-        [
-          if (run.isBoss) 'BOSS',
-          if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
-        ].join('  ·  '),
-        Vector2(w / 2, below),
+        enemy.tag,
+        Vector2(w / 2, below + 22),
         anchor: Anchor.topCenter,
+      );
+    }
+
+    // A boss special in progress: what to do, and how long is left.
+    final special = run.special;
+    if (special != null) {
+      final y = monsterTop - 12;
+      final urgent = special.active;
+      (urgent ? _promptText : _warnText).render(
+        canvas,
+        special.prompt,
+        Vector2(w / 2, y - 10),
+        anchor: Anchor.bottomCenter,
+      );
+      final left = 1 - special.progress;
+      _bar(
+        canvas,
+        Rect.fromLTWH(w * 0.3, y - 6, w * 0.4, 6),
+        special.warning ? 1 : left,
+        special.move == BossMove.thornBloom
+            ? const Color(0xFF9CCC65)
+            : const Color(0xFFFFD54F),
       );
     }
 
@@ -164,9 +223,25 @@ class Hud extends PositionComponent {
       hpFrac,
       const Color(0xFF66BB6A),
     );
+    // Brood Shield: a blue bar over the HP bar while it holds.
+    final shield = run.special;
+    final shielded =
+        shield != null &&
+        shield.move == BossMove.broodShield &&
+        shield.shieldHp > 0;
+    if (shielded) {
+      _bar(
+        canvas,
+        Rect.fromLTWH(left, hpY, barW, 22),
+        shield.shieldHp / shield.shieldMax,
+        const Color(0xFF4FC3F7),
+      );
+    }
     _barText.render(
       canvas,
-      '${run.monsterHp} / ${run.monsterMaxHp}',
+      shielded
+          ? 'Shield ${shield.shieldHp} / ${shield.shieldMax}'
+          : '${run.monsterHp} / ${run.monsterMaxHp}',
       Vector2(w / 2, hpY + 11),
       anchor: Anchor.center,
     );
@@ -182,9 +257,12 @@ class Hud extends PositionComponent {
     );
     _smallText.render(
       canvas,
-      run.blocksLeft > 0
-          ? 'Hits for ${run.monsterDamage}  ·  Block ready'
-          : 'Hits for ${run.monsterDamage}',
+      [
+        'Hits for ${run.monsterDamage}',
+        if (run.armorLeft > 0) 'Shell ${run.armorLeft}',
+        if (run.stolenGold > 0) 'Holding ${run.stolenGold} gold',
+        if (run.blocksLeft > 0) 'Block ready',
+      ].join('  ·  '),
       Vector2(w / 2, windY + 10),
       anchor: Anchor.topCenter,
     );

@@ -8,6 +8,7 @@ import '../data/meta_store.dart';
 import '../logic/armor.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
+import '../logic/enemies.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
 import '../logic/skills.dart';
@@ -17,6 +18,7 @@ import 'gold_popup.dart';
 import 'hurt_number.dart';
 import 'hud.dart';
 import 'monster.dart';
+import 'weak_spot.dart';
 
 /// The Flame side of the game. All the rules live in [Run]; this class only
 /// turns taps into [Run.tap] calls and draws what the run says.
@@ -83,6 +85,7 @@ class TapperGame extends FlameGame {
   int _findsHandled = 0;
 
   late final Monster _monster = Monster(onTapped: _onMonsterTapped);
+  late final WeakSpot _weakSpot = WeakSpot(onTapped: _onWeakSpotTapped);
   Monster get monster => _monster;
   late final Hud _hud = Hud(
     runProvider: () => _run,
@@ -102,6 +105,7 @@ class TapperGame extends FlameGame {
     if (meta.upgradeRefund > 0) await store.save(meta);
     metaChanged.value++;
     add(_monster);
+    add(_weakSpot);
     add(_hud);
     add(_companion);
     _layout();
@@ -120,6 +124,7 @@ class TapperGame extends FlameGame {
       ..size = Vector2.all(side)
       ..position = Vector2(size.x / 2, size.y * 0.5);
     _hud.monsterBottom = _monster.position.y + side / 2;
+    _hud.monsterTop = _monster.position.y - side / 2;
     // Bottom left, just above the hero's HP bar (see Hud).
     final heroY = size.y - 52 - 64;
     final barLeft = size.x * 0.1;
@@ -138,12 +143,29 @@ class TapperGame extends FlameGame {
   /// Starts a fresh endless run (from the start or run-over screen).
   void startRun() {
     _challenge = null;
+    final debug = _debugStart();
     _begin(
       Run(
         meta: meta.bonuses,
         companion: meta.companionForRun,
         findableCompanions: meta.lockedCompanions,
+        firstStage: debug.stage,
+        onlyEnemy: debug.enemy,
       ),
+    );
+  }
+
+  /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
+  /// starts runs on that stage and `?enemy=twin_slime` fights only that
+  /// monster. Real builds ignore the URL.
+  static ({int stage, EnemyDef? enemy}) _debugStart() {
+    if (!const bool.fromEnvironment('DEBUG_TOOLS')) {
+      return (stage: 1, enemy: null);
+    }
+    final q = Uri.base.queryParameters;
+    return (
+      stage: max(1, int.tryParse(q['stage'] ?? '') ?? 1),
+      enemy: EnemyCatalog.byId(q['enemy'] ?? ''),
     );
   }
 
@@ -216,7 +238,7 @@ class TapperGame extends FlameGame {
     _ended = false;
     _findsHandled = 0;
     lastRunFound = const [];
-    _monster.showStage(1, isBoss: _run!.isBoss);
+    _monster.showEnemy(run.enemy);
     children.whereType<DamageNumber>().forEach((d) => d.removeFromParent());
     children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
     children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
@@ -298,7 +320,7 @@ class TapperGame extends FlameGame {
     if (shopOpened) {
       overlays.add(shopOverlay);
     } else {
-      _monster.showStage(run.stage, isBoss: run.isBoss);
+      _monster.showEnemy(run.enemy);
     }
     _handleFinds(run);
   }
@@ -343,7 +365,128 @@ class TapperGame extends FlameGame {
     if (run == null) return;
     run.leaveShop();
     overlays.remove(shopOverlay);
-    _monster.showStage(run.stage, isBoss: run.isBoss);
+    _monster.showEnemy(run.enemy);
+  }
+
+  /// Copies the monster's state that the drawing needs from [run].
+  void _syncMonster(Run run) {
+    _monster
+      ..windup = run.special == null
+          ? 1 - run.attackTimer / run.attackSeconds
+          : 0
+      ..special = run.special
+      ..armorLeft = run.armorLeft
+      ..split = run.hasSplit;
+    final s = run.special;
+    _weakSpot.open = run.weakSpotOpen;
+    if (s != null && s.move == BossMove.emberBreath) {
+      final half = _monster.size.x * 0.42;
+      _weakSpot.position =
+          _monster.position + Vector2(s.weakX * half, s.weakY * half);
+    }
+  }
+
+  /// Floating text for monster tricks and boss specials.
+  void _showEnemyEvents(Run run) {
+    for (final e in run.takeEnemyEvents()) {
+      final top = _monster.position - Vector2(0, _monster.size.y * 0.35);
+      switch (e.kind) {
+        case EnemyEventKind.hurt:
+          _hud.hurtFlash = 0.15;
+          HapticFeedback.heavyImpact();
+          add(
+            HurtNumber(
+              text: e.text,
+              position: Vector2(size.x / 2, size.y - 140),
+            ),
+          );
+          if (e.revived) {
+            add(
+              HurtNumber(
+                text: 'Phoenix Feather!',
+                position: Vector2(size.x / 2, size.y - 180),
+                blocked: true,
+              ),
+            );
+          }
+        case EnemyEventKind.healed:
+          add(
+            HurtNumber(
+              text: e.text,
+              position: top,
+              color: const Color(0xFF81C784),
+              fontSize: 22,
+            ),
+          );
+        case EnemyEventKind.stole:
+        case EnemyEventKind.refund:
+          add(
+            HurtNumber(
+              text: e.text,
+              position: Vector2(70, 40),
+              color: e.kind == EnemyEventKind.refund
+                  ? const Color(0xFFFFCA28)
+                  : const Color(0xFFFF8A65),
+              fontSize: 20,
+            ),
+          );
+        case EnemyEventKind.split:
+          _monster.popIn();
+          add(
+            HurtNumber(
+              text: e.text,
+              position: top,
+              color: const Color(0xFFCE93D8),
+              fontSize: 26,
+            ),
+          );
+        case EnemyEventKind.armorBroken:
+        case EnemyEventKind.countered:
+          HapticFeedback.mediumImpact();
+          add(
+            HurtNumber(
+              text: e.text,
+              position: top,
+              color: const Color(0xFF80DEEA),
+              fontSize: 28,
+              lifetime: 1.2,
+            ),
+          );
+        case EnemyEventKind.special:
+          HapticFeedback.selectionClick();
+          add(
+            HurtNumber(
+              text: e.text,
+              position: Vector2(size.x / 2, size.y * 0.25),
+              color: const Color(0xFFFFAB40),
+              fontSize: 30,
+              lifetime: 1.4,
+            ),
+          );
+      }
+    }
+  }
+
+  void _onWeakSpotTapped() {
+    final run = _run;
+    if (run == null || run.isOver || run.inShop) return;
+    final result = run.tapWeakSpot();
+    if (result == TapResult.ignored) return;
+    add(
+      DamageNumber(
+        damage: result.damage,
+        isCrit: true,
+        isEcho: false,
+        position: _weakSpot.position.clone(),
+        drift: 0,
+      ),
+    );
+    _showEnemyEvents(run);
+    if (result.killed) {
+      _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
+    } else {
+      _monster.hit(isCrit: true);
+    }
   }
 
   void _onMonsterTapped(Vector2 at) {
@@ -379,7 +522,8 @@ class TapperGame extends FlameGame {
     final attack = run.tick(dt);
     _showCompanionActions(run);
     _showAutoAttacks(run);
-    _monster.windup = 1 - run.attackTimer / run.attackSeconds;
+    _showEnemyEvents(run);
+    _syncMonster(run);
     if (attack.happened) {
       _monster.attack();
       final at = Vector2(size.x / 2, size.y - 140);

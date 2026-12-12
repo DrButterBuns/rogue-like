@@ -9,6 +9,8 @@ import 'package:rogue_like/logic/shop.dart';
 /// No randomness, no bosses: every tap deals 10, every monster has 10 HP and
 /// drops 20 gold, and a shop opens after every 2nd stage.
 const simple = Balance(
+  // Plain monsters: these tests count one-tap kills.
+  enemyTraits: false,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,

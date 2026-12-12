@@ -10,6 +10,8 @@ import 'helpers.dart';
 /// Taps deal exactly 10, monsters have 10 HP and pay [gold], shop after
 /// every stage.
 Balance shopEveryStage({double gold = 1000000, double hpGrowth = 1}) => Balance(
+  // Plain monsters: these tests count one-tap kills.
+  enemyTraits: false,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
