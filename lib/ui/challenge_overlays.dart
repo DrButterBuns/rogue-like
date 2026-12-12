@@ -18,7 +18,7 @@ class _Stars extends StatelessWidget {
         for (var i = 0; i < 3; i++)
           Icon(
             i < filled ? Icons.star : Icons.star_border,
-            color: i < filled ? _starColor : Colors.grey[600],
+            color: i < filled ? _starColor : Palette.textMuted,
             size: size,
           ),
       ],
@@ -86,7 +86,7 @@ class _RoadTabState extends State<RoadTab> {
             'Each is much harder than the one before, so gear up between '
             'them.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 14, color: Palette.textSoft),
           ),
           const SizedBox(height: 12),
           Row(
@@ -98,7 +98,8 @@ class _RoadTabState extends State<RoadTab> {
                 '$total / ${ChallengeCatalog.maxStars} stars',
                 style: const TextStyle(
                   fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                  fontFamily: Fonts.display,
+                  shadows: kOutline,
                   color: _starColor,
                 ),
               ),
@@ -111,7 +112,7 @@ class _RoadTabState extends State<RoadTab> {
                       '${_chestList(next.chests)}'
                       '${next.potions > 0 ? ' + Energy Potion' : ''}',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+            style: TextStyle(fontSize: 13, color: Palette.textSoft),
           ),
           const SizedBox(height: 12),
           const _StarRules(),
@@ -148,7 +149,7 @@ class _StarRules extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF263238),
+        color: const Color(0xFF1E3A9E),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -189,12 +190,12 @@ class _ChallengeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = challenge;
     final border = !unlocked
-        ? const Color(0xFF546E7A)
+        ? const Color(0xFF1B2560)
         : stars == 3
         ? _starColor
         : c.isGate
         ? _roadColor
-        : const Color(0xFF78909C);
+        : const Color(0xFF1B2560);
     final cleared = stars > 0;
     final threeStars = stars == 3;
     final from = c.stageOffset + 1;
@@ -207,7 +208,7 @@ class _ChallengeTile extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFF37474F),
+          color: const Color(0xFF2A4BC4),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: border, width: 2),
         ),
@@ -224,7 +225,7 @@ class _ChallengeTile extends StatelessWidget {
                           '${c.number}. ${c.name}',
                           style: const TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                            fontFamily: Fonts.display,
                           ),
                         ),
                       ),
@@ -234,7 +235,7 @@ class _ChallengeTile extends StatelessWidget {
                   Text(
                     '${ChallengeDef.levels} monsters like stages '
                     '$from-${c.toughestStage}${c.isGate ? ' · Gate' : ''}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                    style: TextStyle(fontSize: 12, color: Palette.textSoft),
                   ),
                   for (final m in c.modifiers)
                     Text(
@@ -248,7 +249,7 @@ class _ChallengeTile extends StatelessWidget {
                     '${cleared ? ' (claimed)' : ''}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: cleared ? Colors.grey[500] : _shardColor,
+                      color: cleared ? Palette.textMuted : _shardColor,
                       decoration: cleared ? TextDecoration.lineThrough : null,
                     ),
                   ),
@@ -257,7 +258,7 @@ class _ChallengeTile extends StatelessWidget {
                     '${threeStars ? ' (claimed)' : ''}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: threeStars ? Colors.grey[500] : _shardColor,
+                      color: threeStars ? Palette.textMuted : _shardColor,
                       decoration: threeStars
                           ? TextDecoration.lineThrough
                           : null,
@@ -318,7 +319,7 @@ class ChallengeOverOverlay extends StatelessWidget {
           Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
           Text(
             value,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontFamily: Fonts.display),
           ),
         ],
       ),
@@ -330,7 +331,8 @@ class ChallengeOverOverlay extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 30,
-            fontWeight: FontWeight.w900,
+            fontFamily: Fonts.display,
+            shadows: kOutline,
             color: outcome.won ? _starColor : const Color(0xFFFF8A80),
           ),
         ),
@@ -354,7 +356,7 @@ class ChallengeOverOverlay extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               'Your best: ${outcome.bestStars} stars',
-              style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+              style: TextStyle(fontSize: 13, color: Palette.textSoft),
             ),
           ),
         const SizedBox(height: 12),
@@ -374,7 +376,8 @@ class ChallengeOverOverlay extends StatelessWidget {
           '+${outcome.totalShards} Shards',
           style: const TextStyle(
             fontSize: 24,
-            fontWeight: FontWeight.w900,
+            fontFamily: Fonts.display,
+            shadows: kOutline,
             color: _shardColor,
           ),
         ),
@@ -388,7 +391,7 @@ class ChallengeOverOverlay extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: armorColor(ItemCatalog.energyPotion.rarity),
               ),
             ),
@@ -405,7 +408,7 @@ class ChallengeOverOverlay extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: _starColor,
               ),
             ),
@@ -418,7 +421,7 @@ class ChallengeOverOverlay extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w800,
+                fontFamily: Fonts.display,
                 color: companionColor(f.role),
               ),
             ),

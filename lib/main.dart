@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/tapper_game.dart';
 import 'ui/overlays.dart';
+import 'ui/style.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,11 +27,9 @@ class RogueLikeAppState extends State<RogueLikeApp> {
     return MaterialApp(
       title: 'Roguelike Tapper',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color(0xFF7E57C2),
-      ),
-      home: Scaffold(body: _game()),
+      theme: gameTheme(),
+      // The blue field sits behind the (transparent) game and every menu.
+      home: Scaffold(body: GameBackground(child: _game())),
     );
   }
 
