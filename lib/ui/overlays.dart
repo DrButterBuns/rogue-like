@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' show max;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../game/companion_view.dart';
@@ -29,7 +32,7 @@ class StartOverlay extends StatelessWidget {
         const Text(
           'Tap the monster as fast as you can.\n'
           'It hits back. When your HP runs out, the run ends.\n'
-          'Stage 5: surprise. Stage 10: boss. Then shop.\n'
+          'Stage 5: rest stop. Stage 10: boss. Then shop.\n'
           'Build a deck of 6 cards (choose well).\n'
           'Every run earns Shards for armor, companions and skills.',
           textAlign: TextAlign.center,
@@ -231,12 +234,12 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   Text(
                     'Savings +${run.lastSavings} gold (1 per 10 gold '
                     'carried in, max '
-                    '${run.balance.savingsCap * (1 + run.stats.savingsBoost)}).',
+                    '${run.balance.savingsCap * run.savingsMultiplier}).',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 13, color: _gold),
                   ),
-                  if (shop.surprise case final surprise?)
-                    _SurpriseBanner(surprise: surprise),
+                  if (shop.restStop case final rest?)
+                    _RestStopBanner(rest: rest),
                   const SizedBox(height: 16),
                   _SectionTitle(
                     'Deck cards',
@@ -426,6 +429,8 @@ Color _branchColor(SkillBranch b) => switch (b) {
   SkillBranch.survivor => const Color(0xFF81C784),
   SkillBranch.merchant => const Color(0xFFFFCA28),
   SkillBranch.beastmaster => const Color(0xFF4FC3F7),
+  SkillBranch.tactician => const Color(0xFFBA68C8),
+  SkillBranch.wanderer => const Color(0xFFA1887F),
 };
 
 IconData _branchIcon(SkillBranch b) => switch (b) {
@@ -433,6 +438,8 @@ IconData _branchIcon(SkillBranch b) => switch (b) {
   SkillBranch.survivor => Icons.favorite,
   SkillBranch.merchant => Icons.monetization_on,
   SkillBranch.beastmaster => Icons.pets,
+  SkillBranch.tactician => Icons.gps_fixed,
+  SkillBranch.wanderer => Icons.explore,
 };
 
 /// Between runs: buy skill tree nodes with Shards, or respec for free.
@@ -472,7 +479,7 @@ class SkillTreeOverlay extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Permanent skills, bought in order down each branch. '
-                        'The last skill of a branch changes how you play. '
+                        'Deeper skills need a better best stage. '
                         'Respec any time for a full refund.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 14, color: Colors.grey[400]),
@@ -935,6 +942,23 @@ class _ArmoryOverlayState extends State<ArmoryOverlay> {
   /// The chest opened last on this screen, shown under the chests.
   ChestOpening? _opening;
 
+  /// Redraws the armor shop countdown (and its stock when it rotates).
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
   void _open(ChestDef chest) {
     final opening = widget.game.openChest(chest);
     if (opening != null) setState(() => _opening = opening);
@@ -993,6 +1017,27 @@ class _ArmoryOverlayState extends State<ArmoryOverlay> {
                           onOpen: () => _open(c),
                         ),
                       if (opening != null) _OpeningCard(opening),
+                      const SizedBox(height: 12),
+                      _sectionTitle('Armor shop'),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Buy armor outright. New stock in '
+                          '${_countdown(ArmorShop.timeLeft(game.clock()))}.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey[400],
+                          ),
+                        ),
+                      ),
+                      for (final a in game.armorShopOffers)
+                        _ArmorOfferTile(
+                          armor: a,
+                          price: ArmorShop.priceOf(a),
+                          owned: meta.ownsArmor(a),
+                          canAfford: meta.canBuyArmor(a),
+                          onBuy: () => game.buyArmor(a),
+                        ),
                       const SizedBox(height: 12),
                       _sectionTitle('Wearing'),
                       for (final slot in ArmorSlot.values)
@@ -1054,6 +1099,81 @@ class _ArmoryOverlayState extends State<ArmoryOverlay> {
       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
     ),
   );
+}
+
+/// "5h 12m" (or "12m" under an hour).
+String _countdown(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes % 60;
+  return h > 0 ? '${h}h ${m}m' : '${max(1, m)}m';
+}
+
+/// One piece for sale in the armor shop.
+class _ArmorOfferTile extends StatelessWidget {
+  const _ArmorOfferTile({
+    required this.armor,
+    required this.price,
+    required this.owned,
+    required this.canAfford,
+    required this.onBuy,
+  });
+
+  final ArmorDef armor;
+  final int price;
+  final bool owned;
+  final bool canAfford;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = armorColor(armor.rarity);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF37474F),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color, width: 2),
+      ),
+      child: Row(
+        children: [
+          Icon(_slotIcon(armor.slot), color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  armor.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  '${armor.rarity.label} ${armor.slot.label}',
+                  style: TextStyle(fontSize: 12, color: color),
+                ),
+                Text(armor.description, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 92,
+            height: 40,
+            child: owned
+                ? const OutlinedButton(onPressed: null, child: Text('Owned'))
+                : FilledButton(
+                    onPressed: canAfford ? onBuy : null,
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                    child: Text('Buy $price'),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Color armorColor(ArmorRarity r) => switch (r) {
@@ -1415,11 +1535,11 @@ class _OwnedCardRow extends StatelessWidget {
   }
 }
 
-/// What the surprise round before this shop gave.
-class _SurpriseBanner extends StatelessWidget {
-  const _SurpriseBanner({required this.surprise});
+/// The rest stop this shop is at: what its surprises gave.
+class _RestStopBanner extends StatelessWidget {
+  const _RestStopBanner({required this.rest});
 
-  final SurpriseReward surprise;
+  final RestStop rest;
 
   @override
   Widget build(BuildContext context) {
@@ -1434,20 +1554,47 @@ class _SurpriseBanner extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'Surprise: ${surprise.title}',
+            'Stage ${rest.stage}: Rest stop',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 18,
+              fontSize: 20,
               fontWeight: FontWeight.w900,
               color: Color(0xFFFFD54F),
             ),
           ),
-          const SizedBox(height: 2),
           Text(
-            surprise.detail,
+            'No monster here. Catch your breath.',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15),
+            style: TextStyle(fontSize: 13, color: Colors.grey[300]),
           ),
+          for (final surprise in rest.rewards) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Surprise: ${surprise.title}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFFFFD54F),
+              ),
+            ),
+            Text(
+              surprise.detail,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15),
+            ),
+          ],
+          if (rest.healed > 0 || rest.gold > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              [
+                if (rest.healed > 0) 'Rested: +${rest.healed} HP',
+                if (rest.gold > 0) 'Picked up ${rest.gold} gold on the road',
+              ].join('. '),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14),
+            ),
+          ],
         ],
       ),
     );

@@ -278,13 +278,16 @@ void main() {
     });
 
     test('the first shop always has a card the player can afford', () {
+      // Since 0.11.0 the first shop is at the stage 5 rest stop, after 4
+      // kills (about 44 gold), so a basic card is what is always affordable.
       for (var seed = 0; seed < 200; seed++) {
         final run = Run(random: Random(seed));
         while (!run.inShop) {
           run.tap();
         }
         expect(
-          run.shop!.offers.any((o) => o.price <= run.gold),
+          run.shop!.offers.any((o) => o.price <= run.gold) ||
+              run.basicPrice <= run.gold,
           isTrue,
           reason: 'seed $seed, gold ${run.gold}',
         );

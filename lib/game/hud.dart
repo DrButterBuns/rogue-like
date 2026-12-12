@@ -26,14 +26,6 @@ class Hud extends PositionComponent {
       letterSpacing: 4,
     ),
   );
-  static final _surpriseText = TextPaint(
-    style: const TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: Color(0xFFFFD54F),
-      letterSpacing: 4,
-    ),
-  );
   static final _barText = TextPaint(
     style: const TextStyle(
       fontSize: 14,
@@ -111,14 +103,6 @@ class Hud extends PositionComponent {
       _bossText.render(
         canvas,
         'BOSS',
-        Vector2(w / 2, safeTop + 40),
-        anchor: Anchor.topCenter,
-      );
-    }
-    if (run.isSurprise) {
-      _surpriseText.render(
-        canvas,
-        'SURPRISE',
         Vector2(w / 2, safeTop + 40),
         anchor: Anchor.topCenter,
       );

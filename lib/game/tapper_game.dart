@@ -27,9 +27,14 @@ class TapperGame extends FlameGame {
   static const companionsOverlay = 'companions';
   static const skillTreeOverlay = 'skillTree';
 
-  TapperGame({MetaStore? store, Random? random})
+  TapperGame({MetaStore? store, Random? random, DateTime Function()? clock})
     : store = store ?? PrefsMetaStore(),
-      random = random ?? Random();
+      random = random ?? Random(),
+      clock = clock ?? DateTime.now;
+
+  /// The real time, for the armor shop's 6-hour stock. Tests pass a fixed
+  /// one.
+  final DateTime Function() clock;
 
   /// Rolls chest drops.
   final Random random;
@@ -242,17 +247,6 @@ class TapperGame extends FlameGame {
     } else {
       _monster.showStage(run.stage, isBoss: run.isBoss);
     }
-    if (run.isSurprise && !shopOpened) {
-      add(
-        HurtNumber(
-          text: 'Surprise round!',
-          position: Vector2(size.x / 2, size.y * 0.22),
-          color: const Color(0xFFFFD54F),
-          fontSize: 26,
-          lifetime: 1.6,
-        ),
-      );
-    }
     _handleFinds(run);
   }
 
@@ -264,6 +258,19 @@ class TapperGame extends FlameGame {
       store.save(meta);
     }
     return opening;
+  }
+
+  /// Armor for sale in the armor shop right now.
+  List<ArmorDef> get armorShopOffers => ArmorShop.offersAt(clock());
+
+  /// Buys [armor] outright from the armor shop and saves. False if it is
+  /// not in stock, already owned, or too expensive.
+  bool buyArmor(ArmorDef armor) {
+    if (!armorShopOffers.contains(armor)) return false;
+    if (!meta.buyArmor(armor)) return false;
+    metaChanged.value++;
+    store.save(meta);
+    return true;
   }
 
   /// Wears [armor] (or takes it off if it is already worn) and saves.

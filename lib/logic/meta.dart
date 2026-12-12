@@ -32,6 +32,10 @@ class MetaBonuses {
     this.maxHpBonus = 0,
     this.revives = 0,
     this.autoAttackSpeed = 0,
+    this.damageReduction = 0,
+    this.healOnKill = 0,
+    this.critMultiplierBonus = 0,
+    this.bossDamageBonus = 0,
     this.skills = SkillBonuses.none,
   });
 
@@ -55,9 +59,22 @@ class MetaBonuses {
   /// 0.10 means the hero's auto attack comes 10% more often.
   final double autoAttackSpeed;
 
+  /// 0.05 means monster hits deal 5% less (armor and skills; shares the cap
+  /// with cards).
+  final double damageReduction;
+
+  /// Share of max HP healed after every kill (armor and skills).
+  final double healOnKill;
+
+  /// Added to the crit damage multiplier (armor and skills).
+  final double critMultiplierBonus;
+
+  /// Extra damage against bosses (armor).
+  final double bossDamageBonus;
+
   /// The skill tree's nodes. Its plain stat bumps (damage, crit, max HP,
-  /// starting gold) are already added into the fields above; the rest are
-  /// read from here.
+  /// starting gold, damage reduction, heal on kill, revives, crit damage)
+  /// are already added into the fields above; the rest are read from here.
   final SkillBonuses skills;
 }
 
@@ -167,6 +184,26 @@ class MetaProgress {
   void unequip(ArmorSlot slot) => _equipped.remove(slot);
 
   bool canBuyChest(ChestDef c) => c.cost <= shards;
+
+  /// True if [a] can be bought outright in the armor shop right now
+  /// (not owned yet and enough Shards).
+  bool canBuyArmor(ArmorDef a) =>
+      !ownsArmor(a) && ArmorShop.priceOf(a) <= shards;
+
+  /// Buys [a] outright from the armor shop. It is worn if its slot is empty
+  /// or it is rarer than what is worn (same rule as chests). Returns false
+  /// if it is already owned or too expensive. The caller checks it is in
+  /// stock.
+  bool buyArmor(ArmorDef a) {
+    if (!canBuyArmor(a)) return false;
+    shards -= ArmorShop.priceOf(a);
+    _armor.add(a);
+    final worn = _equipped[a.slot];
+    if (worn == null || a.rarity.index > worn.rarity.index) {
+      _equipped[a.slot] = a;
+    }
+    return true;
+  }
 
   /// Pays for [chest] and opens it. New pieces are kept and worn if their
   /// slot is empty or they are rarer than what is worn; pieces already owned
@@ -340,10 +377,16 @@ class MetaProgress {
     final skills = skillBonuses;
     var damage = skills.damageBonus, crit = skills.critChanceBonus;
     var slow = 0.0, goldBonus = 0.0;
-    var startGold = skills.startingGold, revives = 0;
+    var startGold = skills.startingGold, revives = skills.revives;
     var maxHp = skills.maxHpBonus;
     var autoSpeed = skills.autoAttackSpeed;
+    var reduction = skills.damageReduction, heal = skills.healOnKill;
+    var critMult = skills.critMultiplierBonus, boss = 0.0;
     for (final a in _equipped.values) {
+      reduction += a.damageReduction;
+      heal += a.healOnKill;
+      critMult += a.critMultiplierBonus;
+      boss += a.bossDamageBonus;
       autoSpeed += a.autoAttackSpeed;
       maxHp += a.maxHpBonus;
       revives += a.revives;
@@ -362,6 +405,10 @@ class MetaProgress {
       maxHpBonus: maxHp,
       revives: revives,
       autoAttackSpeed: autoSpeed,
+      damageReduction: reduction,
+      healOnKill: heal,
+      critMultiplierBonus: critMult,
+      bossDamageBonus: boss,
       skills: skills,
     );
   }

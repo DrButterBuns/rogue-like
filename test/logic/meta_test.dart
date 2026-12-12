@@ -47,14 +47,14 @@ void main() {
   });
 
   group('armor and chests', () {
-    test('ids are unique and every slot has every rarity', () {
+    test('ids are unique and every slot has two pieces of every rarity', () {
       final ids = ArmorCatalog.all.map((a) => a.id).toSet();
       expect(ids, hasLength(ArmorCatalog.all.length));
       for (final slot in ArmorSlot.values) {
         for (final r in ArmorRarity.values) {
           expect(
             ArmorCatalog.all.where((a) => a.slot == slot && a.rarity == r),
-            hasLength(1),
+            hasLength(2),
             reason: '$slot $r',
           );
         }

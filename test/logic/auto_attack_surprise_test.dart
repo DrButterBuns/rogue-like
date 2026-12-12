@@ -184,8 +184,8 @@ void main() {
     });
   });
 
-  group('surprise rounds', () {
-    /// Kills go fast; stage 5 is the first surprise and opens a shop.
+  group('rest stops', () {
+    /// Kills go fast; stage 5 is the first rest stop and opens a shop.
     Run toFirstSurprise(int seed) {
       final run = Run(
         balance: const Balance(
@@ -205,10 +205,16 @@ void main() {
       return run;
     }
 
-    test('clearing stage 5 gives a surprise and opens the shop', () {
+    test('stage 5 has no monster: clearing 4 walks through it to the shop', () {
       final run = toFirstSurprise(1);
+      expect(run.kills, 4);
+      expect(run.stage, 6);
+      expect(run.stagesCleared, 5);
+      expect(run.restStops, 1);
       expect(run.inShop, isTrue);
-      expect(run.shop!.surprise, isNotNull);
+      expect(run.shop!.restStop, isNotNull);
+      expect(run.shop!.restStop!.stage, 5);
+      expect(run.shop!.restStop!.rewards, hasLength(1));
       expect(run.surprises, hasLength(1));
     });
 
@@ -219,7 +225,7 @@ void main() {
         run.tap();
       }
       expect(run.inShop, isTrue);
-      expect(run.shop!.surprise, isNull);
+      expect(run.shop!.restStop, isNull);
       expect(run.surprises, hasLength(1));
     });
 
@@ -238,11 +244,11 @@ void main() {
           random: Random(seed),
         );
         final run = toFirstSurprise(seed);
-        final s = run.shop!.surprise!;
+        final s = run.shop!.restStop!.rewards.single;
         seen.add(s.kind);
         switch (s.kind) {
           case Surprise.treasure:
-            expect(run.goldEarned, greaterThanOrEqualTo(90));
+            expect(run.goldEarned, greaterThanOrEqualTo(80));
           case Surprise.smith:
             expect(run.cards, hasLength(1));
             expect(run.sellValue(0), 0);

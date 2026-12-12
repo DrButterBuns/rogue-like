@@ -31,10 +31,11 @@ MetaBonuses withSkills(List<SkillNode> nodes) {
 
 void main() {
   group('catalog', () {
-    test('four branches of four, in tier order, ids unique', () {
+    test('six branches of six, in tier order, ids unique', () {
+      expect(SkillBranch.values, hasLength(6));
       for (final b in SkillBranch.values) {
         final nodes = SkillCatalog.branch(b);
-        expect([for (final n in nodes) n.tier], [1, 2, 3, 4]);
+        expect([for (final n in nodes) n.tier], [1, 2, 3, 4, 5, 6]);
         expect(nodes.last.isCapstone, isTrue);
       }
       final ids = {for (final n in SkillCatalog.all) n.id};

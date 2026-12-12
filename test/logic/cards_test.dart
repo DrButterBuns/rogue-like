@@ -9,8 +9,11 @@ import 'package:rogue_like/logic/run.dart';
 import 'helpers.dart';
 
 /// Every tap deals exactly 10, monsters have 1000 HP, shop after stage 1.
+/// Rerolls are free so [buyCard] can always dig for a card.
 const flat = Balance(
   autoAttackSeconds: 0,
+  rerollBaseCost: 0,
+  rerollCostStep: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 100,
