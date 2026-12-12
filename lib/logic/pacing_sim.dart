@@ -10,7 +10,9 @@
 ///   specials (stops tapping during Thorn Bloom, taps Ember Breath's weak
 ///   spot after about a second);
 /// - in the shop, buys the dearest deck card it can afford while a slot is
-///   free, then basic cards with what is left; never sells or rerolls;
+///   free, then basic cards with what is left; never sells or rerolls,
+///   and skips Shard cards (0.20.0; tool/strategy_report.dart plays a
+///   Shard build);
 /// - between runs, saves for the cheapest next skill node or companion
 ///   level; when neither is open, buys an armor shop piece rarer than
 ///   what it wears, and when there is none of those, the best chest it
@@ -92,6 +94,7 @@ SimRun simulateRun(
   Run run, {
   SimPlayer player = const SimPlayer(),
   double dt = 0.05,
+  void Function(Run run)? shopPolicy,
 }) {
   final tapEvery = 1 / player.tapsPerSecond;
   var tapClock = 0.0;
@@ -99,7 +102,7 @@ SimRun simulateRun(
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
       shops++;
-      _shop(run);
+      (shopPolicy ?? _shop)(run);
       run.leaveShop();
       continue;
     }
@@ -159,12 +162,15 @@ void _shop(Run run) {
   while (!run.slotsFull) {
     final offers = [
       for (var i = 0; i < shop.offers.length; i++)
-        if (!shop.offers[i].sold && shop.offers[i].price <= run.gold) i,
+        if (!shop.offers[i].sold &&
+            shop.offers[i].price <= run.gold &&
+            !shop.offers[i].card.paysShards)
+          i,
     ]..sort((a, b) => rank(b).compareTo(rank(a)));
     if (offers.isEmpty || !run.buy(offers.first)) break;
   }
   for (var i = 0; i < shop.basicOffers.length; i++) {
-    run.buyBasic(i);
+    if (!shop.basicOffers[i].card.paysShards) run.buyBasic(i);
   }
 }
 

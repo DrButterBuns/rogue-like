@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'smoke_helpers.dart';
+
 void main() {
   testWidgets('clear 4 stages, the rest stop shop opens, buy cards, fight on', (
     tester,
@@ -25,10 +27,16 @@ void main() {
 
     // Tap until stage 4 is cleared: stage 5 is a rest stop with a shop.
     while (!run.inShop) {
+      if (run.awaitingNext) {
+        expect(find.text('Stage ${run.stage} cleared!'), findsOneWidget);
+        await pressNextStage(tester);
+        continue;
+      }
       await tester.tapAt(center);
       await tester.pump(const Duration(milliseconds: 16));
     }
     await tester.pump();
+    await waitTapGuard(tester);
     expect(find.text('Shop'), findsOneWidget);
     expect(run.gold, greaterThan(0));
     // The rest stop and its surprise are shown at the top of the shop.

@@ -201,6 +201,11 @@ class Balance {
   /// A revive (Phoenix Feather) brings the hero back with this share of max HP.
   final double secondWindHealFraction;
 
+  /// Extra gold from kills (cards, armor, skills and companion added up)
+  /// never goes above this: +100%, so kills pay at most double (0.20.0).
+  /// Boss and every-5th-kill doubling come on top.
+  static const maxGoldBonus = 1.0;
+
   /// Damage reduction from cards and skills never goes above this.
   final double maxDamageReduction;
 

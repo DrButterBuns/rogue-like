@@ -6,6 +6,8 @@ import 'package:rogue_like/game/tapper_game.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'smoke_helpers.dart';
+
 void main() {
   testWidgets('bottom nav switches tabs; pause, resume, give up, go home', (
     tester,
@@ -89,6 +91,7 @@ void main() {
     expect(find.byTooltip('Pause'), findsNothing);
     expect(game.meta.runs, 1);
 
+    await waitTapGuard(tester);
     await tester.ensureVisible(find.text('Home'));
     await tester.tap(find.text('Home'));
     await tester.pump();

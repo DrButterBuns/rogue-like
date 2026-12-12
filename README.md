@@ -130,6 +130,17 @@ What changed:
 - **Energy Potion** (`lib/logic/items.dart`): a stackable item saved under `items` in the save. 4% chance in a Golden Chest, 10% in a Royal Chest, 1 for the first clear of every 5th road challenge, 1 each at 30 and 60 stars. There is no energy system yet, so potions are kept and the Use button stays off.
 - **Road challenges are 30 monsters** (were 10): rest stops on 5, 15 and 25, bosses on 10, 20 and 30. Monsters grow a third as fast per level as per endless stage (`Balance.stageGrowthScale`), so a challenge still climbs about 11 stages. No Rest now turns the rest stops into fights and keeps the shops after bosses. Offsets refitted with `tool/fit_road.dart`; the 3rd star's par time is now 3:30 of fighting (was 1:30), checked with `tool/road_stars.dart`.
 
+## 0.20: playtest fixes
+
+- **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-up screens (that button, the shop, Run over, Challenge result) ignore taps for a moment after they appear, so stray taps can't buy or restart anything.
+- **Abilities can't be chained:** the meter doesn't fill while Frost Nova's freeze, Frenzy or Aegis blocks are still going.
+- **Gold:** extra gold from kills is capped at +100% (all sources). Golden Touch now pays 1 gold per crit, at most 5 per monster. Lucky Coin is +5%.
+- **Shard cards:** Shard Pouch (+1 Shard per 3 kills), Soul Lantern (+10 Shards per boss), Philosopher's Stone (+50% run Shards, -25% gold) and the basic Shard Dust (+6% run Shards). Endless runs only.
+- **Challenge Road:** replays pay no Shards; only the first clear and first 3 stars do (first-clear prize now 30 + 8 per challenge, 3 stars 10 + 4).
+- **Inventory:** a Your build panel shows what a new run starts with.
+- Shorter text on the shop, skills, allies, armory, road and how-to sections.
+- `dart run tool/strategy_report.dart [day] [runs] [taps/s]` compares build strategies on the same saves.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

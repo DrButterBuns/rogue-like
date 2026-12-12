@@ -151,6 +151,7 @@ class Run {
     Iterable<CompanionDef> findableCompanions = const [],
     this.finalStage,
     this.onlyEnemy,
+    this.autoAdvance = true,
     int firstStage = 1,
     Random? random,
   }) : _random = random ?? Random(),
@@ -169,6 +170,12 @@ class Run {
     _hp = playerMaxHp;
     _startStage(firstStage);
   }
+
+  /// True: a kill moves straight on to the next monster (tests, the
+  /// simulator). False (the real game, 0.20.0): the run waits on a
+  /// cleared stage until [nextStage], so the player can take a breath and
+  /// stray taps can't land in the shop.
+  final bool autoAdvance;
 
   /// Every stage uses this monster or boss (tests and tools). Null rolls
   /// them as normal.
@@ -279,6 +286,9 @@ class Run {
   int _aegis = 0;
   int _abilitiesUsed = 0;
 
+  /// Golden Touch gold paid on the current monster (capped).
+  int _critGoldThisMonster = 0;
+
   /// The ability card held, or null. At most one at a time.
   CardDef? get abilityCard {
     for (final c in _cards) {
@@ -303,7 +313,7 @@ class Run {
 
   /// True when the ability can be fired.
   bool get abilityReady =>
-      ability != null && _charge >= abilityChargeNeeded && !_isOver && !inShop;
+      ability != null && _charge >= abilityChargeNeeded && !_isOver && !_idle;
 
   /// Seconds the monster stays frozen (Frost Nova).
   double get frozenSeconds => _frozen;
@@ -319,8 +329,19 @@ class Run {
   /// Abilities fired this run.
   int get abilitiesUsed => _abilitiesUsed;
 
+  /// True while the held ability's own effect is still going (frozen
+  /// monster, Frenzy, Aegis blocks left). The meter doesn't fill then, so
+  /// an ability can't be fired again before the last one wears off
+  /// (0.20.0: Frost Nova could freeze a monster forever).
+  bool get abilityEffectActive => switch (ability) {
+    Ability.frostNova => _frozen > 0,
+    Ability.frenzy => _frenzy > 0,
+    Ability.aegis => _aegis > 0,
+    _ => false,
+  };
+
   void _addCharge(double amount) {
-    if (ability == null) return;
+    if (ability == null || abilityEffectActive) return;
     _charge = min(abilityChargeNeeded.toDouble(), _charge + amount);
   }
 
@@ -469,8 +490,25 @@ class Run {
   /// Surprise rewards this run, in order.
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
 
-  /// Extra Shards paid when this run ends (Shard Cache).
-  int get bonusShards => _bonusShards;
+  /// Extra Shards paid when this run ends: Shard Cache surprises plus
+  /// Shard cards (0.20.0).
+  int get bonusShards => _bonusShards + cardShards;
+
+  /// Shards the Shard cards add when the run ends. Challenge runs pay no
+  /// run Shards, so the cards don't show there.
+  int get cardShards {
+    if (finalStage != null) return 0;
+    final perKills = _stats.shardsPerKills > 0
+        ? _kills ~/ _stats.shardsPerKills
+        : 0;
+    final base = shardsForRun(
+      stageReached: _stage,
+      bossesKilled: _bossesKilled,
+    );
+    return perKills +
+        _stats.shardsPerBoss * _bossesKilled +
+        (base * _stats.runShardBonus).round();
+  }
 
   /// How much faster the hero auto attacks, after the cap (0.2 = 20%).
   double get autoAttackSpeed => min(
@@ -534,6 +572,18 @@ class Run {
   /// The open shop, or null while fighting.
   Shop? get shop => _shop;
   bool get inShop => _shop != null;
+
+  /// True while the run waits on a cleared stage for [nextStage].
+  bool get awaitingNext => _cleared;
+  bool _cleared = false;
+
+  /// What [nextStage] will lead to: the shop, or just the next monster.
+  bool get nextOpensShop =>
+      _cleared &&
+      (balance.isSurpriseStage(_stage + 1) || balance.shopAfterStage(_stage));
+
+  /// Shop open or stage cleared: nothing fights.
+  bool get _idle => _shop != null || _cleared;
 
   double get critChance => min(
     1.0,
@@ -608,6 +658,7 @@ class Run {
     _blocksLeft = blocksPerStage;
     _firstHitPending = true;
     _frozen = 0;
+    _critGoldThisMonster = 0;
   }
 
   /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
@@ -636,7 +687,7 @@ class Run {
 
   /// The player tapped the monster.
   TapResult tap() {
-    if (_isOver || inShop) return TapResult.ignored;
+    if (_isOver || _idle) return TapResult.ignored;
     _taps++;
     _addCharge(1);
     var roll = rollDamage();
@@ -706,9 +757,15 @@ class Run {
     if (_stats.critHeal > 0) {
       _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
     }
-    if (_stats.critGold > 0) {
-      _gold += _stats.critGold;
-      _goldEarned += _stats.critGold;
+    if (_stats.critGold > 0 &&
+        _critGoldThisMonster < CardStats.maxCritGoldPerMonster) {
+      final gold = min(
+        _stats.critGold,
+        CardStats.maxCritGoldPerMonster - _critGoldThisMonster,
+      );
+      _critGoldThisMonster += gold;
+      _gold += gold;
+      _goldEarned += gold;
     }
   }
 
@@ -753,6 +810,26 @@ class Run {
       _isOver = true;
       return (gold: gold, shopOpened: false, found: found);
     }
+    if (!autoAdvance) {
+      _cleared = true;
+      return (gold: gold, shopOpened: false, found: found);
+    }
+    return (gold: gold, shopOpened: _advance(), found: found);
+  }
+
+  /// Moves on from a cleared stage (the "Next stage" button). True if the
+  /// shop opened. Does nothing unless [awaitingNext].
+  bool nextStage() {
+    if (!_cleared || _isOver) return false;
+    _cleared = false;
+    _autoTimer = autoAttackSeconds;
+    return _advance();
+  }
+
+  /// Starts the stage after the one just cleared, walking through a rest
+  /// stop and opening the shop when one is due. True if the shop opened.
+  bool _advance() {
+    final cleared = _stage;
     // A rest stop has no monster: walk straight through it to the stage
     // after, collecting its surprise, and shop there.
     final restStage = cleared + 1;
@@ -766,6 +843,8 @@ class Run {
       _gold += _lastSavings;
       _goldEarned += _lastSavings;
       _shop = Shop(
+        catalog: _deckCatalog,
+        basics: _basicCatalog,
         number: _shopsVisited,
         balance: balance,
         random: _random,
@@ -778,7 +857,7 @@ class Run {
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
-    return (gold: gold, shopOpened: shopOpened, found: found);
+    return shopOpened;
   }
 
   /// The hero walks through the rest stop on [stage]: surprise rewards,
@@ -801,11 +880,31 @@ class Run {
     );
   }
 
+  /// Deck cards the shop and the Smith can offer. Shard cards are left
+  /// out of challenge runs, where they would pay nothing.
+  List<CardDef> get _deckCatalog => finalStage == null
+      ? CardCatalog.deck
+      : [
+          for (final c in CardCatalog.deck)
+            if (!c.paysShards) c,
+        ];
+
+  List<CardDef> get _basicCatalog => finalStage == null
+      ? CardCatalog.basics
+      : [
+          for (final c in CardCatalog.basics)
+            if (!c.paysShards) c,
+        ];
+
   /// Picks and applies a random surprise reward (every one is good).
   SurpriseReward _rollSurprise() {
     var kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    // Challenge runs pay no run Shards: no Shard Cache or Shard cards.
+    while (finalStage != null && kind == Surprise.shardCache) {
+      kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    }
     final deckLeft = [
-      for (final c in CardCatalog.deck)
+      for (final c in _deckCatalog)
         if (!_cards.contains(c)) c,
     ];
     // No room or nothing left for the Smith: hand out basics instead.
@@ -832,7 +931,7 @@ class Run {
       case Surprise.tinker:
         final given = [
           for (var i = 0; i < SurpriseTuning.tinkerCards; i++)
-            CardCatalog.basics[_random.nextInt(CardCatalog.basics.length)],
+            _basicCatalog[_random.nextInt(_basicCatalog.length)],
         ];
         for (final c in given) {
           _addCard(c, paid: 0);
@@ -897,11 +996,18 @@ class Run {
     balance.companionFindChance * (1 + meta.skills.companionFindBonus),
   );
 
+  /// Extra gold from kills, all sources added up, after the cap
+  /// ([Balance.maxGoldBonus]). Philosopher's Stone can push it below 0.
+  double get goldBonus => min(
+    Balance.maxGoldBonus,
+    _stats.goldBonus + meta.goldBonus + companionStats.goldBonus,
+  );
+
   /// Gold for killing the monster on [stage], with card and armor bonuses.
   int goldForKill(int stage) => max(
     1,
     (balance.goldForStage(stage) *
-            (1 + _stats.goldBonus + meta.goldBonus + companionStats.goldBonus) *
+            (1 + goldBonus) *
             (balance.isBossStage(stage)
                 ? 1 + _stats.bossGoldBonus + meta.skills.bossGoldBonus
                 : 1))
@@ -981,18 +1087,18 @@ class Run {
   void _tickCompanion(double dt) {
     if (!companionStats.acts) return;
     var time = dt;
-    while (!inShop && _companionTimer <= time) {
+    while (!_idle && _companionTimer <= time) {
       time -= _companionTimer;
       _companionTimer = companionActionSeconds;
       _companionAct();
     }
-    if (!inShop) _companionTimer -= time;
+    if (!_idle) _companionTimer -= time;
   }
 
   /// One companion action (attack and/or heal). Its timer is not touched,
   /// so Pack Tactics adds actions on top of the normal ones.
   void _companionAct() {
-    if (!companionStats.acts || inShop || _isOver) return;
+    if (!companionStats.acts || _idle || _isOver) return;
     if (companionStats.attackShare > 0) {
       final dmg = companionHitDamage;
       _companionDamage += _hitMonster(dmg).dealt;
@@ -1032,12 +1138,12 @@ class Run {
   void _tickAutoAttack(double dt) {
     if (balance.autoAttackSeconds <= 0) return;
     var time = dt;
-    while (!inShop && !_isOver && _autoTimer <= time) {
+    while (!_idle && !_isOver && _autoTimer <= time) {
       time -= _autoTimer;
       _autoTimer = autoAttackSeconds;
       _autoAttack();
     }
-    if (!inShop) _autoTimer -= time;
+    if (!_idle) _autoTimer -= time;
   }
 
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
@@ -1095,14 +1201,14 @@ class Run {
   /// The companion acts first (see [takeCompanionActions]). If its attack
   /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
-    if (_isOver || inShop) return MonsterAttack.none;
+    if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
     if (_frenzy > 0) _frenzy = max(0, _frenzy - dt);
     _tickCompanion(dt);
-    if (inShop) return MonsterAttack.none;
+    if (_idle) return MonsterAttack.none;
     _tickAutoAttack(dt);
-    if (inShop) return MonsterAttack.none;
+    if (_idle) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
     // Frost Nova: the monster does nothing at all while frozen.
@@ -1111,7 +1217,7 @@ class Run {
       return MonsterAttack.none;
     }
     _tickEnemy(dt);
-    if (_isOver || inShop) return MonsterAttack.none;
+    if (_isOver || _idle) return MonsterAttack.none;
     final frozen = hadSpecial || _special != null;
     var hits = 0, damage = 0, blocked = 0, counter = 0;
     var revived = false;
@@ -1425,7 +1531,7 @@ class Run {
 
   /// True while Ember Breath's weak spot can be tapped.
   bool get weakSpotOpen =>
-      _special?.move == BossMove.emberBreath && !_isOver && !inShop;
+      _special?.move == BossMove.emberBreath && !_isOver && !_idle;
 
   /// The player tapped Ember Breath's weak spot: a big sure crit that
   /// stops the breath.

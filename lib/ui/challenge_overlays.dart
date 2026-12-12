@@ -81,10 +81,8 @@ class _RoadTabState extends State<RoadTab> {
         children: [
           const SizedBox(height: 4),
           Text(
-            '${ChallengeDef.levels} monsters each: rest stops on 5, 15 '
-            'and 25, bosses on 10, 20 and 30. Beat one to open the next. '
-            'Each is much harder than the one before, so gear up between '
-            'them.',
+            '${ChallengeDef.levels} monsters each. Beat one to open the '
+            'next. Shards only for a first clear and first 3 stars.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: Palette.textSoft),
           ),
@@ -161,11 +159,7 @@ class _StarRules extends StatelessWidget {
             '...and finish with at least '
             '${(ChallengeDef.hpStarShare * 100).round()}% HP.',
           ),
-          rule(
-            3,
-            '...and fight for ${_clockText(ChallengeDef.parSeconds)} or '
-            'less (shop time is free).',
-          ),
+          rule(3, '...in ${_clockText(ChallengeDef.parSeconds)} or less.'),
         ],
       ),
     );
@@ -324,145 +318,161 @@ class ChallengeOverOverlay extends StatelessWidget {
         ],
       ),
     );
-    return _Panel(
-      children: [
-        Text(
-          outcome.won ? 'Challenge cleared!' : 'Challenge failed',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 30,
-            fontFamily: Fonts.display,
-            shadows: kOutline,
-            color: outcome.won ? _starColor : const Color(0xFFFF8A80),
-          ),
-        ),
-        Text(
-          '${c.number}. ${c.name}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 10),
-        _Stars(outcome.stars, size: 40),
-        if (!outcome.won)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'You fell on level ${run.stage} of ${ChallengeDef.levels}',
-              style: const TextStyle(fontSize: 16),
+    return TapGuard(
+      child: _Panel(
+        children: [
+          Text(
+            outcome.won ? 'Challenge cleared!' : 'Challenge failed',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 30,
+              fontFamily: Fonts.display,
+              shadows: kOutline,
+              color: outcome.won ? _starColor : const Color(0xFFFF8A80),
             ),
           ),
-        if (outcome.bestStars > outcome.stars)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Your best: ${outcome.bestStars} stars',
+          Text(
+            '${c.number}. ${c.name}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          _Stars(outcome.stars, size: 40),
+          if (!outcome.won)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'You fell on level ${run.stage} of ${ChallengeDef.levels}',
+                style: const TextStyle(fontSize: 16),
+              ),
+            ),
+          if (outcome.bestStars > outcome.stars)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Your best: ${outcome.bestStars} stars',
+                style: TextStyle(fontSize: 13, color: Palette.textSoft),
+              ),
+            ),
+          const SizedBox(height: 12),
+          check('Beat the boss', outcome.won ? 'Yes' : 'No', outcome.won),
+          check(
+            'HP left (${(ChallengeDef.hpStarShare * 100).round()}%+)',
+            '${(hpShare * 100).round()}%',
+            outcome.won && hpOk,
+          ),
+          check(
+            'Fight time (par ${_clockText(ChallengeDef.parSeconds)})',
+            _clockText(run.fightSeconds),
+            outcome.won && timeOk,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '+${outcome.totalShards} Shards',
+            style: const TextStyle(
+              fontSize: 24,
+              fontFamily: Fonts.display,
+              shadows: kOutline,
+              color: _shardColor,
+            ),
+          ),
+          if (outcome.firstClear)
+            _Stat('First clear prize', '+${c.firstClearShards}'),
+          if (outcome.prizePotions > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '+${outcome.prizePotions} Energy Potion! (in your Inventory)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontFamily: Fonts.display,
+                  color: armorColor(ItemCatalog.energyPotion.rarity),
+                ),
+              ),
+            ),
+          if (outcome.firstThreeStars)
+            _Stat('3-star prize', '+${c.threeStarShards}'),
+          if (!outcome.firstClear && !outcome.firstThreeStars)
+            Text(
+              'Replays pay no Shards.',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: Palette.textSoft),
             ),
-          ),
-        const SizedBox(height: 12),
-        check('Beat the boss', outcome.won ? 'Yes' : 'No', outcome.won),
-        check(
-          'HP left (${(ChallengeDef.hpStarShare * 100).round()}%+)',
-          '${(hpShare * 100).round()}%',
-          outcome.won && hpOk,
-        ),
-        check(
-          'Fight time (par ${_clockText(ChallengeDef.parSeconds)})',
-          _clockText(run.fightSeconds),
-          outcome.won && timeOk,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          '+${outcome.totalShards} Shards',
-          style: const TextStyle(
-            fontSize: 24,
-            fontFamily: Fonts.display,
-            shadows: kOutline,
-            color: _shardColor,
-          ),
-        ),
-        if (outcome.firstClear)
-          _Stat('First clear prize', '+${c.firstClearShards}'),
-        if (outcome.prizePotions > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              '+${outcome.prizePotions} Energy Potion! (in your Inventory)',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontFamily: Fonts.display,
-                color: armorColor(ItemCatalog.energyPotion.rarity),
+          for (final m in outcome.milestones)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${m.stars} stars reached: ${_chestList(m.chests)}'
+                '${m.potions > 0 ? ' + Energy Potion' : ''}!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontFamily: Fonts.display,
+                  color: _starColor,
+                ),
               ),
             ),
-          ),
-        if (outcome.firstThreeStars)
-          _Stat('3-star prize', '+${c.threeStarShards}'),
-        _Stat('Run payout', '+${outcome.runShards}'),
-        for (final m in outcome.milestones)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              '${m.stars} stars reached: ${_chestList(m.chests)}'
-              '${m.potions > 0 ? ' + Energy Potion' : ''}!',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
-                fontFamily: Fonts.display,
-                color: _starColor,
+          for (final f in game.lastRunFound)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${f.name} joined you!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontFamily: Fonts.display,
+                  color: companionColor(f.role),
+                ),
               ),
             ),
-          ),
-        for (final f in game.lastRunFound)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              '${f.name} joined you!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontFamily: Fonts.display,
-                color: companionColor(f.role),
+          if (outcome.openings.isNotEmpty) const SizedBox(height: 10),
+          for (final o in outcome.openings) _OpeningCard(o),
+          const SizedBox(height: 16),
+          if (canNext)
+            FilledButton(
+              onPressed: () => game.startChallenge(next),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 16,
+                ),
+              ),
+              child: Text(
+                'Next: ${next.name}',
+                style: const TextStyle(fontSize: 18),
               ),
             ),
-          ),
-        if (outcome.openings.isNotEmpty) const SizedBox(height: 10),
-        for (final o in outcome.openings) _OpeningCard(o),
-        const SizedBox(height: 16),
-        if (canNext)
-          FilledButton(
-            onPressed: () => game.startChallenge(next),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          if (canNext) const SizedBox(height: 12),
+          if (canNext)
+            OutlinedButton(
+              onPressed: game.retryChallenge,
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 14,
+                ),
+              ),
+              child: Text(
+                outcome.bestStars < 3 ? 'Replay for stars' : 'Play again',
+                style: const TextStyle(fontSize: 18),
+              ),
+            )
+          else
+            FilledButton(
+              onPressed: game.retryChallenge,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 16,
+                ),
+              ),
+              child: const Text('Try again', style: TextStyle(fontSize: 20)),
             ),
-            child: Text(
-              'Next: ${next.name}',
-              style: const TextStyle(fontSize: 18),
-            ),
-          ),
-        if (canNext) const SizedBox(height: 12),
-        if (canNext)
-          OutlinedButton(
-            onPressed: game.retryChallenge,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-            ),
-            child: Text(
-              outcome.bestStars < 3 ? 'Replay for stars' : 'Play again',
-              style: const TextStyle(fontSize: 18),
-            ),
-          )
-        else
-          FilledButton(
-            onPressed: game.retryChallenge,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-            ),
-            child: const Text('Try again', style: TextStyle(fontSize: 20)),
-          ),
-        const SizedBox(height: 12),
-        _HomeButton(game: game, label: 'Back to the road'),
-      ],
+          const SizedBox(height: 12),
+          _HomeButton(game: game, label: 'Back to the road'),
+        ],
+      ),
     );
   }
 }

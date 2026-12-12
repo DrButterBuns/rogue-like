@@ -43,10 +43,10 @@ class _InventoryTabState extends State<InventoryTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro(
-                'Everything you own. Tap a slot to see what fits it, then '
-                'pick what to wear. Worn armor helps on every run.',
-              ),
+              const _TabIntro('Tap a slot, then pick what to wear.'),
+              _heading('Your build'),
+              _BuildStats(meta: meta),
+              const SizedBox(height: 20),
               _heading('Equipped'),
               GridView.count(
                 crossAxisCount: 3,
@@ -316,6 +316,96 @@ class _EmptyArmor extends StatelessWidget {
             icon: const Icon(Icons.shield_outlined),
             label: const Text('Go to the Armory'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a new run starts with, from worn armor, the skill tree and the
+/// chosen companion (0.20.0). Built from a fresh [Run], so it always
+/// matches the real rules and caps.
+class _BuildStats extends StatelessWidget {
+  const _BuildStats({required this.meta});
+
+  final MetaProgress meta;
+
+  static String _pct(double v) => '${(v * 100).round()}%';
+
+  static String _num(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  @override
+  Widget build(BuildContext context) {
+    final b = meta.bonuses;
+    final run = Run(meta: b, companion: meta.companionForRun);
+    final shardBonus = meta.skillBonuses.shardBonus;
+    final rows = <(IconData, String, String)>[
+      (Icons.touch_app, 'Tap damage', _num(run.tapDamage)),
+      (
+        Icons.bolt,
+        'Crits',
+        '${_pct(run.critChance)} for x${_num(run.critMultiplier)}',
+      ),
+      (
+        Icons.sports_martial_arts,
+        'Auto attack',
+        '${_num(run.tapDamage * run.autoAttackPower)} every '
+            '${run.autoAttackSeconds.toStringAsFixed(1)}s',
+      ),
+      (Icons.favorite, 'Max HP', '${run.playerMaxHp}'),
+      if (run.damageReduction > 0)
+        (Icons.shield, 'Damage taken', '-${_pct(run.damageReduction)}'),
+      if (run.attackSlow > 0)
+        (
+          Icons.hourglass_bottom,
+          'Monsters attack',
+          '${_pct(run.attackSlow)} slower',
+        ),
+      if (b.healOnKill > 0)
+        (Icons.healing, 'Heal per kill', '${_pct(b.healOnKill)} HP'),
+      if (run.blocksPerStage > 0)
+        (Icons.back_hand, 'Blocks', '${run.blocksPerStage} per stage'),
+      if (run.revivesLeft > 0)
+        (Icons.local_fire_department, 'Revives', '${run.revivesLeft}'),
+      if (run.goldBonus != 0)
+        (Icons.monetization_on, 'Gold from kills', '+${_pct(run.goldBonus)}'),
+      if (run.gold > 0) (Icons.savings, 'Starting gold', '${run.gold}'),
+      if (shardBonus > 0)
+        (Icons.diamond, 'Shards per run', '+${_pct(shardBonus)}'),
+      if (run.companion case final c?)
+        (Icons.pets, 'Companion', '${c.def.name} L${c.level}'),
+    ];
+    return Container(
+      key: const Key('buildStats'),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A4BC4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF1B2560), width: 2),
+      ),
+      child: Column(
+        children: [
+          for (final (icon, label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18, color: Palette.textSoft),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(label, style: const TextStyle(fontSize: 15)),
+                  ),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontFamily: Fonts.display,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

@@ -11,6 +11,7 @@ import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/items.dart';
 import '../logic/meta.dart';
+import '../logic/run.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
 import '../logic/surprise.dart';
@@ -31,6 +32,11 @@ class RunOverOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final run = game.run!;
     final newBest = game.lastRunWasBest;
+    // Shows mid-tap when the hero dies: stray taps can't hit Try again.
+    return TapGuard(child: _runOverPanel(run, newBest));
+  }
+
+  Widget _runOverPanel(Run run, bool newBest) {
     return _Panel(
       children: [
         const HeroPortrait(height: 120),
@@ -139,6 +145,13 @@ class _ShopOverlayState extends State<ShopOverlay> {
     final run = widget.game.run!;
     final shop = run.shop;
     if (shop == null) return const SizedBox.shrink();
+    return TapGuard(
+      delay: const Duration(milliseconds: 400),
+      child: _shopPage(run, shop),
+    );
+  }
+
+  Widget _shopPage(Run run, Shop shop) {
     return GameBackground(
       child: SafeArea(
         // Pinned to the top so buying (which adds "Your cards" at the
@@ -162,13 +175,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       shadows: kOutline,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Cards last until this run ends.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     '${run.gold} gold',
                     textAlign: TextAlign.center,
@@ -189,16 +196,10 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     ),
                   ),
                   Text(
-                    'You rest and heal ${(run.balance.shopHealFraction * 100).round()}% of max HP.',
+                    'Healed ${(run.balance.shopHealFraction * 100).round()}%'
+                    ' · Savings +${run.lastSavings} gold',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: Palette.textSoft),
-                  ),
-                  Text(
-                    'Savings +${run.lastSavings} gold (1 per 10 gold '
-                    'carried in, max '
-                    '${run.balance.savingsCap * run.savingsMultiplier}).',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: _gold),
                   ),
                   if (shop.restStop case final rest?)
                     _RestStopBanner(
@@ -208,7 +209,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   const SizedBox(height: 16),
                   _SectionTitle(
                     'Deck cards',
-                    'Rule-changing cards. Hold up to ${run.cardSlots}, one of each.',
+                    'Up to ${run.cardSlots}, one of each.',
                   ),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
@@ -221,8 +222,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     const SizedBox(height: 8),
                     _SectionTitle(
                       'Special ability',
-                      'Charges as you tap and auto attack. Tap the button '
-                          'when full. Takes a deck slot, one at a time.',
+                      'Fills as you fight. Tap it when full.',
                     ),
                     _OfferTile(
                       offer: offer,
@@ -241,8 +241,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   const SizedBox(height: 8),
                   _SectionTitle(
                     'Basic cards',
-                    'Small boosts, no limit. Each one you own makes the next '
-                        'cost more.',
+                    'No limit. Each costs a bit more.',
                   ),
                   for (final (i, offer) in shop.basicOffers.indexed)
                     _OfferTile(
@@ -353,11 +352,7 @@ class SkillsTab extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro(
-                'Permanent skills, bought in order down each branch. '
-                'Deeper skills need a better best stage. '
-                'Respec any time for a full refund.',
-              ),
+              const _TabIntro('Buy down each branch. Respec free.'),
               for (final b in SkillBranch.values)
                 _BranchCard(branch: b, meta: meta, onBuy: game.buySkill),
               const SizedBox(height: 4),
@@ -587,10 +582,7 @@ class CompanionsTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _TabIntro(
-              'Take one on each run. Unlock them with Shards, '
-              'or free one by beating a boss.',
-            ),
+            const _TabIntro('Bring one on each run.'),
             for (final c in CompanionCatalog.all)
               _CompanionTile(
                 companion: c,
@@ -779,11 +771,7 @@ class _ArmoryTabState extends State<ArmoryTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro(
-                'Buy chests with Shards to find armor. Better chests hold '
-                'more and can hold better gear (and, rarely, an Energy '
-                'Potion), but nothing is promised.',
-              ),
+              const _TabIntro('Open chests for random armor.'),
               if (meta.upgradeRefund > 0) ...[
                 _RefundNote(meta.upgradeRefund),
                 const SizedBox(height: 12),
@@ -801,7 +789,7 @@ class _ArmoryTabState extends State<ArmoryTab> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Buy armor outright. New stock in '
+                  'New stock in '
                   '${_countdown(ArmorShop.timeLeft(game.clock()))}.',
                   style: TextStyle(fontSize: 13, color: Palette.textSoft),
                 ),

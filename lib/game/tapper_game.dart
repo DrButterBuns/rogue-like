@@ -39,6 +39,9 @@ class TapperGame extends FlameGame {
   /// The pause menu (Resume / Give up).
   static const pauseOverlay = 'pause';
 
+  /// The "Next stage" button after a kill (0.20.0).
+  static const stageClearOverlay = 'stageClear';
+
   /// Every screen that is not part of a fight.
   static const _menus = [homeOverlay, runOverOverlay, challengeOverOverlay];
 
@@ -164,6 +167,7 @@ class TapperGame extends FlameGame {
       findableCompanions: meta.lockedCompanions,
       firstStage: debug.stage,
       onlyEnemy: debug.enemy,
+      autoAdvance: false,
     );
     if (debug.ability case final card?) {
       run.grantCard(card);
@@ -204,6 +208,7 @@ class TapperGame extends FlameGame {
         companion: c.allowsCompanion ? meta.companionForRun : null,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
+        autoAdvance: false,
       ),
     );
   }
@@ -222,7 +227,12 @@ class TapperGame extends FlameGame {
     _challenge = null;
     overlays
       ..removeAll(_menus)
-      ..removeAll(const [runControlsOverlay, pauseOverlay, shopOverlay])
+      ..removeAll(const [
+        runControlsOverlay,
+        pauseOverlay,
+        shopOverlay,
+        stageClearOverlay,
+      ])
       ..add(homeOverlay);
   }
 
@@ -266,7 +276,7 @@ class TapperGame extends FlameGame {
     children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
     overlays
       ..removeAll(_menus)
-      ..removeAll(const [shopOverlay, pauseOverlay])
+      ..removeAll(const [shopOverlay, pauseOverlay, stageClearOverlay])
       ..add(runControlsOverlay);
     resumeEngine();
   }
@@ -339,12 +349,27 @@ class TapperGame extends FlameGame {
         position: _monster.position - Vector2(0, _monster.size.y * 0.42),
       ),
     );
-    if (shopOpened) {
+    if (run.awaitingNext) {
+      _monster.defeat();
+      if (!run.isOver) overlays.add(stageClearOverlay);
+    } else if (shopOpened) {
       overlays.add(shopOverlay);
     } else {
       _monster.showEnemy(run.enemy);
     }
     _handleFinds(run);
+  }
+
+  /// The "Next stage" button: on to the shop or the next monster.
+  void nextStage() {
+    final run = _run;
+    if (run == null || run.isOver || !run.awaitingNext || isPaused) return;
+    overlays.remove(stageClearOverlay);
+    if (run.nextStage()) {
+      overlays.add(shopOverlay);
+    } else {
+      _monster.showEnemy(run.enemy);
+    }
   }
 
   /// Buys and opens [chest] with Shards and saves. Null if too expensive.
@@ -647,7 +672,11 @@ class TapperGame extends FlameGame {
   /// Pays out a finished run (or challenge attempt) and shows its result.
   void _endRun(Run run) {
     _ended = true;
-    overlays.removeAll(const [runControlsOverlay, pauseOverlay]);
+    overlays.removeAll(const [
+      runControlsOverlay,
+      pauseOverlay,
+      stageClearOverlay,
+    ]);
     _handleFinds(run);
     final c = _challenge;
     if (c != null) {

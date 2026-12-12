@@ -94,6 +94,9 @@ class CardDef {
     this.lowHpDamage = 0,
     this.companionSpeed = 0,
     this.damagePerBoss = 0,
+    this.shardsPerKills = 0,
+    this.shardsPerBoss = 0,
+    this.runShardBonus = 0,
     this.ability,
   });
 
@@ -228,6 +231,20 @@ class CardDef {
 
   /// +0.08 means +8% tap damage for every boss killed this run.
   final double damagePerBoss;
+
+  /// 1 Shard for every this many kills, paid when the run ends (0.20.0).
+  /// Shard cards pay nothing on the Challenge Road and never show there.
+  final int shardsPerKills;
+
+  /// Shards per boss killed, paid when the run ends.
+  final int shardsPerBoss;
+
+  /// +0.30 means the run pays 30% more Shards.
+  final double runShardBonus;
+
+  /// True for cards that only pay Shards (kept out of Road shops).
+  bool get paysShards =>
+      shardsPerKills > 0 || shardsPerBoss > 0 || runShardBonus > 0;
 
   /// The special ability this card gives (null for every other card).
   /// See [Ability].
@@ -509,11 +526,11 @@ class CardCatalog {
   static const luckyCoin = CardDef(
     id: 'lucky_coin',
     name: 'Lucky Coin',
-    description: '+6% gold from kills.',
+    description: '+5% gold from kills.',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
-    goldBonus: 0.06,
+    goldBonus: 0.05,
   );
 
   static const battleCry = CardDef(
@@ -706,10 +723,10 @@ class CardCatalog {
   static const goldenTouch = CardDef(
     id: 'golden_touch',
     name: 'Golden Touch',
-    description: 'Every crit pays 2 gold.',
+    description: 'Crits pay 1 gold, up to 5 per monster.',
     rarity: Rarity.rare,
     type: CardType.trinket,
-    critGold: 2,
+    critGold: 1,
   );
 
   static const staticCharge = CardDef(
@@ -720,6 +737,47 @@ class CardCatalog {
     type: CardType.weapon,
     burstEvery: 20,
     burstMultiplier: 8,
+  );
+
+  // Shard cards (0.20.0): no help in the fight, but the run pays more
+  // Shards when it ends. A slot spent on next time instead of now.
+
+  static const shardPouch = CardDef(
+    id: 'shard_pouch',
+    name: 'Shard Pouch',
+    description: '+1 Shard for every 3 kills.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    shardsPerKills: 3,
+  );
+
+  static const soulLantern = CardDef(
+    id: 'soul_lantern',
+    name: 'Soul Lantern',
+    description: 'Bosses drop 10 extra Shards.',
+    rarity: Rarity.uncommon,
+    type: CardType.trinket,
+    shardsPerBoss: 10,
+  );
+
+  static const philosophersStone = CardDef(
+    id: 'philosophers_stone',
+    name: "Philosopher's Stone",
+    description: 'The run pays +50% Shards, but kills pay 25% less gold.',
+    rarity: Rarity.rare,
+    type: CardType.trinket,
+    runShardBonus: 0.5,
+    goldBonus: -0.25,
+  );
+
+  static const shardDust = CardDef(
+    id: 'shard_dust',
+    name: 'Shard Dust',
+    description: 'The run pays +6% Shards.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    kind: CardKind.basic,
+    runShardBonus: 0.06,
   );
 
   // Special ability cards (0.17.0). Deck cards with a charge meter: taps
@@ -805,6 +863,7 @@ class CardCatalog {
     herbalPouch,
     heavySwing,
     temperedSteel,
+    shardDust,
   ];
 
   /// Special rules, 6 slots, one of each.
@@ -839,6 +898,9 @@ class CardCatalog {
     secondBreath,
     goldenTouch,
     staticCharge,
+    shardPouch,
+    soulLantern,
+    philosophersStone,
   ];
 
   static const all = <CardDef>[...basics, ...deck, ...abilities];
@@ -948,7 +1010,13 @@ class CardStats {
     this.lowHpDamage = 0,
     this.companionSpeed = 0,
     this.damagePerBoss = 0,
+    this.shardsPerKills = 0,
+    this.shardsPerBoss = 0,
+    this.runShardBonus = 0,
   });
+
+  /// Golden Touch pays at most this much gold per monster.
+  static const maxCritGoldPerMonster = 5;
 
   /// Executioner's Axe works under this share of the monster's max HP.
   static const executeBelow = 0.3;
@@ -978,8 +1046,15 @@ class CardStats {
     var bossGold = 0.0, revives = 0, restHeal = 0.0, restGold = 0;
     var critGold = 0, burstEvery = 0, burstMult = 0.0, lowHp = 0.0;
     var companionSpeed = 0.0, perBoss = 0.0;
+    var shardKills = 0, shardBoss = 0, shardBonus = 0.0;
     final kinds = <String>{};
     for (final c in cards) {
+      if (c.shardsPerKills > 0 &&
+          (shardKills == 0 || c.shardsPerKills < shardKills)) {
+        shardKills = c.shardsPerKills;
+      }
+      shardBoss += c.shardsPerBoss;
+      shardBonus += c.runShardBonus;
       kinds.add(c.id);
       autoDmg += c.autoDamageBonus;
       firstHit += c.firstHitBonus;
@@ -1067,6 +1142,9 @@ class CardStats {
       lowHpDamage: lowHp,
       companionSpeed: companionSpeed,
       damagePerBoss: perBoss,
+      shardsPerKills: shardKills,
+      shardsPerBoss: shardBoss,
+      runShardBonus: shardBonus,
     );
   }
 
@@ -1113,4 +1191,7 @@ class CardStats {
   final double lowHpDamage;
   final double companionSpeed;
   final double damagePerBoss;
+  final int shardsPerKills;
+  final int shardsPerBoss;
+  final double runShardBonus;
 }

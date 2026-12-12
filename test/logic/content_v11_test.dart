@@ -65,9 +65,10 @@ MetaBonuses withSkills(List<SkillNode> nodes) =>
 
 void main() {
   group('catalog', () {
-    test('30 deck cards and 15 basic cards with unique ids', () {
-      expect(CardCatalog.deck, hasLength(30));
-      expect(CardCatalog.basics, hasLength(15));
+    test('33 deck cards and 16 basic cards with unique ids', () {
+      // 0.20.0 added 3 Shard deck cards and the Shard Dust basic.
+      expect(CardCatalog.deck, hasLength(33));
+      expect(CardCatalog.basics, hasLength(16));
       final ids = {for (final c in CardCatalog.all) c.id};
       expect(ids, hasLength(CardCatalog.all.length));
       expect(CardCatalog.basics.every((c) => c.isBasic), isTrue);
@@ -170,7 +171,7 @@ void main() {
       expect(run.goldForKill(3), withBosses.goldForStage(3).round());
     });
 
-    test('Golden Touch: crits pay 2 gold', () {
+    test('Golden Touch: crits pay 1 gold (0.20.0)', () {
       const alwaysCrit = Balance(
         autoAttackSeconds: 0,
         rerollBaseCost: 0,
@@ -189,7 +190,7 @@ void main() {
       final run = runWith(const [CardCatalog.goldenTouch], balance: alwaysCrit);
       final gold = run.gold;
       run.tap();
-      expect(run.gold, gold + 2);
+      expect(run.gold, gold + 1);
     });
 
     test('Heavy Swing: auto attacks hit 12% harder', () {

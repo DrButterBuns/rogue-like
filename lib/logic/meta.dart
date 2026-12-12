@@ -437,8 +437,7 @@ class MetaProgress {
   bool challengeUnlocked(ChallengeDef c) =>
       c.number == 1 || _challengeStars.containsKey(c.number - 1);
 
-  /// Records a finished challenge attempt: pays the run's normal Shards,
-  /// saves the best stars and hands out every prize earned for the first
+  /// Records a finished challenge attempt: saves the best stars and hands out every prize earned for the first
   /// time (first clear, first 3 stars, star milestones). Chests are opened
   /// for free right away.
   ChallengeOutcome finishChallenge({
@@ -451,12 +450,10 @@ class MetaProgress {
     int bonusShards = 0,
     required Random random,
   }) {
-    final runShards =
-        (shardsForRun(stageReached: stageReached, bossesKilled: bossesKilled) *
-                (1 + skillBonuses.shardBonus))
-            .round() +
-        bonusShards;
-    shards += runShards;
+    // 0.20.0: the Road pays Shards only for the first clear and the first
+    // 3 stars (the prizes below), never for replays. Stage, bosses and
+    // bonus Shards are kept in the signature for the result screen.
+    const runShards = 0;
     runs++;
     final stars = ChallengeDef.starsFor(
       won: won,
@@ -505,6 +502,17 @@ class MetaProgress {
       openings: [for (final c in chests) _openFree(c, random)],
     );
   }
+
+  /// What [finishRun] would pay, without paying it (tools).
+  int shardsForRunPreview({
+    required int stageReached,
+    required int bossesKilled,
+    int bonusShards = 0,
+  }) =>
+      (shardsForRun(stageReached: stageReached, bossesKilled: bossesKilled) *
+              (1 + skillBonuses.shardBonus))
+          .round() +
+      bonusShards;
 
   /// Records a finished run and pays out its Shards. Returns the payout.
   /// [bonusShards] (Shard Cache) are added after the skill tree bonus.

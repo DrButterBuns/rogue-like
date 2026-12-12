@@ -320,7 +320,9 @@ void main() {
       expect(again.firstClear, isFalse);
       expect(again.prizeShards, 0);
       expect(again.openings, isEmpty);
-      expect(again.runShards, greaterThan(0));
+      // 0.20.0: replays pay no Shards at all.
+      expect(again.runShards, 0);
+      expect(again.totalShards, 0);
     });
 
     test('3 stars pays its Shards once, even if it is the first clear', () {

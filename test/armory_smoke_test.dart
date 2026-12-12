@@ -8,6 +8,8 @@ import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'smoke_helpers.dart';
+
 void main() {
   testWidgets('an old save is refunded, a chest is opened, armor applies', (
     tester,
@@ -103,6 +105,8 @@ void main() {
     // Lose the run: shards are paid out and saved.
     for (var i = 0; i < 200 && !game.run!.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));
+      await pressNextStage(tester);
+      if (game.run!.inShop) game.leaveShop();
     }
     expect(find.text('Run over'), findsOneWidget);
     expect(MetaProgress.fromJson(saved()).runs, 1);

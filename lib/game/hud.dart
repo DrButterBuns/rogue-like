@@ -287,58 +287,8 @@ class Hud extends PositionComponent {
     final barW = w * 0.8;
     final left = (w - barW) / 2;
 
-    // Monster HP bar.
-    final hpY = monsterBottom + 24;
-    final hpFrac = run.monsterHp / run.monsterMaxHp;
-    _bar(
-      canvas,
-      Rect.fromLTWH(left, hpY, barW, 22),
-      hpFrac,
-      const Color(0xFF66BB6A),
-    );
-    // Brood Shield: a blue bar over the HP bar while it holds.
-    final shield = run.special;
-    final shielded =
-        shield != null &&
-        shield.move == BossMove.broodShield &&
-        shield.shieldHp > 0;
-    if (shielded) {
-      _bar(
-        canvas,
-        Rect.fromLTWH(left, hpY, barW, 22),
-        shield.shieldHp / shield.shieldMax,
-        const Color(0xFF4FC3F7),
-      );
-    }
-    _barText.render(
-      canvas,
-      shielded
-          ? 'Shield ${shield.shieldHp} / ${shield.shieldMax}'
-          : '${run.monsterHp} / ${run.monsterMaxHp}',
-      Vector2(w / 2, hpY + 11),
-      anchor: Anchor.center,
-    );
-
-    // Monster attack wind-up: fills as the next hit gets closer.
-    final windY = hpY + 28;
-    final wind = (1 - run.attackTimer / run.attackSeconds).clamp(0.0, 1.0);
-    _bar(
-      canvas,
-      Rect.fromLTWH(left + barW * 0.2, windY, barW * 0.6, 6),
-      wind,
-      wind > 0.75 ? const Color(0xFFFF5252) : const Color(0xFFFF8A65),
-    );
-    _smallText.render(
-      canvas,
-      [
-        'Hits for ${run.monsterDamage}',
-        if (run.armorLeft > 0) 'Shell ${run.armorLeft}',
-        if (run.stolenGold > 0) 'Holding ${run.stolenGold} gold',
-        if (run.blocksLeft > 0) 'Block ready',
-      ].join('  ·  '),
-      Vector2(w / 2, windY + 10),
-      anchor: Anchor.topCenter,
-    );
+    // Monster HP bar (hidden on a cleared stage, under Next stage).
+    if (!run.awaitingNext) _monsterBars(canvas, run, left, barW);
 
     // Hero HP bar, near the bottom.
     final statsY = game.size.y - 52;
@@ -427,6 +377,62 @@ class Hud extends PositionComponent {
       anchor: Anchor.bottomCenter,
     );
     _statValue.render(canvas, value, Vector2(x, y), anchor: Anchor.topCenter);
+  }
+
+  /// The monster's HP bar, attack wind-up and the line of facts under it.
+  void _monsterBars(Canvas canvas, Run run, double left, double barW) {
+    final w = findGame()!.size.x;
+    final hpY = monsterBottom + 24;
+    final hpFrac = run.monsterHp / run.monsterMaxHp;
+    _bar(
+      canvas,
+      Rect.fromLTWH(left, hpY, barW, 22),
+      hpFrac,
+      const Color(0xFF66BB6A),
+    );
+    // Brood Shield: a blue bar over the HP bar while it holds.
+    final shield = run.special;
+    final shielded =
+        shield != null &&
+        shield.move == BossMove.broodShield &&
+        shield.shieldHp > 0;
+    if (shielded) {
+      _bar(
+        canvas,
+        Rect.fromLTWH(left, hpY, barW, 22),
+        shield.shieldHp / shield.shieldMax,
+        const Color(0xFF4FC3F7),
+      );
+    }
+    _barText.render(
+      canvas,
+      shielded
+          ? 'Shield ${shield.shieldHp} / ${shield.shieldMax}'
+          : '${run.monsterHp} / ${run.monsterMaxHp}',
+      Vector2(w / 2, hpY + 11),
+      anchor: Anchor.center,
+    );
+
+    // Monster attack wind-up: fills as the next hit gets closer.
+    final windY = hpY + 28;
+    final wind = (1 - run.attackTimer / run.attackSeconds).clamp(0.0, 1.0);
+    _bar(
+      canvas,
+      Rect.fromLTWH(left + barW * 0.2, windY, barW * 0.6, 6),
+      wind,
+      wind > 0.75 ? const Color(0xFFFF5252) : const Color(0xFFFF8A65),
+    );
+    _smallText.render(
+      canvas,
+      [
+        'Hits for ${run.monsterDamage}',
+        if (run.armorLeft > 0) 'Shell ${run.armorLeft}',
+        if (run.stolenGold > 0) 'Holding ${run.stolenGold} gold',
+        if (run.blocksLeft > 0) 'Block ready',
+      ].join('  ·  '),
+      Vector2(w / 2, windY + 10),
+      anchor: Anchor.topCenter,
+    );
   }
 
   /// A chunky bar: navy outline, dark trough, glossy fill.
