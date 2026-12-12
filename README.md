@@ -107,6 +107,22 @@ A second mode next to the endless run, opened from the **Challenge Road** button
 - Every attempt, won or lost, also pays the normal small run payout. Challenge runs don't change the best stage (which gates skill tiers). Bosses can still free companions.
 - Saved as `challenges` (challenge number -> best stars) in `meta_progress_v1`.
 
+## 0.13: balance pass (pacing)
+
+A model player simulator (`lib/logic/pacing_sim.dart`) plays whole days of the game through the real rules, so pacing can be checked and tuned. Goal: a fast first day, then slower progress over weeks where each upgrade counts.
+
+- `dart run tool/pacing_report.dart [days] [players] [minutesPerDay]` prints what a player has each day and on which day stages, challenges and skill nodes are reached.
+- `dart run tool/fit_road.dart` fits the Challenge Road's stage offsets to `ChallengeCatalog.targetDays`.
+- `test/logic/pacing_test.dart` keeps the pacing in range (day 1 hook, weeks to finish, no stalled runs, no in-run snowball).
+
+What changed:
+
+- Armor and skill tree damage and max HP bonuses now multiply the run's card bonuses instead of adding to them, so a permanent upgrade counts in full.
+- Costs rise more steeply: skill tiers 15 / 50 / 150 / 400 / 900 / 1600 Shards (were 25 / 60 / 120 / 250 / 400 / 600), companion levels 15 x1.45 per level (were 10 x1.35), Ember Fox unlock 10, armor shop 25 / 70 / 180 / 450 / 1200, chests 20 / 50 / 130 / 320.
+- Bosses: 2x HP and 1.5x damage (were 2.5x and 2x), so stage 20 is a hurdle, not a two-week wall.
+- Enrage: a monster still alive after 45 seconds hits 4% harder every second after that (shown as ENRAGED on screen). Stops tanky builds stalling a run for half an hour.
+- Challenge Road: stage offsets fitted to a schedule (`ChallengeCatalog.offsets`), first-clear prizes 20 + 8 per challenge and 3-star prizes 10 + 4, first-clear chests wooden (1-5), iron (6-10), golden (11-16), royal (17-20).
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

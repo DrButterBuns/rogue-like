@@ -24,11 +24,11 @@ enum ArmorSlot {
 
 /// How good a piece is. Higher rarities only drop from better chests.
 enum ArmorRarity {
-  common('Common', 3, 20),
-  uncommon('Uncommon', 8, 50),
-  rare('Rare', 20, 120),
-  epic('Epic', 50, 300),
-  legendary('Legendary', 120, 750);
+  common('Common', 3, 25),
+  uncommon('Uncommon', 8, 70),
+  rare('Rare', 20, 180),
+  epic('Epic', 50, 450),
+  legendary('Legendary', 120, 1200);
 
   const ArmorRarity(this.label, this.salvageShards, this.shopPrice);
   final String label;
@@ -670,7 +670,7 @@ class ChestCatalog {
   static const wooden = ChestDef(
     id: 'wooden',
     name: 'Wooden Chest',
-    cost: 15,
+    cost: 20,
     items: 1,
     odds: {ArmorRarity.common: 0.80, ArmorRarity.uncommon: 0.20},
   );
@@ -678,7 +678,7 @@ class ChestCatalog {
   static const iron = ChestDef(
     id: 'iron',
     name: 'Iron Chest',
-    cost: 40,
+    cost: 50,
     items: 2,
     odds: {
       ArmorRarity.common: 0.55,
@@ -690,7 +690,7 @@ class ChestCatalog {
   static const golden = ChestDef(
     id: 'golden',
     name: 'Golden Chest',
-    cost: 100,
+    cost: 130,
     items: 3,
     odds: {
       ArmorRarity.common: 0.35,
@@ -703,7 +703,7 @@ class ChestCatalog {
   static const royal = ChestDef(
     id: 'royal',
     name: 'Royal Chest',
-    cost: 250,
+    cost: 320,
     items: 4,
     odds: {
       ArmorRarity.common: 0.20,

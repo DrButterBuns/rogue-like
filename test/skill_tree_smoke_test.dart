@@ -47,7 +47,7 @@ void main() {
     );
     await tester.tap(buy);
     await tester.pump();
-    expect(find.text('75 Shards'), findsOneWidget);
+    expect(find.text('85 Shards'), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(

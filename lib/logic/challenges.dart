@@ -142,18 +142,68 @@ class StarMilestone {
 }
 
 class ChallengeCatalog {
-  /// Stage offset of challenge [n]: a little steeper the further you go,
-  /// from 0 (challenge 1 plays like stages 1-10) to 22 (challenge 20's
-  /// boss is a stage 32 boss, before its modifiers).
-  static int offsetFor(int n) =>
-      ((n - 1) * 0.9 + (n - 1) * (n - 1) * 0.014).round();
+  /// Stage offset of each challenge (0.13.0). Fitted with the pacing
+  /// simulator (tool/fit_road.dart) so a model player who plays 45 minutes
+  /// a day first beats challenge n around day [targetDays][n - 1]: three
+  /// on day 1, ten in the first week and a half, the last one after about
+  /// five weeks. Modifiers are part of the fit, so the offset can dip on a
+  /// challenge with harsh twists (No Rest, Alone).
+  static const offsets = [
+    0,
+    1,
+    2,
+    2,
+    1,
+    5,
+    5,
+    6,
+    7,
+    5,
+    8,
+    9,
+    9,
+    9,
+    9,
+    12,
+    13,
+    11,
+    14,
+    13,
+  ];
+
+  /// The day a 45-minute-a-day model player should first beat each
+  /// challenge (what [offsets] were fitted to).
+  static const targetDays = [
+    1,
+    1,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    21,
+    24,
+    27,
+    30,
+    33,
+    37,
+  ];
+
+  static int offsetFor(int n) => offsets[n - 1];
 
   /// Chest tier for a first clear of challenge [n].
-  static ChestDef chestFor(int n) => n <= 3
+  static ChestDef chestFor(int n) => n <= 5
       ? ChestCatalog.wooden
-      : n <= 8
+      : n <= 10
       ? ChestCatalog.iron
-      : n <= 14
+      : n <= 16
       ? ChestCatalog.golden
       : ChestCatalog.royal;
 
@@ -214,8 +264,8 @@ class ChallengeCatalog {
         name: _names[n - 1],
         stageOffset: offsetFor(n),
         firstClearChests: [chestFor(n), if (n % 5 == 0) chestFor(n)],
-        firstClearShards: 30 + 10 * (n - 1),
-        threeStarShards: 20 + 6 * (n - 1),
+        firstClearShards: 20 + 8 * (n - 1),
+        threeStarShards: 10 + 4 * (n - 1),
         modifiers: _modifiers[n - 1],
       ),
   ];

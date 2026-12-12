@@ -45,17 +45,17 @@ void main() {
 
   group('buying', () {
     test('nodes are bought in order and cost Shards', () {
-      final meta = MetaProgress(shards: 100);
+      final meta = MetaProgress(shards: 79);
       expect(
         meta.skillState(SkillCatalog.keenInstinct),
         SkillState.needsPrevious,
       );
       expect(meta.buySkill(SkillCatalog.keenInstinct), isFalse);
       expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
-      expect(meta.shards, 75);
+      expect(meta.shards, 64);
       expect(meta.skillState(SkillCatalog.sharpEdge), SkillState.owned);
       expect(meta.buySkill(SkillCatalog.keenInstinct), isTrue);
-      expect(meta.shards, 15);
+      expect(meta.shards, 14);
       expect(meta.skillState(SkillCatalog.toughSkin), SkillState.tooExpensive);
     });
 
@@ -74,12 +74,12 @@ void main() {
     });
 
     test('respec gives every Shard back', () {
-      final meta = MetaProgress(shards: 85);
+      final meta = MetaProgress(shards: 65);
       meta.buySkill(SkillCatalog.sharpEdge);
       meta.buySkill(SkillCatalog.keenInstinct);
       expect(meta.shards, 0);
-      expect(meta.respecSkills(), 85);
-      expect(meta.shards, 85);
+      expect(meta.respecSkills(), 65);
+      expect(meta.shards, 65);
       expect(meta.skills, isEmpty);
     });
 
@@ -88,7 +88,7 @@ void main() {
       meta.buySkill(SkillCatalog.nestEgg);
       final loaded = MetaProgress.fromJson(meta.toJson());
       expect(loaded.skills, [SkillCatalog.nestEgg]);
-      expect(loaded.shards, 5);
+      expect(loaded.shards, 15);
 
       final old = MetaProgress.fromJson({'shards': 12, 'bestStage': 4});
       expect(old.skills, isEmpty);
