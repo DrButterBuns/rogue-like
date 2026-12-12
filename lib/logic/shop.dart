@@ -25,13 +25,15 @@ class Shop {
     required Iterable<CardDef> owned,
     List<CardDef> catalog = CardCatalog.deck,
     List<CardDef> basics = CardCatalog.basics,
+    List<CardDef> abilities = CardCatalog.abilities,
     this.priceDiscount = 0,
     this.freeRerolls = 0,
     this.extraOffers = 0,
     this.extraBasicOffers = 0,
     this.restStop,
   }) : _catalog = List.unmodifiable(catalog),
-       _basics = List.unmodifiable(basics) {
+       _basics = List.unmodifiable(basics),
+       _abilities = List.unmodifiable(abilities) {
     _roll(owned);
   }
 
@@ -42,6 +44,7 @@ class Shop {
   /// Extra basic cards for sale (Tycoon, Well Traveled).
   final int extraBasicOffers;
   final List<CardDef> _basics;
+  final List<CardDef> _abilities;
 
   /// 1 for the first shop of the run, 2 for the second, ...
   final int number;
@@ -70,6 +73,12 @@ class Shop {
 
   /// Basic cards for sale (price from [Run.basicPrice]).
   List<ShopOffer> get basicOffers => _basicOffers;
+
+  ShopOffer? _abilityOffer;
+
+  /// The special ability for sale (one per shop, rerolled with the rest),
+  /// or null if there is none left to offer.
+  ShopOffer? get abilityOffer => _abilityOffer;
 
   /// Price of the next basic card when [owned] basic cards are owned.
   int basicPrice(int owned) =>
@@ -130,6 +139,16 @@ class Shop {
       for (final c in basics.take(balance.basicOfferCount + extraBasicOffers))
         ShopOffer(c, 0),
     ];
+    final abilities = [
+      for (final c in _abilities)
+        if (!ownedIds.contains(c.id)) c,
+    ];
+    if (abilities.isEmpty) {
+      _abilityOffer = null;
+    } else {
+      final c = abilities[_random.nextInt(abilities.length)];
+      _abilityOffer = ShopOffer(c, priceOf(c));
+    }
   }
 
   CardDef _pick(List<CardDef> pool) {

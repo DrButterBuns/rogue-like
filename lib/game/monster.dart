@@ -28,6 +28,9 @@ class Monster extends PositionComponent with TapCallbacks {
 
   /// True once a Twin Slime has split (set every frame).
   bool split = false;
+
+  /// True while Frost Nova holds the monster (set every frame).
+  bool frozen = false;
   double _hitFlash = 0; // seconds of white flash left
   double _squash = 0; // 0..1, how squashed from the last hit
   double _spawn = 1; // 0..1, pop-in animation progress
@@ -96,7 +99,7 @@ class Monster extends PositionComponent with TapCallbacks {
     // Pop-in (overshoot) + idle bob + squash from hits.
     final s = _spawn;
     final pop = s < 1 ? 1.15 * sin(s * pi / 2) + 0.15 * (1 - s) : 1.0;
-    final bob = sin(_time * 3) * 0.02;
+    final bob = frozen ? 0.0 : sin(_time * 3) * 0.02;
     // Swells in the last quarter before a hit, then lunges forward.
     final swell = windup > 0.75 ? (windup - 0.75) * 0.3 : 0.0;
     final lunge = sin(_lunge * pi) * 0.18;
@@ -206,6 +209,38 @@ class Monster extends PositionComponent with TapCallbacks {
         ..lineTo(x, mouth.center.dy + r * 0.1)
         ..close();
       canvas.drawPath(path, tooth);
+    }
+
+    // Frost Nova: an icy shell over the whole monster.
+    if (frozen) {
+      canvas.drawCircle(
+        Offset.zero,
+        r * 1.08,
+        Paint()..color = const Color(0x664FC3F7),
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        r * 1.08,
+        Paint()
+          ..color = const Color(0xCCE1F5FE)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4,
+      );
+      final shard = Paint()..color = const Color(0xDDE1F5FE);
+      for (var i = 0; i < 6; i++) {
+        final ang = i * pi / 3 + 0.3;
+        final tip = Offset(cos(ang), sin(ang)) * r * 1.22;
+        final base = Offset(cos(ang), sin(ang)) * r * 0.98;
+        final side = Offset(-sin(ang), cos(ang)) * r * 0.06;
+        canvas.drawPath(
+          Path()
+            ..moveTo(base.dx + side.dx, base.dy + side.dy)
+            ..lineTo(tip.dx, tip.dy)
+            ..lineTo(base.dx - side.dx, base.dy - side.dy)
+            ..close(),
+          shard,
+        );
+      }
     }
 
     canvas.restore();

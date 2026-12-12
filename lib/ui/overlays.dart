@@ -196,7 +196,7 @@ class _ShopOverlayState extends State<ShopOverlay> {
                   const SizedBox(height: 16),
                   _SectionTitle(
                     'Deck cards',
-                    'Special abilities. Hold up to ${run.cardSlots}, one of each.',
+                    'Rule-changing cards. Hold up to ${run.cardSlots}, one of each.',
                   ),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
@@ -205,6 +205,27 @@ class _ShopOverlayState extends State<ShopOverlay> {
                       slotsFull: run.slotsFull,
                       onBuy: () => setState(() => run.buy(i)),
                     ),
+                  if (shop.abilityOffer case final offer?) ...[
+                    const SizedBox(height: 8),
+                    _SectionTitle(
+                      'Special ability',
+                      'Charges as you tap and auto attack. Tap the button '
+                          'when full. Takes a deck slot, one at a time.',
+                    ),
+                    _OfferTile(
+                      offer: offer,
+                      canAfford: run.abilityCard == null
+                          ? offer.price <= run.gold
+                          : offer.price <=
+                                run.gold +
+                                    run.sellValue(
+                                      run.cards.indexOf(run.abilityCard!),
+                                    ),
+                      slotsFull: run.abilityCard == null && run.slotsFull,
+                      verb: run.abilityCard == null ? 'Buy' : 'Swap',
+                      onBuy: () => setState(run.buyAbility),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   _SectionTitle(
                     'Basic cards',
@@ -1344,9 +1365,13 @@ class _OfferTile extends StatelessWidget {
     required this.canAfford,
     required this.slotsFull,
     required this.onBuy,
+    this.verb = 'Buy',
   });
 
   final ShopOffer offer;
+
+  /// 'Buy', or 'Swap' for an ability that replaces the one held.
+  final String verb;
 
   /// Overrides [ShopOffer.price] (basic cards, whose price is live).
   final int? price;
@@ -1358,7 +1383,9 @@ class _OfferTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final card = offer.card;
     final cost = price ?? offer.price;
-    final color = card.isBasic
+    final color = card.ability != null
+        ? Color(card.ability!.color)
+        : card.isBasic
         ? const Color(0xFF90A4AE)
         : _rarityColor(card.rarity);
     return Opacity(
@@ -1415,7 +1442,7 @@ class _OfferTile extends StatelessWidget {
                       ? 'Bought'
                       : slotsFull
                       ? 'Full $cost'
-                      : 'Buy $cost',
+                      : '$verb $cost',
                   style: const TextStyle(fontSize: 15),
                 ),
               ),

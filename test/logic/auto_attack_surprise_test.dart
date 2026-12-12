@@ -128,6 +128,8 @@ void main() {
           baseGold: 1000000,
           shopEvery: 1,
           monsterAttackSeconds: 1000,
+          // Plain monsters, so every tap is one kill whatever the dice.
+          enemyTraits: false,
         ),
         random: Random(4),
       );
