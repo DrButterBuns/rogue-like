@@ -27,9 +27,10 @@ void main() {
     // Opens on Play, with every tab in the bar.
     expect(game.homeTab.value, HomeTab.play);
     expect(find.text('Start run'), findsOneWidget);
-    for (final label in ['Armory', 'Allies', 'Play', 'Skills', 'Road']) {
+    for (final label in ['Armory', 'Inventory', 'Play', 'Allies', 'Skills']) {
       expect(find.text(label), findsWidgets);
     }
+    expect(find.text('Road'), findsNothing);
 
     await tester.tap(find.text('Skills'));
     await tester.pump();
@@ -37,10 +38,22 @@ void main() {
     expect(find.text('Skill Tree'), findsOneWidget);
     expect(find.text('Start run'), findsNothing);
 
-    await tester.tap(find.text('Road'));
+    // The Road is the second mode on Play; the bar keeps Play selected.
+    await tester.tap(find.text('Play').last);
+    await tester.pump();
+    await tester.tap(find.text('Challenge Road'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Challenge Road'), findsOneWidget);
+    expect(game.homeTab.value, HomeTab.road);
+    expect(find.text('0 / 60 stars'), findsOneWidget);
+    await tester.tap(find.text('Endless'));
+    await tester.pump();
+    expect(game.homeTab.value, HomeTab.play);
+
+    await tester.tap(find.text('Inventory'));
+    await tester.pump();
+    expect(game.homeTab.value, HomeTab.inventory);
+    expect(find.text('Equipped'), findsOneWidget);
 
     // The loadout tile on Play jumps to the Companions tab.
     await tester.tap(find.text('Play').last);

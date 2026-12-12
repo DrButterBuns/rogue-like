@@ -657,5 +657,15 @@ class TapperGame extends FlameGame {
   }
 }
 
-/// The main menu's tabs, in bottom navigation bar order (left to right).
-enum HomeTab { armory, companions, play, skills, road }
+/// The main menu's pages, in bottom navigation bar order (left to right).
+enum HomeTab {
+  armory,
+  inventory,
+  play,
+  companions,
+  skills,
+
+  /// Challenge Road: not in the bottom bar (0.16.0). It is the second way
+  /// to play, picked at the top of the Play tab.
+  road,
+}

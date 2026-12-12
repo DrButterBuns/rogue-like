@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show ChoiceChip;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -53,13 +54,33 @@ void main() {
     await tester.pump();
     expect(find.text('You opened a ${wooden.name}'), findsOneWidget);
     expect(find.text('New!\nWearing'), findsOneWidget);
-    expect(find.text('Take off'), findsOneWidget);
 
     final after = MetaProgress.fromJson(saved());
     expect(after.armor, hasLength(1));
     final piece = after.armor.single;
     expect(after.isEquipped(piece), isTrue);
     expect(after.shards, 25 - wooden.cost);
+
+    // The Inventory shows it worn, with Take off; Wear puts it back on.
+    await tester.tap(find.text('Inventory'));
+    await tester.pump();
+    expect(find.text('Equipped'), findsOneWidget);
+    expect(find.text('Energy Potion'), findsOneWidget);
+    expect(find.text('None yet'), findsOneWidget);
+    expect(find.text('1 / 50 found'), findsOneWidget);
+    await tester.ensureVisible(find.text('Take off'));
+    await tester.tap(find.text('Take off'));
+    await tester.pump();
+    expect(MetaProgress.fromJson(saved()).isEquipped(piece), isFalse);
+    await tester.tap(find.text('Wear'));
+    await tester.pump();
+    expect(MetaProgress.fromJson(saved()).isEquipped(piece), isTrue);
+    // Filtering by another slot hides it.
+    final other = ArmorSlot.values.firstWhere((s) => s != piece.slot);
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, other.label));
+    await tester.tap(find.widgetWithText(ChoiceChip, other.label));
+    await tester.pump();
+    expect(find.text('Take off'), findsNothing);
 
     // Back to the Play tab to start.
     await tester.tap(find.text('Play'));

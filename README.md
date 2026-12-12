@@ -123,6 +123,13 @@ What changed:
 - Enrage: a monster still alive after 45 seconds hits 4% harder every second after that (shown as ENRAGED on screen). Stops tanky builds stalling a run for half an hour.
 - Challenge Road: stage offsets fitted to a schedule (`ChallengeCatalog.offsets`), first-clear prizes 20 + 8 per challenge and 3-star prizes 10 + 4, first-clear chests wooden (1-5), iron (6-10), golden (11-16), royal (17-20).
 
+## 0.16: Inventory, Energy Potion, 30-monster Road
+
+- **Challenge Road moved into Play.** The bottom bar is now Armory, Inventory, Play, Allies, Skills. The top of the Play tab switches between **Endless** and **Challenge Road**; result screens of a challenge come back to the Road.
+- **Inventory tab** (`lib/ui/inventory_tab.dart`): what you wear in each of the 5 slots (tap one to filter), your items, and every piece of armor with Wear / Take off. The Armory keeps the chests and the armor shop.
+- **Energy Potion** (`lib/logic/items.dart`): a stackable item saved under `items` in the save. 4% chance in a Golden Chest, 10% in a Royal Chest, 1 for the first clear of every 5th road challenge, 1 each at 30 and 60 stars. There is no energy system yet, so potions are kept and the Use button stays off.
+- **Road challenges are 30 monsters** (were 10): rest stops on 5, 15 and 25, bosses on 10, 20 and 30. Monsters grow a third as fast per level as per endless stage (`Balance.stageGrowthScale`), so a challenge still climbs about 11 stages. No Rest now turns the rest stops into fights and keeps the shops after bosses. Offsets refitted with `tool/fit_road.dart`; the 3rd star's par time is now 3:30 of fighting (was 1:30), checked with `tool/road_stars.dart`.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

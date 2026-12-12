@@ -9,6 +9,7 @@ import '../logic/armor.dart';
 import '../logic/cards.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
+import '../logic/items.dart';
 import '../logic/meta.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
@@ -17,6 +18,7 @@ import '../version.dart';
 
 part 'challenge_overlays.dart';
 part 'home_shell.dart';
+part 'inventory_tab.dart';
 
 /// Shown when the hero dies.
 class RunOverOverlay extends StatelessWidget {
@@ -745,9 +747,9 @@ class _ArmoryTabState extends State<ArmoryTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const _TabIntro(
-                'Buy chests with Shards to find armor. Armor you '
-                'wear helps on every run. Better chests hold more '
-                'and can hold better gear, but nothing is promised.',
+                'Buy chests with Shards to find armor. Better chests hold '
+                'more and can hold better gear (and, rarely, an Energy '
+                'Potion), but nothing is promised.',
               ),
               if (meta.upgradeRefund > 0) ...[
                 _RefundNote(meta.upgradeRefund),
@@ -780,26 +782,15 @@ class _ArmoryTabState extends State<ArmoryTab> {
                   onBuy: () => game.buyArmor(a),
                 ),
               const SizedBox(height: 12),
-              _sectionTitle('Wearing'),
-              for (final slot in ArmorSlot.values)
-                _WornRow(slot: slot, armor: meta.equippedIn(slot)),
-              const SizedBox(height: 12),
-              _sectionTitle('Your armor'),
-              if (meta.armor.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Nothing yet. Open a chest to find some.',
-                    style: TextStyle(color: Colors.grey[400]),
-                  ),
-                )
-              else
-                for (final a in meta.armor)
-                  _ArmorTile(
-                    armor: a,
-                    worn: meta.isEquipped(a),
-                    onToggle: () => game.toggleArmor(a),
-                  ),
+              _LoadoutTile(
+                icon: Icons.backpack,
+                color: _shardColor,
+                title: 'Wear your gear in the Inventory',
+                subtitle:
+                    '${meta.armor.length} / ${ArmorCatalog.all.length} armor '
+                    'found',
+                onTap: () => game.openTab(HomeTab.inventory),
+              ),
             ],
           );
         },
@@ -980,6 +971,12 @@ class _ChestTile extends StatelessWidget {
                   ].join(' · '),
                   style: TextStyle(fontSize: 12, color: Colors.grey[400]),
                 ),
+                if (chest.potionChance > 0)
+                  Text(
+                    '${(chest.potionChance * 100).round()}% chance of an '
+                    'Energy Potion',
+                    style: TextStyle(fontSize: 12, color: _potionColor),
+                  ),
               ],
             ),
           ),
@@ -1077,42 +1074,35 @@ class _OpeningCard extends StatelessWidget {
                 ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WornRow extends StatelessWidget {
-  const _WornRow({required this.slot, required this.armor});
-
-  final ArmorSlot slot;
-  final ArmorDef? armor;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = armor;
-    final color = a == null ? Colors.grey[600]! : armorColor(a.rarity);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(_slotIcon(slot), color: color, size: 20),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 84,
-            child: Text(
-              slot.label,
-              style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+          for (var i = 0; i < opening.potions; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(Icons.local_drink, color: _potionColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Energy Potion!',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: _potionColor,
+                      ),
+                    ),
+                  ),
+                  const Text(
+                    'Rare find!\nIn your Inventory',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF81C784),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: Text(
-              a == null ? 'Empty' : '${a.name}: ${a.description}',
-              style: TextStyle(fontSize: 14, color: a == null ? color : null),
-            ),
-          ),
         ],
       ),
     );
