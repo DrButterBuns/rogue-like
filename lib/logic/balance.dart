@@ -11,7 +11,7 @@ class Balance {
     this.bossEvery = 10,
     this.surpriseEvery = 10,
     this.surpriseOffset = 5,
-    this.bossHpMultiplier = 2.5,
+    this.bossHpMultiplier = 2.0,
     this.baseTapDamage = 5,
     this.damageSpread = 0.2,
     this.critChance = 0.1,
@@ -37,7 +37,7 @@ class Balance {
     this.playerBaseHp = 100,
     this.baseMonsterDamage = 6,
     this.monsterDamageGrowthPerStage = 1.08,
-    this.bossDamageMultiplier = 2,
+    this.bossDamageMultiplier = 1.5,
     this.monsterAttackSeconds = 3,
     this.bossAttackSeconds = 3,
     this.shopHealFraction = 0.35,
@@ -48,7 +48,18 @@ class Balance {
     this.companionFindChance = 0.35,
     this.monsterHpScale = 1,
     this.monsterDamageScale = 1,
+    this.enrageAfterSeconds = 45,
+    this.enrageGrowthPerSecond = 0.04,
   });
+
+  /// A monster still alive after this many seconds of fighting it gets
+  /// enraged: its hits grow stronger every second (0 turns it off). Stops
+  /// tanky builds from stalling a run forever (0.13.0).
+  final double enrageAfterSeconds;
+
+  /// Once enraged, monster hits deal this much more per extra second
+  /// (0.04 = +40% after 10 more seconds).
+  final double enrageGrowthPerSecond;
 
   /// Every monster's HP is multiplied by this (challenges are tougher).
   final double monsterHpScale;
@@ -233,6 +244,8 @@ class Balance {
     double? companionFindChance,
     double? monsterHpScale,
     double? monsterDamageScale,
+    double? enrageAfterSeconds,
+    double? enrageGrowthPerSecond,
   }) => Balance(
     baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
     hpGrowthPerStage: hpGrowthPerStage ?? this.hpGrowthPerStage,
@@ -278,7 +291,15 @@ class Balance {
     companionFindChance: companionFindChance ?? this.companionFindChance,
     monsterHpScale: monsterHpScale ?? this.monsterHpScale,
     monsterDamageScale: monsterDamageScale ?? this.monsterDamageScale,
+    enrageAfterSeconds: enrageAfterSeconds ?? this.enrageAfterSeconds,
+    enrageGrowthPerSecond: enrageGrowthPerSecond ?? this.enrageGrowthPerSecond,
   );
+
+  /// Monster damage multiplier after [seconds] spent fighting one monster.
+  double enrageFor(double seconds) =>
+      enrageAfterSeconds <= 0 || seconds <= enrageAfterSeconds
+      ? 1
+      : 1 + (seconds - enrageAfterSeconds) * enrageGrowthPerSecond;
 
   bool isBossStage(int stage) => bossEvery > 0 && stage % bossEvery == 0;
 

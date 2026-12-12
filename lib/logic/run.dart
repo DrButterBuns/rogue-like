@@ -238,12 +238,14 @@ class Run {
   /// The hero's HP right now.
   int get hp => _hp;
 
-  /// The hero's max HP, with Thick Hide and card bonuses.
+  /// The hero's max HP. Card and surprise bonuses add together; armor and
+  /// skill tree bonuses multiply the result, so every permanent upgrade
+  /// counts in full whatever the run's cards are (0.13.0).
   int get playerMaxHp => max(
     1,
-    (balance.playerBaseHp *
-                max(0.2, 1 + meta.maxHpBonus + _stats.maxHpScale + _boonMaxHp) +
-            _stats.bonusMaxHp)
+    ((balance.playerBaseHp * max(0.2, 1 + _stats.maxHpScale + _boonMaxHp) +
+                _stats.bonusMaxHp) *
+            (1 + meta.maxHpBonus))
         .round(),
   );
 
@@ -287,6 +289,7 @@ class Run {
   int get monsterDamage => max(
     1,
     (balance.monsterDamageForStage(_stage) *
+            enrage *
             (1 + _stats.damageTakenBonus) *
             (1 - damageReduction))
         .round(),
@@ -414,16 +417,14 @@ class Run {
       meta.critMultiplierBonus +
       companionStats.critMultiplier;
 
-  /// Average tap damage before spread and crits, with card and armor
-  /// bonuses (they add together).
+  /// Average tap damage before spread and crits. Card, combo and surprise
+  /// bonuses add together; armor and skill tree bonuses multiply the
+  /// result, so every permanent upgrade counts in full (0.13.0).
   double get tapDamage {
     var dmg =
         balance.baseTapDamage *
-        (1 +
-            _stats.damageBonus +
-            meta.damageBonus +
-            comboDamageBonus +
-            _boonDamage);
+        (1 + _stats.damageBonus + comboDamageBonus + _boonDamage) *
+        (1 + meta.damageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
     if (executeActive) dmg *= 1 + executeBonus;
     return dmg;
@@ -445,8 +446,20 @@ class Run {
   /// The highest stage the player cleared (0 if they never killed a monster).
   int get stagesCleared => _stage - 1;
 
+  /// Seconds spent fighting the current monster.
+  double get monsterSeconds => _monsterSeconds;
+  double _monsterSeconds = 0;
+
+  /// How much harder the current monster hits for lasting too long
+  /// (1 = not enraged). See [Balance.enrageAfterSeconds].
+  double get enrage => balance.enrageFor(_monsterSeconds);
+
+  /// True once the current monster has lasted long enough to enrage.
+  bool get isEnraged => enrage > 1;
+
   void _startStage(int stage) {
     _stage = stage;
+    _monsterSeconds = 0;
     _monsterMaxHp = balance.monsterHpForStage(stage);
     _monsterHp = _monsterMaxHp;
     _attackTimer = attackSeconds;
@@ -925,6 +938,7 @@ class Run {
   MonsterAttack tick(double dt) {
     if (_isOver || inShop) return MonsterAttack.none;
     _fightSeconds += dt;
+    _monsterSeconds += dt;
     _tickCompanion(dt);
     if (inShop) return MonsterAttack.none;
     _tickAutoAttack(dt);

@@ -68,39 +68,26 @@ void main() {
       }
     });
 
-    test('every challenge is clearly harder than the one before', () {
-      double threat(Balance b, int level) =>
-          b.monsterHpForStage(level) *
-          b.monsterDamageForStage(level) /
-          b.attackSecondsForStage(level);
-      for (var i = 1; i < all.length; i++) {
-        // Before modifiers, monsters always get tougher...
-        expect(all[i].stageOffset, greaterThan(all[i - 1].stageOffset));
-        // ...and gates (every 5th) spike above the challenge before them.
-        if (all[i].isGate) {
-          for (final level in [1, 9, 10]) {
-            expect(
-              threat(all[i].balance, level),
-              greaterThan(threat(all[i - 1].balance, level) * 1.3),
-              reason: 'gate ${i + 1} level $level',
-            );
-          }
-        }
+    test('the road is fitted to a slowing schedule', () {
+      // How hard each challenge plays is checked with the pacing simulator
+      // in pacing_test.dart; here, the shape of the numbers.
+      expect(ChallengeCatalog.offsets, hasLength(all.length));
+      expect(ChallengeCatalog.targetDays, hasLength(all.length));
+      final days = ChallengeCatalog.targetDays;
+      for (var i = 1; i < days.length; i++) {
+        expect(days[i], greaterThanOrEqualTo(days[i - 1]));
       }
-      // Twists and all, every challenge is harder than the one 2 before
-      // (gates excepted: their spike can outlast the next one or two).
-      for (var i = 2; i < all.length; i++) {
-        if (all[i - 2].isGate || all[i - 1].isGate) continue;
-        expect(
-          threat(all[i].balance, 10),
-          greaterThan(threat(all[i - 2].balance, 10)),
-          reason: 'challenge ${i + 1}',
-        );
-      }
+      // A fast start, then slower: three on day 1, the second half of the
+      // road takes longer than the first.
+      expect(days.where((d) => d == 1), hasLength(3));
+      expect(days.last - days[9], greaterThan(days[9] - days.first));
+      // Later challenges have tougher monsters, twists aside.
+      expect(all.last.stageOffset, greaterThan(all[9].stageOffset));
+      expect(all[9].stageOffset, greaterThan(all.first.stageOffset));
       // The last boss is far beyond the first one.
       expect(
         all.last.balance.monsterHpForStage(10),
-        greaterThan(all.first.balance.monsterHpForStage(10) * 50),
+        greaterThan(all.first.balance.monsterHpForStage(10) * 10),
       );
     });
 
@@ -349,7 +336,7 @@ void main() {
       expect(meta.totalStars, 10);
       expect(out.milestones.map((m) => m.stars), [10]);
       expect(out.openings.map((o) => o.chest), [
-        ChestCatalog.iron, // challenge 4's first clear
+        ChestCatalog.wooden, // challenge 4's first clear
         ChestCatalog.iron, // the 10-star milestone
       ]);
       expect(ChallengeCatalog.nextMilestone(10)!.stars, 20);

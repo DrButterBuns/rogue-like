@@ -119,10 +119,13 @@ class Hud extends PositionComponent {
       );
       below += 18;
     }
-    if (run.isBoss) {
+    if (run.isBoss || run.isEnraged) {
       _bossText.render(
         canvas,
-        'BOSS',
+        [
+          if (run.isBoss) 'BOSS',
+          if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
+        ].join('  ·  '),
         Vector2(w / 2, below),
         anchor: Anchor.topCenter,
       );
