@@ -13,63 +13,10 @@ import '../logic/meta.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
 import '../logic/surprise.dart';
+import '../version.dart';
 
 part 'challenge_overlays.dart';
-
-/// Shown when the app opens.
-class StartOverlay extends StatelessWidget {
-  const StartOverlay({super.key, required this.game});
-
-  final TapperGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Panel(
-      children: [
-        const Text(
-          'Roguelike Tapper',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          'Tap the monster as fast as you can.\n'
-          'It hits back. When your HP runs out, the run ends.\n'
-          'Stage 5: rest stop. Stage 10: boss. Then shop.\n'
-          'Build a deck of 6 cards (choose well).\n'
-          'Every run earns Shards for armor, companions and skills.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 16, height: 1.4),
-        ),
-        const SizedBox(height: 16),
-        ValueListenableBuilder(
-          valueListenable: game.metaChanged,
-          builder: (context, _, _) => _ShardCount(game.meta.shards),
-        ),
-        if (game.meta.upgradeRefund > 0) ...[
-          const SizedBox(height: 8),
-          _RefundNote(game.meta.upgradeRefund),
-        ],
-        const SizedBox(height: 20),
-        FilledButton(
-          onPressed: game.startRun,
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-          ),
-          child: const Text('Start run', style: TextStyle(fontSize: 20)),
-        ),
-        const SizedBox(height: 12),
-        _ChallengeRoadButton(game: game),
-        const SizedBox(height: 12),
-        _ArmoryButton(game: game),
-        const SizedBox(height: 12),
-        _CompanionsButton(game: game),
-        const SizedBox(height: 12),
-        _SkillTreeButton(game: game),
-      ],
-    );
-  }
-}
+part 'home_shell.dart';
 
 /// Shown when the hero dies.
 class RunOverOverlay extends StatelessWidget {
@@ -158,13 +105,7 @@ class RunOverOverlay extends StatelessWidget {
           child: const Text('Try again', style: TextStyle(fontSize: 20)),
         ),
         const SizedBox(height: 12),
-        _ChallengeRoadButton(game: game),
-        const SizedBox(height: 12),
-        _ArmoryButton(game: game),
-        const SizedBox(height: 12),
-        _CompanionsButton(game: game),
-        const SizedBox(height: 12),
-        _SkillTreeButton(game: game),
+        _HomeButton(game: game),
       ],
     );
   }
@@ -345,96 +286,6 @@ class _ShopOverlayState extends State<ShopOverlay> {
 
 const _shardColor = Color(0xFFB388FF);
 
-class _ShardCount extends StatelessWidget {
-  const _ShardCount(this.shards);
-
-  final int shards;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.diamond, color: _shardColor, size: 22),
-        const SizedBox(width: 6),
-        Text(
-          '$shards Shards',
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: _shardColor,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ArmoryButton extends StatelessWidget {
-  const _ArmoryButton({required this.game});
-
-  final TapperGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: game.openArmory,
-      icon: const Icon(Icons.shield, color: _shardColor),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-      ),
-      label: const Text('Armory', style: TextStyle(fontSize: 18)),
-    );
-  }
-}
-
-class _CompanionsButton extends StatelessWidget {
-  const _CompanionsButton({required this.game});
-
-  final TapperGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: game.metaChanged,
-      builder: (context, _, _) {
-        final active = game.meta.activeCompanion;
-        return OutlinedButton.icon(
-          onPressed: game.openCompanions,
-          icon: Icon(
-            Icons.pets,
-            color: active == null
-                ? Colors.grey[400]
-                : companionColor(active.role),
-          ),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-          ),
-          label: const Text('Companions', style: TextStyle(fontSize: 18)),
-        );
-      },
-    );
-  }
-}
-
-class _SkillTreeButton extends StatelessWidget {
-  const _SkillTreeButton({required this.game});
-
-  final TapperGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: game.openSkillTree,
-      icon: const Icon(Icons.account_tree, color: _shardColor),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-      ),
-      label: const Text('Skill Tree', style: TextStyle(fontSize: 18)),
-    );
-  }
-}
-
 Color _branchColor(SkillBranch b) => switch (b) {
   SkillBranch.striker => const Color(0xFFFF7043),
   SkillBranch.survivor => const Color(0xFF81C784),
@@ -453,99 +304,45 @@ IconData _branchIcon(SkillBranch b) => switch (b) {
   SkillBranch.wanderer => Icons.explore,
 };
 
-/// Between runs: buy skill tree nodes with Shards, or respec for free.
-class SkillTreeOverlay extends StatelessWidget {
-  const SkillTreeOverlay({super.key, required this.game});
+/// Skills tab: buy skill tree nodes with Shards, or respec for free.
+class SkillsTab extends StatelessWidget {
+  const SkillsTab({super.key, required this.game});
 
   final TapperGame game;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xF2000000),
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: ValueListenableBuilder(
-                valueListenable: game.metaChanged,
-                builder: (context, _, _) {
-                  final meta = game.meta;
-                  final spent = meta.skillShardsSpent;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Skill Tree',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Permanent skills, bought in order down each branch. '
-                        'Deeper skills need a better best stage. '
-                        'Respec any time for a full refund.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                      ),
-                      const SizedBox(height: 12),
-                      Center(child: _ShardCount(meta.shards)),
-                      const SizedBox(height: 16),
-                      for (final b in SkillBranch.values)
-                        _BranchCard(
-                          branch: b,
-                          meta: meta,
-                          onBuy: game.buySkill,
-                        ),
-                      const SizedBox(height: 4),
-                      OutlinedButton(
-                        onPressed: spent > 0 ? game.respecSkills : null,
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: Text(
-                          spent > 0
-                              ? 'Respec (get $spent Shards back)'
-                              : 'Respec',
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: game.startRun,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                        ),
-                        child: const Text(
-                          'Start run',
-                          style: TextStyle(fontSize: 20),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: game.closeSkillTree,
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: const Text(
-                          'Back',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+    return _TabPage(
+      child: ValueListenableBuilder(
+        valueListenable: game.metaChanged,
+        builder: (context, _, _) {
+          final meta = game.meta;
+          final spent = meta.skillShardsSpent;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _TabIntro(
+                'Permanent skills, bought in order down each branch. '
+                'Deeper skills need a better best stage. '
+                'Respec any time for a full refund.',
               ),
-            ),
-          ),
-        ),
+              for (final b in SkillBranch.values)
+                _BranchCard(branch: b, meta: meta, onBuy: game.buySkill),
+              const SizedBox(height: 4),
+              OutlinedButton(
+                onPressed: spent > 0 ? game.respecSkills : null,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: Text(
+                  spent > 0 ? 'Respec (get $spent Shards back)' : 'Respec',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -743,79 +540,35 @@ class _SkillNodeRow extends StatelessWidget {
 }
 
 /// Between runs: unlock, level up and pick a companion.
-class CompanionsOverlay extends StatelessWidget {
-  const CompanionsOverlay({super.key, required this.game});
+/// Companions tab: unlock, level up and pick who comes along.
+class CompanionsTab extends StatelessWidget {
+  const CompanionsTab({super.key, required this.game});
 
   final TapperGame game;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xF2000000),
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: ValueListenableBuilder(
-                valueListenable: game.metaChanged,
-                builder: (context, _, _) => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Companions',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Take one on each run. Unlock them with Shards, '
-                      'or free one by beating a boss.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                    ),
-                    const SizedBox(height: 12),
-                    Center(child: _ShardCount(game.meta.shards)),
-                    const SizedBox(height: 16),
-                    for (final c in CompanionCatalog.all)
-                      _CompanionTile(
-                        companion: c,
-                        meta: game.meta,
-                        onBuy: () => game.buyCompanion(c),
-                        onPick: () => game.selectCompanion(
-                          game.meta.activeCompanion == c ? null : c,
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: game.startRun,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                      child: const Text(
-                        'Start run',
-                        style: TextStyle(fontSize: 20),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: game.closeCompanions,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      child: const Text('Back', style: TextStyle(fontSize: 16)),
-                    ),
-                  ],
+    return _TabPage(
+      child: ValueListenableBuilder(
+        valueListenable: game.metaChanged,
+        builder: (context, _, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _TabIntro(
+              'Take one on each run. Unlock them with Shards, '
+              'or free one by beating a boss.',
+            ),
+            for (final c in CompanionCatalog.all)
+              _CompanionTile(
+                companion: c,
+                meta: game.meta,
+                onBuy: () => game.buyCompanion(c),
+                onPick: () => game.selectCompanion(
+                  game.meta.activeCompanion == c ? null : c,
                 ),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -940,16 +693,17 @@ class _CompanionTile extends StatelessWidget {
 }
 
 /// Between runs: buy chests with Shards, and pick which armor to wear.
-class ArmoryOverlay extends StatefulWidget {
-  const ArmoryOverlay({super.key, required this.game});
+/// Armory tab: chests, the armor shop, and what you wear.
+class ArmoryTab extends StatefulWidget {
+  const ArmoryTab({super.key, required this.game});
 
   final TapperGame game;
 
   @override
-  State<ArmoryOverlay> createState() => _ArmoryOverlayState();
+  State<ArmoryTab> createState() => _ArmoryTabState();
 }
 
-class _ArmoryOverlayState extends State<ArmoryOverlay> {
+class _ArmoryTabState extends State<ArmoryTab> {
   /// The chest opened last on this screen, shown under the chests.
   ChestOpening? _opening;
 
@@ -978,127 +732,77 @@ class _ArmoryOverlayState extends State<ArmoryOverlay> {
   @override
   Widget build(BuildContext context) {
     final game = widget.game;
-    return ColoredBox(
-      color: const Color(0xF2000000),
-      child: SafeArea(
-        // Pinned to the top so opening a chest (which adds its loot below
-        // the chests) never moves the buttons under the player's thumb.
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: ValueListenableBuilder(
-                valueListenable: game.metaChanged,
-                builder: (context, _, _) {
-                  final meta = game.meta;
-                  final opening = _opening;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Armory',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Buy chests with Shards to find armor. Armor you '
-                        'wear helps on every run. Better chests hold more '
-                        'and can hold better gear, but nothing is promised.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                      ),
-                      if (meta.upgradeRefund > 0) ...[
-                        const SizedBox(height: 8),
-                        _RefundNote(meta.upgradeRefund),
-                      ],
-                      const SizedBox(height: 12),
-                      Center(child: _ShardCount(meta.shards)),
-                      const SizedBox(height: 16),
-                      for (final c in ChestCatalog.all)
-                        _ChestTile(
-                          chest: c,
-                          canAfford: meta.canBuyChest(c),
-                          onOpen: () => _open(c),
-                        ),
-                      if (opening != null) _OpeningCard(opening),
-                      const SizedBox(height: 12),
-                      _sectionTitle('Armor shop'),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Buy armor outright. New stock in '
-                          '${_countdown(ArmorShop.timeLeft(game.clock()))}.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey[400],
-                          ),
-                        ),
-                      ),
-                      for (final a in game.armorShopOffers)
-                        _ArmorOfferTile(
-                          armor: a,
-                          price: ArmorShop.priceOf(a),
-                          owned: meta.ownsArmor(a),
-                          canAfford: meta.canBuyArmor(a),
-                          onBuy: () => game.buyArmor(a),
-                        ),
-                      const SizedBox(height: 12),
-                      _sectionTitle('Wearing'),
-                      for (final slot in ArmorSlot.values)
-                        _WornRow(slot: slot, armor: meta.equippedIn(slot)),
-                      const SizedBox(height: 12),
-                      _sectionTitle('Your armor'),
-                      if (meta.armor.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            'Nothing yet. Open a chest to find some.',
-                            style: TextStyle(color: Colors.grey[400]),
-                          ),
-                        )
-                      else
-                        for (final a in meta.armor)
-                          _ArmorTile(
-                            armor: a,
-                            worn: meta.isEquipped(a),
-                            onToggle: () => game.toggleArmor(a),
-                          ),
-                      const SizedBox(height: 8),
-                      FilledButton(
-                        onPressed: game.startRun,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                        ),
-                        child: const Text(
-                          'Start run',
-                          style: TextStyle(fontSize: 20),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: game.closeArmory,
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: const Text(
-                          'Back',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+    // Opening a chest adds its loot below the chests, so the page is
+    // pinned to the top and the buttons never move under the thumb.
+    return _TabPage(
+      child: ValueListenableBuilder(
+        valueListenable: game.metaChanged,
+        builder: (context, _, _) {
+          final meta = game.meta;
+          final opening = _opening;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _TabIntro(
+                'Buy chests with Shards to find armor. Armor you '
+                'wear helps on every run. Better chests hold more '
+                'and can hold better gear, but nothing is promised.',
               ),
-            ),
-          ),
-        ),
+              if (meta.upgradeRefund > 0) ...[
+                _RefundNote(meta.upgradeRefund),
+                const SizedBox(height: 12),
+              ],
+              _sectionTitle('Chests'),
+              for (final c in ChestCatalog.all)
+                _ChestTile(
+                  chest: c,
+                  canAfford: meta.canBuyChest(c),
+                  onOpen: () => _open(c),
+                ),
+              if (opening != null) _OpeningCard(opening),
+              const SizedBox(height: 12),
+              _sectionTitle('Armor shop'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Buy armor outright. New stock in '
+                  '${_countdown(ArmorShop.timeLeft(game.clock()))}.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+                ),
+              ),
+              for (final a in game.armorShopOffers)
+                _ArmorOfferTile(
+                  armor: a,
+                  price: ArmorShop.priceOf(a),
+                  owned: meta.ownsArmor(a),
+                  canAfford: meta.canBuyArmor(a),
+                  onBuy: () => game.buyArmor(a),
+                ),
+              const SizedBox(height: 12),
+              _sectionTitle('Wearing'),
+              for (final slot in ArmorSlot.values)
+                _WornRow(slot: slot, armor: meta.equippedIn(slot)),
+              const SizedBox(height: 12),
+              _sectionTitle('Your armor'),
+              if (meta.armor.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Nothing yet. Open a chest to find some.',
+                    style: TextStyle(color: Colors.grey[400]),
+                  ),
+                )
+              else
+                for (final a in meta.armor)
+                  _ArmorTile(
+                    armor: a,
+                    worn: meta.isEquipped(a),
+                    onToggle: () => game.toggleArmor(a),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }

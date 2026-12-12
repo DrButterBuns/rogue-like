@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -27,17 +27,16 @@ void main() {
     await tester.pump();
     await tester.pump();
     // The old Sharpened Edge level was refunded: +5.
-    expect(find.text('45 Shards'), findsOneWidget);
+    expect(shardsChip(45), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Companions'));
-    await tester.tap(find.text('Companions'));
+    await tester.tap(find.text('Allies'));
     await tester.pump();
     final fox = CompanionCatalog.emberFox;
     await tester.tap(find.text('Unlock ${fox.unlockCost}'));
     await tester.pump();
     expect(find.text('Level 1 / ${fox.maxLevel}'), findsOneWidget);
     expect(find.text('Taking along'), findsOneWidget);
-    expect(find.text('${45 - fox.unlockCost} Shards'), findsOneWidget);
+    expect(shardsChip(45 - fox.unlockCost), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(
@@ -47,6 +46,9 @@ void main() {
     expect(saved.activeCompanion, fox);
     expect(saved.shards, 45 - fox.unlockCost);
 
+    // Back to the Play tab to start.
+    await tester.tap(find.text('Play'));
+    await tester.pump();
     await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));
     await tester.pump();
@@ -67,3 +69,9 @@ void main() {
     }
   });
 }
+
+/// The Shards balance in the main menu's top bar.
+Finder shardsChip(int shards) => find.descendant(
+  of: find.byKey(const Key('shards')),
+  matching: find.text('$shards'),
+);

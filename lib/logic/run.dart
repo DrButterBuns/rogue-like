@@ -235,6 +235,11 @@ class Run {
   int get bossesKilled => _bossesKilled;
   bool get isOver => _isOver;
 
+  /// Ends the run now, as a loss (the player gave up from the pause menu).
+  void giveUp() {
+    _isOver = true;
+  }
+
   /// The hero's HP right now.
   int get hp => _hp;
 

@@ -42,41 +42,17 @@ String _chestList(List<ChestDef> chests) {
   ].join(' + ');
 }
 
-class _ChallengeRoadButton extends StatelessWidget {
-  const _ChallengeRoadButton({required this.game});
-
-  final TapperGame game;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton.tonalIcon(
-      onPressed: game.openChallengeRoad,
-      icon: const Icon(Icons.flag, color: _roadColor),
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-      ),
-      label: ValueListenableBuilder(
-        valueListenable: game.metaChanged,
-        builder: (context, _, _) => Text(
-          'Challenge Road  ★ ${game.meta.totalStars}',
-          style: const TextStyle(fontSize: 18),
-        ),
-      ),
-    );
-  }
-}
-
 /// The list of challenges: stars, modifiers, prizes, and Play.
-class ChallengeRoadOverlay extends StatefulWidget {
-  const ChallengeRoadOverlay({super.key, required this.game});
+class RoadTab extends StatefulWidget {
+  const RoadTab({super.key, required this.game});
 
   final TapperGame game;
 
   @override
-  State<ChallengeRoadOverlay> createState() => _ChallengeRoadOverlayState();
+  State<RoadTab> createState() => _RoadTabState();
 }
 
-class _ChallengeRoadOverlayState extends State<ChallengeRoadOverlay> {
+class _RoadTabState extends State<RoadTab> {
   /// The furthest open challenge, scrolled into view on open.
   final _current = GlobalKey();
 
@@ -98,82 +74,55 @@ class _ChallengeRoadOverlayState extends State<ChallengeRoadOverlay> {
     final total = meta.totalStars;
     final next = ChallengeCatalog.nextMilestone(total);
     final current = ChallengeCatalog.all.lastWhere(meta.challengeUnlocked);
-    return ColoredBox(
-      color: const Color(0xF2000000),
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Challenge Road',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${ChallengeDef.levels} levels each, boss on the last. '
-                    'Beat one to open the next. Each is much harder than the '
-                    'one before, so gear up between them.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.star, color: _starColor, size: 26),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$total / ${ChallengeCatalog.maxStars} stars',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: _starColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    next == null
-                        ? 'Every star prize claimed!'
-                        : 'At ${next.stars} stars: free '
-                              '${_chestList(next.chests)}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[400]),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(child: _ShardCount(meta.shards)),
-                  const SizedBox(height: 12),
-                  const _StarRules(),
-                  const SizedBox(height: 12),
-                  for (final c in ChallengeCatalog.all)
-                    _ChallengeTile(
-                      key: c == current ? _current : null,
-                      challenge: c,
-                      stars: meta.challengeStars(c),
-                      unlocked: meta.challengeUnlocked(c),
-                      onPlay: () => game.startChallenge(c),
-                    ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: game.closeChallengeRoad,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: const Text('Back', style: TextStyle(fontSize: 16)),
-                  ),
-                ],
-              ),
-            ),
+    return _TabPage(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 4),
+          Text(
+            '${ChallengeDef.levels} levels each, boss on the last. '
+            'Beat one to open the next. Each is much harder than the '
+            'one before, so gear up between them.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: Colors.grey[400]),
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.star, color: _starColor, size: 26),
+              const SizedBox(width: 4),
+              Text(
+                '$total / ${ChallengeCatalog.maxStars} stars',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: _starColor,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            next == null
+                ? 'Every star prize claimed!'
+                : 'At ${next.stars} stars: free '
+                      '${_chestList(next.chests)}',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+          ),
+          const SizedBox(height: 12),
+          const _StarRules(),
+          const SizedBox(height: 12),
+          for (final c in ChallengeCatalog.all)
+            _ChallengeTile(
+              key: c == current ? _current : null,
+              challenge: c,
+              stars: meta.challengeStars(c),
+              unlocked: meta.challengeUnlocked(c),
+              onPlay: () => game.startChallenge(c),
+            ),
+        ],
       ),
     );
   }
@@ -489,13 +438,7 @@ class ChallengeOverOverlay extends StatelessWidget {
             child: const Text('Try again', style: TextStyle(fontSize: 20)),
           ),
         const SizedBox(height: 12),
-        _ChallengeRoadButton(game: game),
-        const SizedBox(height: 12),
-        _ArmoryButton(game: game),
-        const SizedBox(height: 12),
-        _CompanionsButton(game: game),
-        const SizedBox(height: 12),
-        _SkillTreeButton(game: game),
+        _HomeButton(game: game, label: 'Back to the road'),
       ],
     );
   }

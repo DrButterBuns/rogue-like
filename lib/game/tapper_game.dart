@@ -21,25 +21,21 @@ import 'monster.dart';
 /// The Flame side of the game. All the rules live in [Run]; this class only
 /// turns taps into [Run.tap] calls and draws what the run says.
 class TapperGame extends FlameGame {
-  static const startOverlay = 'start';
+  /// The main menu: tabs for Play, Road, Armory, Companions and Skills,
+  /// with the bottom navigation bar.
+  static const homeOverlay = 'home';
   static const runOverOverlay = 'runOver';
   static const shopOverlay = 'shop';
-  static const armoryOverlay = 'armory';
-  static const companionsOverlay = 'companions';
-  static const skillTreeOverlay = 'skillTree';
-  static const challengeRoadOverlay = 'challengeRoad';
   static const challengeOverOverlay = 'challengeOver';
 
-  /// Every menu screen (everything but the shop).
-  static const _menus = [
-    startOverlay,
-    runOverOverlay,
-    armoryOverlay,
-    companionsOverlay,
-    skillTreeOverlay,
-    challengeRoadOverlay,
-    challengeOverOverlay,
-  ];
+  /// The pause button, shown over the fight.
+  static const runControlsOverlay = 'runControls';
+
+  /// The pause menu (Resume / Give up).
+  static const pauseOverlay = 'pause';
+
+  /// Every screen that is not part of a fight.
+  static const _menus = [homeOverlay, runOverOverlay, challengeOverOverlay];
 
   TapperGame({MetaStore? store, Random? random, DateTime Function()? clock})
     : store = store ?? PrefsMetaStore(),
@@ -77,9 +73,11 @@ class TapperGame extends FlameGame {
   /// Companions freed by bosses during the run that just ended.
   List<CompanionDef> lastRunFound = const [];
 
-  /// The overlay to go back to when the armory or companions screen
-  /// closes.
-  String _returnTo = startOverlay;
+  /// The tab the main menu shows. Screens switch tabs through [openTab].
+  final homeTab = ValueNotifier<HomeTab>(HomeTab.play);
+
+  /// True while the fight is paused.
+  bool get isPaused => overlays.isActive(pauseOverlay);
 
   /// How many of the run's boss finds have been unlocked and saved.
   int _findsHandled = 0;
@@ -172,18 +170,45 @@ class TapperGame extends FlameGame {
     if (c != null) startChallenge(c);
   }
 
-  /// Opens the Challenge Road (from the start or a result screen).
-  void openChallengeRoad() {
+  /// Shows the main menu on [tab] (from a result screen or any tab).
+  void openTab(HomeTab tab) {
+    homeTab.value = tab;
+    if (overlays.isActive(homeOverlay)) return;
+    _run = null;
+    _challenge = null;
     overlays
       ..removeAll(_menus)
-      ..add(challengeRoadOverlay);
+      ..removeAll(const [runControlsOverlay, pauseOverlay, shopOverlay])
+      ..add(homeOverlay);
   }
 
-  /// Goes back to the start screen from the Challenge Road.
-  void closeChallengeRoad() {
-    overlays
-      ..removeAll(_menus)
-      ..add(startOverlay);
+  /// Leaves a result screen for the main menu: the Road tab after a
+  /// challenge, the Play tab after a run.
+  void goHome() => openTab(_challenge == null ? HomeTab.play : HomeTab.road);
+
+  /// Pauses the fight and shows the pause menu.
+  void pauseRun() {
+    final run = _run;
+    if (run == null || run.isOver || isPaused) return;
+    pauseEngine();
+    overlays.add(pauseOverlay);
+  }
+
+  /// Closes the pause menu and carries on fighting.
+  void resumeRun() {
+    overlays.remove(pauseOverlay);
+    resumeEngine();
+  }
+
+  /// Ends the run from the pause menu. It pays out like a defeat at the
+  /// stage reached, so giving up never loses Shards already earned.
+  void giveUpRun() {
+    final run = _run;
+    overlays.remove(pauseOverlay);
+    resumeEngine();
+    if (run == null || run.isOver) return;
+    run.giveUp();
+    if (!_ended) _endRun(run);
   }
 
   void _begin(Run run) {
@@ -197,26 +222,10 @@ class TapperGame extends FlameGame {
     children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
     overlays
       ..removeAll(_menus)
-      ..remove(shopOverlay);
+      ..removeAll(const [shopOverlay, pauseOverlay])
+      ..add(runControlsOverlay);
+    resumeEngine();
   }
-
-  /// Opens the armory (chests and gear) from the start or run-over screen.
-  void openArmory() => _openMetaScreen(armoryOverlay);
-
-  /// Goes back from the armory.
-  void closeArmory() => _closeMetaScreen(armoryOverlay);
-
-  /// Opens the companion roster from the start or run-over screen.
-  void openCompanions() => _openMetaScreen(companionsOverlay);
-
-  /// Goes back from the companion roster.
-  void closeCompanions() => _closeMetaScreen(companionsOverlay);
-
-  /// Opens the skill tree from the start or run-over screen.
-  void openSkillTree() => _openMetaScreen(skillTreeOverlay);
-
-  /// Goes back from the skill tree.
-  void closeSkillTree() => _closeMetaScreen(skillTreeOverlay);
 
   /// Buys a skill tree node with Shards and saves.
   bool buySkill(SkillNode node) {
@@ -234,29 +243,6 @@ class TapperGame extends FlameGame {
     metaChanged.value++;
     store.save(meta);
     return refund;
-  }
-
-  void _openMetaScreen(String overlay) {
-    for (final from in const [
-      runOverOverlay,
-      challengeOverOverlay,
-      challengeRoadOverlay,
-      startOverlay,
-    ]) {
-      if (overlays.isActive(from)) {
-        _returnTo = from;
-        break;
-      }
-    }
-    overlays
-      ..removeAll(_menus)
-      ..add(overlay);
-  }
-
-  void _closeMetaScreen(String overlay) {
-    overlays
-      ..remove(overlay)
-      ..add(_returnTo);
   }
 
   /// Unlocks or levels up [companion] with Shards and saves.
@@ -440,6 +426,7 @@ class TapperGame extends FlameGame {
   /// Pays out a finished run (or challenge attempt) and shows its result.
   void _endRun(Run run) {
     _ended = true;
+    overlays.removeAll(const [runControlsOverlay, pauseOverlay]);
     _handleFinds(run);
     final c = _challenge;
     if (c != null) {
@@ -525,3 +512,6 @@ class TapperGame extends FlameGame {
     }
   }
 }
+
+/// The main menu's tabs, in bottom navigation bar order (left to right).
+enum HomeTab { armory, companions, play, skills, road }

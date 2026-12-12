@@ -23,17 +23,16 @@ void main() {
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
 
-    final roadButton = find.textContaining('Challenge Road  ★');
-    await tester.ensureVisible(roadButton);
-    await tester.tap(roadButton);
+    await tester.tap(find.text('Road'));
     await tester.pump();
     await tester.pump();
     expect(find.text('0 / 60 stars'), findsOneWidget);
     expect(find.text('1. Old Mill Road'), findsOneWidget);
-    expect(find.text('Play'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Play'));
-    await tester.tap(find.text('Play'));
+    // The tile's Play button (the nav bar's Play tab comes after it).
+    final play = find.text('Play').first;
+    expect(find.text('Play'), findsNWidgets(2));
+    await tester.ensureVisible(play);
+    await tester.tap(play);
     await tester.pump();
     expect(game.challenge, ChallengeCatalog.all.first);
     expect(game.run!.finalStage, 10);

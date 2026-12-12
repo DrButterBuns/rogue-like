@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -26,7 +26,7 @@ void main() {
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
     await tester.pump();
-    expect(find.text('25 Shards'), findsOneWidget);
+    expect(shardsChip(25), findsOneWidget);
     expect(find.textContaining('You got back 5 Shards'), findsOneWidget);
 
     // The refund is saved straight away.
@@ -36,7 +36,6 @@ void main() {
     expect(saved()['shards'], 25);
     expect(saved().containsKey('levels'), isFalse);
 
-    await tester.ensureVisible(find.text('Armory'));
     await tester.tap(find.text('Armory'));
     await tester.pump();
     for (final c in ChestCatalog.all) {
@@ -62,6 +61,9 @@ void main() {
     expect(after.isEquipped(piece), isTrue);
     expect(after.shards, 25 - wooden.cost);
 
+    // Back to the Play tab to start.
+    await tester.tap(find.text('Play'));
+    await tester.pump();
     await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));
     await tester.pump();
@@ -85,3 +87,9 @@ void main() {
     expect(MetaProgress.fromJson(saved()).runs, 1);
   });
 }
+
+/// The Shards balance in the main menu's top bar.
+Finder shardsChip(int shards) => find.descendant(
+  of: find.byKey(const Key('shards')),
+  matching: find.text('$shards'),
+);
