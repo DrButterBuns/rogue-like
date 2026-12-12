@@ -10,6 +10,8 @@
 /// new card is one entry in [CardCatalog.all].
 library;
 
+import 'dart:math';
+
 enum Rarity {
   common('Common', basePrice: 30),
   uncommon('Uncommon', basePrice: 55),
@@ -75,6 +77,20 @@ class CardDef {
     this.autoAttackHits = 0,
     this.doubleGoldEvery = 0,
     this.critCallsCompanion = false,
+    this.autoDamageBonus = 0,
+    this.firstHitBonus = 0,
+    this.thorns = 0,
+    this.executeBonus = 0,
+    this.bossGoldBonus = 0,
+    this.revives = 0,
+    this.restHeal = 0,
+    this.restGold = 0,
+    this.critGold = 0,
+    this.burstEvery = 0,
+    this.burstMultiplier = 0,
+    this.lowHpDamage = 0,
+    this.companionSpeed = 0,
+    this.damagePerBoss = 0,
   });
 
   final String id;
@@ -168,6 +184,47 @@ class CardDef {
   /// Critical hits make the companion act at once (Pack Tactics).
   final bool critCallsCompanion;
 
+  /// +0.10 means auto attacks hit 10% harder.
+  final double autoDamageBonus;
+
+  /// +2.0 means the first hit on every monster deals triple damage.
+  final double firstHitBonus;
+
+  /// Every monster hit that lands strikes back for this many times the tap
+  /// damage (Thorn Mail).
+  final double thorns;
+
+  /// Extra tap damage against a monster under [CardStats.executeBelow] HP.
+  final double executeBonus;
+
+  /// +1.0 means bosses pay double gold.
+  final double bossGoldBonus;
+
+  /// Times per run the hero gets back up at 0 HP (while the card is held).
+  final int revives;
+
+  /// Share of max HP healed at every rest stop.
+  final double restHeal;
+
+  /// Gold found at every rest stop.
+  final int restGold;
+
+  /// Gold for every critical hit.
+  final int critGold;
+
+  /// Every Nth tap deals [burstMultiplier] times its damage (0 = off).
+  final int burstEvery;
+  final double burstMultiplier;
+
+  /// Extra tap damage while under [CardStats.lowHpBelow] HP.
+  final double lowHpDamage;
+
+  /// 0.30 means the companion acts 30% more often.
+  final double companionSpeed;
+
+  /// +0.08 means +8% tap damage for every boss killed this run.
+  final double damagePerBoss;
+
   /// Combo cards say what they work well with on the shop tile.
   String? get comboHint => switch (id) {
     'buckler' => 'Combo: Momentum, Iron Guard',
@@ -182,6 +239,19 @@ class CardDef {
     'pack_tactics' => 'Combo: Keen Eye, Twin Strikes',
     'lucky_streak' => 'Combo: Coin Purse, Hoarder\'s Blade',
     'coin_purse' => 'Combo: Lucky Streak, Piggy Bank',
+    'thorn_mail' => 'Combo: Tower Shield, Troll Blood',
+    'tower_shield' => 'Combo: Thorn Mail, Hourglass',
+    'berserker_mask' => 'Combo: Bloodlust, Vampiric Fang',
+    'bloodlust' => "Combo: Berserker's Mask, Second Breath",
+    'golden_touch' => "Combo: Assassin's Dagger, Hoarder's Blade",
+    'assassins_dagger' => 'Combo: Golden Touch, Vampiric Fang',
+    'pilgrims_map' => 'Combo: Wanderer skills',
+    'first_strike' => 'Combo: Twin Strikes, War Bow',
+    'war_bow' => 'Combo: Twin Strikes, Heavy Swing',
+    'beast_whistle' => 'Combo: Pack Tactics, any companion',
+    'rally_banner' => 'Combo: Giant Slayer, Bounty Hunter',
+    'bounty_hunter' => 'Combo: Rally Banner, Giant Slayer',
+    'static_charge' => 'Combo: Brutal Edge, Storm Edge',
     _ => null,
   };
 
@@ -424,6 +494,224 @@ class CardCatalog {
     autoAttackSpeed: 0.2,
   );
 
+  // 0.11.0 basic cards.
+
+  static const luckyCoin = CardDef(
+    id: 'lucky_coin',
+    name: 'Lucky Coin',
+    description: '+6% gold from kills.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    kind: CardKind.basic,
+    goldBonus: 0.06,
+  );
+
+  static const battleCry = CardDef(
+    id: 'battle_cry',
+    name: 'Battle Cry',
+    description: '+5% tap damage and +1% crit chance.',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    kind: CardKind.basic,
+    damageBonus: 0.05,
+    critChanceBonus: 0.01,
+  );
+
+  static const fleetFeet = CardDef(
+    id: 'fleet_feet',
+    name: 'Fleet Feet',
+    description: 'Monsters attack 3% slower, and auto attacks 4% faster.',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    kind: CardKind.basic,
+    attackSlow: 0.03,
+    autoAttackSpeed: 0.04,
+  );
+
+  static const herbalPouch = CardDef(
+    id: 'herbal_pouch',
+    name: 'Herbal Pouch',
+    description: '+6 max HP, and heal 1% of max HP after every kill.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    kind: CardKind.basic,
+    bonusMaxHp: 6,
+    healOnKill: 0.01,
+  );
+
+  static const heavySwing = CardDef(
+    id: 'heavy_swing',
+    name: 'Heavy Swing',
+    description: 'Auto attacks hit 12% harder.',
+    rarity: Rarity.common,
+    type: CardType.weapon,
+    kind: CardKind.basic,
+    autoDamageBonus: 0.12,
+  );
+
+  static const temperedSteel = CardDef(
+    id: 'tempered_steel',
+    name: 'Tempered Steel',
+    description: '+4% tap damage, and crits deal +0.1x more.',
+    rarity: Rarity.common,
+    type: CardType.weapon,
+    kind: CardKind.basic,
+    damageBonus: 0.04,
+    critMultiplierBonus: 0.1,
+  );
+
+  // 0.11.0 deck cards.
+
+  static const bountyHunter = CardDef(
+    id: 'bounty_hunter',
+    name: 'Bounty Hunter',
+    description: 'Bosses pay double gold.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    bossGoldBonus: 1.0,
+  );
+
+  static const heartstone = CardDef(
+    id: 'heartstone',
+    name: 'Heartstone',
+    description: '+30 max HP, and heal 2% of max HP after every kill.',
+    rarity: Rarity.common,
+    type: CardType.armor,
+    bonusMaxHp: 30,
+    healOnKill: 0.02,
+  );
+
+  static const firstStrike = CardDef(
+    id: 'first_strike',
+    name: 'First Strike',
+    description: 'The first hit on every monster deals triple damage.',
+    rarity: Rarity.common,
+    type: CardType.weapon,
+    firstHitBonus: 2.0,
+  );
+
+  static const rallyBanner = CardDef(
+    id: 'rally_banner',
+    name: 'Rally Banner',
+    description: '+10% tap damage for every boss killed this run.',
+    rarity: Rarity.common,
+    type: CardType.hero,
+    damagePerBoss: 0.10,
+  );
+
+  static const pilgrimsMap = CardDef(
+    id: 'pilgrims_map',
+    name: "Pilgrim's Map",
+    description: 'Rest stops heal you to full and pay 25 gold.',
+    rarity: Rarity.common,
+    type: CardType.trinket,
+    restHeal: 1.0,
+    restGold: 25,
+  );
+
+  static const towerShield = CardDef(
+    id: 'tower_shield',
+    name: 'Tower Shield',
+    description: 'Take 15% less damage, and monsters attack 8% slower.',
+    rarity: Rarity.uncommon,
+    type: CardType.armor,
+    damageReduction: 0.15,
+    attackSlow: 0.08,
+  );
+
+  static const thornMail = CardDef(
+    id: 'thorn_mail',
+    name: 'Thorn Mail',
+    description: 'Every monster hit you take strikes back for 2x tap damage.',
+    rarity: Rarity.uncommon,
+    type: CardType.armor,
+    thorns: 2,
+  );
+
+  static const assassinsDagger = CardDef(
+    id: 'assassins_dagger',
+    name: "Assassin's Dagger",
+    description: '+6% crit chance, and crits deal +0.5x more.',
+    rarity: Rarity.uncommon,
+    type: CardType.weapon,
+    critChanceBonus: 0.06,
+    critMultiplierBonus: 0.5,
+  );
+
+  static const warBow = CardDef(
+    id: 'war_bow',
+    name: 'War Bow',
+    description: 'Auto attacks come 35% faster.',
+    rarity: Rarity.uncommon,
+    type: CardType.weapon,
+    autoAttackSpeed: 0.35,
+  );
+
+  static const bloodlust = CardDef(
+    id: 'bloodlust',
+    name: 'Bloodlust',
+    description: 'Under 50% HP, deal +50% tap damage.',
+    rarity: Rarity.uncommon,
+    type: CardType.hero,
+    lowHpDamage: 0.5,
+  );
+
+  static const beastWhistle = CardDef(
+    id: 'beast_whistle',
+    name: 'Beast Whistle',
+    description: 'Your companion acts 40% more often.',
+    rarity: Rarity.uncommon,
+    type: CardType.trinket,
+    companionSpeed: 0.4,
+  );
+
+  static const berserkerMask = CardDef(
+    id: 'berserker_mask',
+    name: "Berserker's Mask",
+    description: '+45% tap damage, but you take +20% damage.',
+    rarity: Rarity.rare,
+    type: CardType.hero,
+    damageBonus: 0.45,
+    damageTakenBonus: 0.20,
+  );
+
+  static const executionersAxe = CardDef(
+    id: 'executioners_axe',
+    name: "Executioner's Axe",
+    description: '+75% tap damage to monsters under 30% HP.',
+    rarity: Rarity.rare,
+    type: CardType.weapon,
+    executeBonus: 0.75,
+  );
+
+  static const secondBreath = CardDef(
+    id: 'second_breath',
+    name: 'Second Breath',
+    description: 'Once this run, get back up at 50% HP instead of dying.',
+    rarity: Rarity.rare,
+    type: CardType.hero,
+    revives: 1,
+  );
+
+  static const goldenTouch = CardDef(
+    id: 'golden_touch',
+    name: 'Golden Touch',
+    description: 'Every crit pays 2 gold.',
+    rarity: Rarity.rare,
+    type: CardType.trinket,
+    critGold: 2,
+  );
+
+  static const staticCharge = CardDef(
+    id: 'static_charge',
+    name: 'Static Charge',
+    description: 'Every 20th tap deals 8x damage.',
+    rarity: Rarity.rare,
+    type: CardType.weapon,
+    burstEvery: 20,
+    burstMultiplier: 8,
+  );
+
   /// Flat stats, no limit, rising price.
   static const basics = <CardDef>[
     whetstone,
@@ -435,6 +723,12 @@ class CardCatalog {
     ironSkin,
     trollBlood,
     vitalCharm,
+    luckyCoin,
+    battleCry,
+    fleetFeet,
+    herbalPouch,
+    heavySwing,
+    temperedSteel,
   ];
 
   /// Special rules, 6 slots, one of each.
@@ -453,6 +747,22 @@ class CardCatalog {
     stormEdge,
     glassCannon,
     twinStrikes,
+    bountyHunter,
+    heartstone,
+    firstStrike,
+    rallyBanner,
+    pilgrimsMap,
+    towerShield,
+    thornMail,
+    assassinsDagger,
+    warBow,
+    bloodlust,
+    beastWhistle,
+    berserkerMask,
+    executionersAxe,
+    secondBreath,
+    goldenTouch,
+    staticCharge,
   ];
 
   static const all = <CardDef>[...basics, ...deck];
@@ -500,7 +810,27 @@ class CardStats {
     this.autoAttackHits = 0,
     this.doubleGoldEvery = 0,
     this.critCallsCompanion = false,
+    this.autoDamageBonus = 0,
+    this.firstHitBonus = 0,
+    this.thorns = 0,
+    this.executeBonus = 0,
+    this.bossGoldBonus = 0,
+    this.revives = 0,
+    this.restHeal = 0,
+    this.restGold = 0,
+    this.critGold = 0,
+    this.burstEvery = 0,
+    this.burstMultiplier = 0,
+    this.lowHpDamage = 0,
+    this.companionSpeed = 0,
+    this.damagePerBoss = 0,
   });
+
+  /// Executioner's Axe works under this share of the monster's max HP.
+  static const executeBelow = 0.3;
+
+  /// Bloodlust works under this share of the hero's max HP.
+  static const lowHpBelow = 0.5;
 
   /// Momentum stops growing after this many kills in a row.
   static const maxMomentumStacks = 10;
@@ -520,9 +850,29 @@ class CardStats {
     var savings = 0;
     var autoSpeed = 0.0, autoHits = 0, doubleGold = 0;
     var critCompanion = false;
+    var autoDmg = 0.0, firstHit = 0.0, thorns = 0.0, execute = 0.0;
+    var bossGold = 0.0, revives = 0, restHeal = 0.0, restGold = 0;
+    var critGold = 0, burstEvery = 0, burstMult = 0.0, lowHp = 0.0;
+    var companionSpeed = 0.0, perBoss = 0.0;
     final kinds = <String>{};
     for (final c in cards) {
       kinds.add(c.id);
+      autoDmg += c.autoDamageBonus;
+      firstHit += c.firstHitBonus;
+      thorns += c.thorns;
+      execute += c.executeBonus;
+      bossGold += c.bossGoldBonus;
+      revives += c.revives;
+      restHeal += c.restHeal;
+      restGold += c.restGold;
+      critGold += c.critGold;
+      if (c.burstEvery > 0 && (burstEvery == 0 || c.burstEvery < burstEvery)) {
+        burstEvery = c.burstEvery;
+      }
+      burstMult = max(burstMult, c.burstMultiplier);
+      lowHp += c.lowHpDamage;
+      companionSpeed += c.companionSpeed;
+      perBoss += c.damagePerBoss;
       counter += c.blockCounter;
       momentum += c.momentumPerKill;
       perGold += c.damagePerTenGold;
@@ -579,6 +929,20 @@ class CardStats {
       autoAttackHits: autoHits,
       doubleGoldEvery: doubleGold,
       critCallsCompanion: critCompanion,
+      autoDamageBonus: autoDmg,
+      firstHitBonus: firstHit,
+      thorns: thorns,
+      executeBonus: execute,
+      bossGoldBonus: bossGold,
+      revives: revives,
+      restHeal: restHeal,
+      restGold: restGold,
+      critGold: critGold,
+      burstEvery: burstEvery,
+      burstMultiplier: burstMult,
+      lowHpDamage: lowHp,
+      companionSpeed: companionSpeed,
+      damagePerBoss: perBoss,
     );
   }
 
@@ -611,4 +975,18 @@ class CardStats {
   final int autoAttackHits;
   final int doubleGoldEvery;
   final bool critCallsCompanion;
+  final double autoDamageBonus;
+  final double firstHitBonus;
+  final double thorns;
+  final double executeBonus;
+  final double bossGoldBonus;
+  final int revives;
+  final double restHeal;
+  final int restGold;
+  final int critGold;
+  final int burstEvery;
+  final double burstMultiplier;
+  final double lowHpDamage;
+  final double companionSpeed;
+  final double damagePerBoss;
 }

@@ -28,15 +28,19 @@ class Shop {
     this.priceDiscount = 0,
     this.freeRerolls = 0,
     this.extraOffers = 0,
-    this.surprise,
+    this.extraBasicOffers = 0,
+    this.restStop,
   }) : _catalog = List.unmodifiable(catalog),
        _basics = List.unmodifiable(basics) {
     _roll(owned);
   }
 
-  /// What the surprise round just before this shop gave, or null after a
+  /// The rest stop this shop is at, with what it gave, or null after a
   /// boss.
-  final SurpriseReward? surprise;
+  final RestStop? restStop;
+
+  /// Extra basic cards for sale (Tycoon, Well Traveled).
+  final int extraBasicOffers;
   final List<CardDef> _basics;
 
   /// 1 for the first shop of the run, 2 for the second, ...
@@ -123,7 +127,8 @@ class Shop {
     _offers = [for (final c in picked) ShopOffer(c, priceOf(c))];
     final basics = [..._basics]..shuffle(_random);
     _basicOffers = [
-      for (final c in basics.take(balance.basicOfferCount)) ShopOffer(c, 0),
+      for (final c in basics.take(balance.basicOfferCount + extraBasicOffers))
+        ShopOffer(c, 0),
     ];
   }
 

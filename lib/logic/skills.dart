@@ -1,10 +1,10 @@
 /// The skill tree: permanent nodes bought with Shards (vault: 02 Systems/
 /// Skill Tree).
 ///
-/// Four branches of four nodes. Nodes in a branch are bought in order, and
-/// the deeper ones also need a best stage, so the tree tracks mastery too.
-/// Unlike armor (a gamble), every node is a known, chosen effect, and the
-/// last node of each branch adds a new mechanic. Respec is free.
+/// Six branches of six nodes (0.11.0 added Tactician, Wanderer and tiers 5
+/// and 6). Nodes in a branch are bought in order, and the deeper ones also
+/// need a best stage, so the tree tracks mastery too. Unlike armor (a
+/// gamble), every node is a known, chosen effect. Respec is free.
 ///
 /// Plain Dart. [MetaProgress] keeps which nodes are owned.
 library;
@@ -13,7 +13,9 @@ enum SkillBranch {
   striker('Striker', 'Damage'),
   survivor('Survivor', 'Survival'),
   merchant('Merchant', 'Greed'),
-  beastmaster('Beastmaster', 'Companions');
+  beastmaster('Beastmaster', 'Companions'),
+  tactician('Tactician', 'Auto attacks'),
+  wanderer('Wanderer', 'Rest stops');
 
   const SkillBranch(this.label, this.theme);
   final String label;
@@ -47,6 +49,18 @@ class SkillNode {
     this.companionFindBonus = 0,
     this.companionBonusLevels = 0,
     this.autoAttackSpeed = 0,
+    this.autoDamageBonus = 0,
+    this.firstHitBonus = 0,
+    this.autoAttackHits = 0,
+    this.damageReduction = 0,
+    this.revives = 0,
+    this.critMultiplierBonus = 0,
+    this.savingsBoost = 0,
+    this.restHeal = 0,
+    this.restGold = 0,
+    this.extraSurprises = 0,
+    this.bossGoldBonus = 0,
+    this.extraBasicOffers = 0,
   });
 
   final String id;
@@ -54,7 +68,7 @@ class SkillNode {
   final String description;
   final SkillBranch branch;
 
-  /// 1..4. Sets the cost and the best stage needed.
+  /// 1..6. Sets the cost and the best stage needed.
   final int tier;
 
   /// Shards to buy this node.
@@ -109,16 +123,52 @@ class SkillNode {
   /// 0.15 means the hero's auto attack comes 15% more often.
   final double autoAttackSpeed;
 
+  /// +0.25 means auto attacks hit 25% harder.
+  final double autoDamageBonus;
+
+  /// +2.0 means the first hit on every monster deals triple damage.
+  final double firstHitBonus;
+
+  /// Extra hits per auto attack.
+  final int autoAttackHits;
+
+  /// 0.10 means monster hits deal 10% less (shares the card cap).
+  final double damageReduction;
+
+  /// Times per run the hero gets back up at 0 HP.
+  final int revives;
+
+  /// Added to the crit damage multiplier.
+  final double critMultiplierBonus;
+
+  /// Each point adds the base savings again (like Piggy Bank).
+  final int savingsBoost;
+
+  /// Share of max HP healed at every rest stop.
+  final double restHeal;
+
+  /// Gold found at every rest stop.
+  final int restGold;
+
+  /// Extra surprise rewards at every rest stop.
+  final int extraSurprises;
+
+  /// +1.0 means bosses pay double gold.
+  final double bossGoldBonus;
+
+  /// Extra basic cards for sale at every shop.
+  final int extraBasicOffers;
+
   @override
   String toString() => 'SkillNode($id)';
 }
 
 class SkillCatalog {
   /// Shards per tier.
-  static const tierCosts = [25, 60, 120, 250];
+  static const tierCosts = [25, 60, 120, 250, 400, 600];
 
   /// Best stage needed per tier.
-  static const tierStages = [0, 0, 10, 15];
+  static const tierStages = [0, 0, 10, 15, 20, 30];
 
   // Striker: damage.
   static const sharpEdge = SkillNode(
@@ -260,6 +310,186 @@ class SkillCatalog {
     companionBonusLevels: 3,
   );
 
+  // 0.11.0: tiers 5 and 6 of the first four branches.
+  static const deadlyPrecision = SkillNode(
+    id: 'deadly_precision',
+    name: 'Deadly Precision',
+    description: 'Crits deal +0.5x more damage.',
+    branch: SkillBranch.striker,
+    tier: 5,
+    critMultiplierBonus: 0.5,
+  );
+  static const warlord = SkillNode(
+    id: 'warlord',
+    name: 'Warlord',
+    description:
+        '+30% tap damage, and the first hit on every monster '
+        'deals triple damage.',
+    branch: SkillBranch.striker,
+    tier: 6,
+    damageBonus: 0.30,
+    firstHitBonus: 2.0,
+  );
+  static const thickSkull = SkillNode(
+    id: 'thick_skull',
+    name: 'Thick Skull',
+    description: 'Take 10% less damage.',
+    branch: SkillBranch.survivor,
+    tier: 5,
+    damageReduction: 0.10,
+  );
+  static const undying = SkillNode(
+    id: 'undying',
+    name: 'Undying',
+    description: 'Once per run, get back up at 50% HP instead of dying.',
+    branch: SkillBranch.survivor,
+    tier: 6,
+    revives: 1,
+  );
+  static const deepPockets = SkillNode(
+    id: 'deep_pockets_skill',
+    name: 'Deep Pockets',
+    description: 'Savings pay double at every shop.',
+    branch: SkillBranch.merchant,
+    tier: 5,
+    savingsBoost: 1,
+  );
+  static const tycoon = SkillNode(
+    id: 'tycoon',
+    name: 'Tycoon',
+    description: 'Bosses pay double gold, and shops sell a 3rd basic card.',
+    branch: SkillBranch.merchant,
+    tier: 6,
+    bossGoldBonus: 1.0,
+    extraBasicOffers: 1,
+  );
+  static const packLeader = SkillNode(
+    id: 'pack_leader',
+    name: 'Pack Leader',
+    description: 'Companion effects are 25% stronger again.',
+    branch: SkillBranch.beastmaster,
+    tier: 5,
+    companionPower: 0.25,
+  );
+  static const wildHeart = SkillNode(
+    id: 'wild_heart',
+    name: 'Wild Heart',
+    description:
+        'Your companion acts 25% more often and fights 2 more '
+        'levels higher.',
+    branch: SkillBranch.beastmaster,
+    tier: 6,
+    companionSpeed: 0.25,
+    companionBonusLevels: 2,
+  );
+
+  // Tactician: the hero's auto attack.
+  static const rhythm = SkillNode(
+    id: 'rhythm',
+    name: 'Rhythm',
+    description: 'Auto attacks come 10% faster.',
+    branch: SkillBranch.tactician,
+    tier: 1,
+    autoAttackSpeed: 0.10,
+  );
+  static const followThrough = SkillNode(
+    id: 'follow_through',
+    name: 'Follow Through',
+    description: 'Auto attacks hit 25% harder.',
+    branch: SkillBranch.tactician,
+    tier: 2,
+    autoDamageBonus: 0.25,
+  );
+  static const openingBlow = SkillNode(
+    id: 'opening_blow',
+    name: 'Opening Blow',
+    description: 'The first hit on every monster deals double damage.',
+    branch: SkillBranch.tactician,
+    tier: 3,
+    firstHitBonus: 1.0,
+  );
+  static const drills = SkillNode(
+    id: 'drills',
+    name: 'Drills',
+    description: '+4% crit chance, and auto attacks come 15% faster.',
+    branch: SkillBranch.tactician,
+    tier: 4,
+    critChanceBonus: 0.04,
+    autoAttackSpeed: 0.15,
+  );
+  static const whirlwind = SkillNode(
+    id: 'whirlwind',
+    name: 'Whirlwind',
+    description: 'Your auto attack hits one more time.',
+    branch: SkillBranch.tactician,
+    tier: 5,
+    autoAttackHits: 1,
+  );
+  static const bladeStorm = SkillNode(
+    id: 'blade_storm',
+    name: 'Blade Storm',
+    description: 'Auto attacks come 25% faster and hit 50% harder.',
+    branch: SkillBranch.tactician,
+    tier: 6,
+    autoAttackSpeed: 0.25,
+    autoDamageBonus: 0.5,
+  );
+
+  // Wanderer: rest stops and the road.
+  static const campfire = SkillNode(
+    id: 'campfire',
+    name: 'Campfire',
+    description: 'Rest stops heal 25% of max HP.',
+    branch: SkillBranch.wanderer,
+    tier: 1,
+    restHeal: 0.25,
+  );
+  static const scavenger = SkillNode(
+    id: 'scavenger',
+    name: 'Scavenger',
+    description: 'Find 20 gold at every rest stop.',
+    branch: SkillBranch.wanderer,
+    tier: 2,
+    restGold: 20,
+  );
+  static const wellTraveled = SkillNode(
+    id: 'well_traveled',
+    name: 'Well Traveled',
+    description: '+10% max HP, and shops sell a 3rd basic card.',
+    branch: SkillBranch.wanderer,
+    tier: 3,
+    maxHpBonus: 0.10,
+    extraBasicOffers: 1,
+  );
+  static const treasureSense = SkillNode(
+    id: 'treasure_sense',
+    name: 'Treasure Sense',
+    description: 'Every rest stop gives two surprises instead of one.',
+    branch: SkillBranch.wanderer,
+    tier: 4,
+    extraSurprises: 1,
+  );
+  static const roadHardened = SkillNode(
+    id: 'road_hardened',
+    name: 'Road Hardened',
+    description: 'Take 5% less damage, and rest stops heal 25% more.',
+    branch: SkillBranch.wanderer,
+    tier: 5,
+    damageReduction: 0.05,
+    restHeal: 0.25,
+  );
+  static const pilgrimage = SkillNode(
+    id: 'pilgrimage',
+    name: 'Pilgrimage',
+    description:
+        'Runs pay 30% more Shards, and rest stops give a third '
+        'surprise.',
+    branch: SkillBranch.wanderer,
+    tier: 6,
+    shardBonus: 0.30,
+    extraSurprises: 1,
+  );
+
   static const all = [
     sharpEdge,
     keenInstinct,
@@ -277,6 +507,26 @@ class SkillCatalog {
     kindredBond,
     beastLure,
     alphaBond,
+    deadlyPrecision,
+    warlord,
+    thickSkull,
+    undying,
+    deepPockets,
+    tycoon,
+    packLeader,
+    wildHeart,
+    rhythm,
+    followThrough,
+    openingBlow,
+    drills,
+    whirlwind,
+    bladeStorm,
+    campfire,
+    scavenger,
+    wellTraveled,
+    treasureSense,
+    roadHardened,
+    pilgrimage,
   ];
 
   /// The nodes of [branch], in buying order.
@@ -317,6 +567,18 @@ class SkillBonuses {
     this.companionFindBonus = 0,
     this.companionBonusLevels = 0,
     this.autoAttackSpeed = 0,
+    this.autoDamageBonus = 0,
+    this.firstHitBonus = 0,
+    this.autoAttackHits = 0,
+    this.damageReduction = 0,
+    this.revives = 0,
+    this.critMultiplierBonus = 0,
+    this.savingsBoost = 0,
+    this.restHeal = 0,
+    this.restGold = 0,
+    this.extraSurprises = 0,
+    this.bossGoldBonus = 0,
+    this.extraBasicOffers = 0,
   });
 
   static const none = SkillBonuses();
@@ -349,6 +611,18 @@ class SkillBonuses {
         companionFindBonus: b.companionFindBonus + n.companionFindBonus,
         companionBonusLevels: b.companionBonusLevels + n.companionBonusLevels,
         autoAttackSpeed: b.autoAttackSpeed + n.autoAttackSpeed,
+        autoDamageBonus: b.autoDamageBonus + n.autoDamageBonus,
+        firstHitBonus: b.firstHitBonus + n.firstHitBonus,
+        autoAttackHits: b.autoAttackHits + n.autoAttackHits,
+        damageReduction: b.damageReduction + n.damageReduction,
+        revives: b.revives + n.revives,
+        critMultiplierBonus: b.critMultiplierBonus + n.critMultiplierBonus,
+        savingsBoost: b.savingsBoost + n.savingsBoost,
+        restHeal: b.restHeal + n.restHeal,
+        restGold: b.restGold + n.restGold,
+        extraSurprises: b.extraSurprises + n.extraSurprises,
+        bossGoldBonus: b.bossGoldBonus + n.bossGoldBonus,
+        extraBasicOffers: b.extraBasicOffers + n.extraBasicOffers,
       );
     }
     return b;
@@ -372,4 +646,16 @@ class SkillBonuses {
   final double companionFindBonus;
   final int companionBonusLevels;
   final double autoAttackSpeed;
+  final double autoDamageBonus;
+  final double firstHitBonus;
+  final int autoAttackHits;
+  final double damageReduction;
+  final int revives;
+  final double critMultiplierBonus;
+  final int savingsBoost;
+  final double restHeal;
+  final int restGold;
+  final int extraSurprises;
+  final double bossGoldBonus;
+  final int extraBasicOffers;
 }

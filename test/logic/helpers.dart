@@ -9,7 +9,7 @@ bool buyCard(Run run, CardDef card) {
   List offersOf() => card.isBasic ? shop.basicOffers : shop.offers;
   var guard = 0;
   while (!offersOf().any((o) => o.card == card && !o.sold)) {
-    run.reroll();
+    if (!run.reroll()) fail('ran out of gold rerolling for ${card.id}');
     if (++guard > 500) fail('never offered ${card.id}');
   }
   final i = offersOf().indexWhere((o) => o.card == card && !o.sold);

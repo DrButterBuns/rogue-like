@@ -4,7 +4,7 @@ import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('clear 5 stages, the surprise shop opens, buy cards, fight on', (
+  testWidgets('clear 4 stages, the rest stop shop opens, buy cards, fight on', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -23,7 +23,7 @@ void main() {
     final run = game.run!;
     final center = tester.getCenter(find.byType(RogueLikeApp));
 
-    // Tap until stage 5 (the first surprise round) is cleared.
+    // Tap until stage 4 is cleared: stage 5 is a rest stop with a shop.
     while (!run.inShop) {
       await tester.tapAt(center);
       await tester.pump(const Duration(milliseconds: 16));
@@ -31,10 +31,12 @@ void main() {
     await tester.pump();
     expect(find.text('Shop'), findsOneWidget);
     expect(run.gold, greaterThan(0));
-    // The surprise reward is shown at the top of the shop.
-    expect(run.shop!.surprise, isNotNull);
+    // The rest stop and its surprise are shown at the top of the shop.
+    expect(run.kills, 4);
+    final rest = run.shop!.restStop!;
     expect(run.surprises, hasLength(1));
-    expect(find.text('Surprise: ${run.shop!.surprise!.title}'), findsOneWidget);
+    expect(find.text('Stage 5: Rest stop'), findsOneWidget);
+    expect(find.text('Surprise: ${rest.rewards.single.title}'), findsOneWidget);
     expect(find.text('Deck cards'), findsOneWidget);
     expect(find.text('Basic cards'), findsOneWidget);
 

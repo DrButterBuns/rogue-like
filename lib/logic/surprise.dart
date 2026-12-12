@@ -1,5 +1,6 @@
-/// Surprise rounds: clearing a stage that ends in 5 (5, 15, 25...) gives
-/// one random reward. Every reward helps; which one you get is luck.
+/// Rest stops: stages that end in 5 (5, 15, 25...) have no monster. The
+/// hero walks in, gets one random surprise reward (more with Wanderer
+/// skills), and shops. Every reward helps; which one you get is luck.
 ///
 /// Plain Dart. [Run] rolls and applies them.
 library;
@@ -35,6 +36,28 @@ class SurpriseReward {
 
   @override
   String toString() => 'SurpriseReward(${kind.name}: $detail)';
+}
+
+/// What happened at one rest stop, shown at the top of the shop after it.
+class RestStop {
+  const RestStop({
+    required this.stage,
+    required this.rewards,
+    this.healed = 0,
+    this.gold = 0,
+  });
+
+  /// The stage the rest stop took the place of (5, 15, ...).
+  final int stage;
+
+  /// Surprise rewards, usually one.
+  final List<SurpriseReward> rewards;
+
+  /// HP healed by rest-stop healing (Pilgrim's Map, Campfire).
+  final int healed;
+
+  /// Gold found (Pilgrim's Map, Scavenger).
+  final int gold;
 }
 
 /// The numbers behind each surprise.

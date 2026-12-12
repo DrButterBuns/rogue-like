@@ -86,6 +86,15 @@ All the tuning numbers are in `lib/logic/balance.dart`, so balance changes are o
 - **Pacing:** bosses on every 10th stage (was 5). Stages ending in 5 are **surprise rounds**: clearing one gives a random reward (Treasure Chest 40 gold, Wandering Smith free deck card, Tinker 2 free basic cards, Healing Spring full heal and +10% max HP, War Drum +15% tap damage, Haste Shrine auto attacks 25% faster, Shard Cache +8 Shards at run end). Shops open only after surprise rounds and bosses (stages 5, 10, 15...).
 - To make up for half as many bosses: each boss pays 10 Shards (was 5), the companion find chance per boss is 35% (was 20%), and shops heal 35% (was 25%) since they come every 5 stages instead of 3.
 
+## 0.11: rest stops, more cards, armor shop, bigger skill tree
+
+- **Rest stops:** stages ending in 5 (5, 15, 25...) have no monster any more. After clearing stage 4 you walk straight into the rest stop: it gives the random surprise reward, then the shop opens. The next fight is stage 6. Since there is one less kill every 10 stages, the first shop has about 44 gold instead of 55 (tuning for later).
+- **16 new deck cards (30 total):** Bounty Hunter (bosses pay double gold), Heartstone (+30 max HP, heal 2% per kill), First Strike (first hit on every monster deals triple), Rally Banner (+10% tap damage per boss killed), Pilgrim's Map (rest stops heal to full and pay 25 gold), Tower Shield (15% less damage, monsters 8% slower), Thorn Mail (hits you take strike back for 2x tap damage), Assassin's Dagger (+6% crit, +0.5x crit damage), War Bow (auto attacks 35% faster), Bloodlust (+50% damage under half HP), Beast Whistle (companion acts 40% more often), Berserker's Mask (+45% damage, take +20%), Executioner's Axe (+75% to monsters under 30% HP), Second Breath (one revive), Golden Touch (crits pay 2 gold), Static Charge (every 20th tap deals 8x).
+- **6 new basic cards (15 total):** Lucky Coin, Battle Cry, Fleet Feet, Herbal Pouch, Heavy Swing (auto attacks hit harder), Tempered Steel.
+- **25 new armor pieces (50 total):** a second line in every slot, one per rarity, with new stats: crit damage and boss damage (helms), damage reduction (chestplates), crit builds (gloves), speed both ways (boots), healing per kill (charms).
+- **Armor shop** in the Armory: 3 pieces for sale outright with Shards, new stock every 6 hours on the real clock (00:00, 06:00, 12:00, 18:00 UTC). Prices by rarity: 20 / 50 / 120 / 300 / 750 Shards. Pieces you own show "Owned".
+- **Skill tree: 16 to 36 skills.** Every branch has tiers 5 and 6 (400 and 600 Shards, best stage 20 and 30): Deadly Precision, Warlord, Thick Skull, Undying, Deep Pockets, Tycoon, Pack Leader, Wild Heart. Two new branches: **Tactician** (auto attacks: Rhythm, Follow Through, Opening Blow, Drills, Whirlwind, Blade Storm) and **Wanderer** (rest stops: Campfire, Scavenger, Well Traveled, Treasure Sense, Road Hardened, Pilgrimage).
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

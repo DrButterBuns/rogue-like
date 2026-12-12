@@ -42,6 +42,13 @@ void main() {
     for (final c in ChestCatalog.all) {
       expect(find.text(c.name), findsOneWidget);
     }
+    // The armor shop sells 3 pieces outright (too pricey for 25 Shards
+    // unless one is common).
+    expect(find.text('Armor shop'), findsOneWidget);
+    for (final a in ArmorShop.offersAt(DateTime.now())) {
+      expect(find.text(a.name), findsWidgets);
+      expect(find.text('Buy ${ArmorShop.priceOf(a)}'), findsWidgets);
+    }
     final wooden = ChestCatalog.wooden;
     await tester.tap(find.text('Open ${wooden.cost}'));
     await tester.pump();

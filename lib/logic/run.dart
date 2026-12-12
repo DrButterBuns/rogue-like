@@ -15,6 +15,7 @@ class TapResult {
     required this.isCrit,
     required this.killed,
     this.isEcho = false,
+    this.isBurst = false,
     this.gold = 0,
     this.shopOpened = false,
     this.companionFound,
@@ -29,6 +30,9 @@ class TapResult {
 
   /// True if this tap hit twice (Echo Strike).
   final bool isEcho;
+
+  /// True if this tap was a Static Charge burst.
+  final bool isBurst;
 
   /// Gold earned from the kill (0 if nothing died).
   final int gold;
@@ -133,7 +137,6 @@ class Run {
     _companionTimer = companionStats.actionSeconds;
     _autoTimer = autoAttackSeconds;
     _gold = meta.startingGold;
-    _revivesLeft = meta.revives;
     _hp = playerMaxHp;
     _startStage(1);
   }
@@ -167,7 +170,8 @@ class Run {
   int _hp = 0;
   double _attackTimer = 0;
   int _blocksLeft = 0;
-  int _revivesLeft = 0;
+  int _revivesUsed = 0;
+  bool _firstHitPending = true;
   int _damageTaken = 0;
   int _healed = 0;
   int _gold = 0;
@@ -246,7 +250,7 @@ class Run {
   int get blocksLeft => _blocksLeft;
 
   /// Revives left this run (Phoenix Feather).
-  int get revivesLeft => _revivesLeft;
+  int get revivesLeft => max(0, meta.revives + _stats.revives - _revivesUsed);
 
   int get damageTaken => _damageTaken;
 
@@ -262,6 +266,7 @@ class Run {
   double get damageReduction => min(
     balance.maxDamageReduction,
     _stats.damageReduction +
+        meta.damageReduction +
         (lastStandActive ? meta.skills.lastStandReduction : 0),
   );
 
@@ -275,8 +280,10 @@ class Run {
   );
   bool get isBoss => balance.isBossStage(_stage);
 
-  /// True on a surprise round (stages ending in 5).
-  bool get isSurprise => balance.isSurpriseStage(_stage);
+  /// Rest stops passed this run (stages ending in 5: no monster, a
+  /// surprise reward, then the shop).
+  int get restStops => _restStops;
+  int _restStops = 0;
 
   /// Gold in the player's pocket right now.
   int get gold => _gold;
@@ -300,6 +307,20 @@ class Run {
   int get basicPrice =>
       _shop?.basicPrice(_basics.length) ?? balance.basicPrice(_basics.length);
 
+  /// The share of max HP healed at every rest stop (Pilgrim's Map,
+  /// Campfire).
+  double get restHeal => _stats.restHeal + meta.skills.restHeal;
+
+  /// Gold found at every rest stop.
+  int get restGold => _stats.restGold + meta.skills.restGold;
+
+  /// Surprise rewards per rest stop (Treasure Sense, Pilgrimage).
+  int get surprisesPerRest => 1 + meta.skills.extraSurprises;
+
+  /// Savings multiplier (Piggy Bank, Deep Pockets).
+  int get savingsMultiplier =>
+      1 + _stats.savingsBoost + meta.skills.savingsBoost;
+
   /// Surprise rewards this run, in order.
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
 
@@ -320,7 +341,20 @@ class Run {
   double get autoAttackTimer => _autoTimer;
 
   /// Hits per auto attack (2 with Twin Strikes).
-  int get autoAttackHits => 1 + _stats.autoAttackHits;
+  int get autoAttackHits =>
+      1 + _stats.autoAttackHits + meta.skills.autoAttackHits;
+
+  /// One auto attack hit as a multiple of tap damage.
+  double get autoAttackPower =>
+      balance.autoAttackDamage *
+      (1 + _stats.autoDamageBonus + meta.skills.autoDamageBonus);
+
+  /// Extra damage on the first hit on every monster (First Strike,
+  /// Opening Blow, Warlord). 2.0 = triple.
+  double get firstHitBonus => _stats.firstHitBonus + meta.skills.firstHitBonus;
+
+  /// True until the current monster has been hit once.
+  bool get firstHitPending => _firstHitPending;
 
   /// Damage the auto attack dealt this run.
   int get autoDamage => _autoDamage;
@@ -339,7 +373,13 @@ class Run {
   double get comboDamageBonus =>
       _stats.momentumPerKill * min(_streak, CardStats.maxMomentumStacks) +
       _stats.damagePerTenGold * min(_gold ~/ 10, CardStats.maxHoardSteps) +
-      _stats.damagePerCardKind * _stats.cardKinds;
+      _stats.damagePerCardKind * _stats.cardKinds +
+      _stats.damagePerBoss * _bossesKilled +
+      (bloodlustActive ? _stats.lowHpDamage : 0);
+
+  /// True while Bloodlust adds damage (under half HP).
+  bool get bloodlustActive =>
+      _stats.lowHpDamage > 0 && _hp < playerMaxHp * CardStats.lowHpBelow;
 
   /// The combined effect of [cards].
   CardStats get stats => _stats;
@@ -358,6 +398,7 @@ class Run {
   double get critMultiplier =>
       balance.critMultiplier +
       _stats.critMultiplierBonus +
+      meta.critMultiplierBonus +
       companionStats.critMultiplier;
 
   /// Average tap damage before spread and crits, with card and armor
@@ -370,14 +411,18 @@ class Run {
             meta.damageBonus +
             comboDamageBonus +
             _boonDamage);
-    if (isBoss) dmg *= 1 + _stats.bossDamageBonus;
-    if (executeActive) dmg *= 1 + meta.skills.executeBonus;
+    if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
+    if (executeActive) dmg *= 1 + executeBonus;
     return dmg;
   }
 
-  /// True while Executioner adds damage (skill tree, monster low on HP).
+  /// Extra damage against a monster low on HP (Executioner skill,
+  /// Executioner's Axe card).
+  double get executeBonus => meta.skills.executeBonus + _stats.executeBonus;
+
+  /// True while Executioner adds damage (monster low on HP).
   bool get executeActive =>
-      meta.skills.executeBonus > 0 &&
+      executeBonus > 0 &&
       _monsterHp < _monsterMaxHp * SkillBonuses.executeBelow;
 
   /// Damage carried into the next monster by Overkill this run.
@@ -393,6 +438,7 @@ class Run {
     _monsterHp = _monsterMaxHp;
     _attackTimer = attackSeconds;
     _blocksLeft = blocksPerStage;
+    _firstHitPending = true;
   }
 
   /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
@@ -432,6 +478,20 @@ class Run {
         isCrit: roll.isCrit || second.isCrit,
       );
     }
+    final burst = _stats.burstEvery > 0 && _taps % _stats.burstEvery == 0;
+    if (burst) {
+      roll = (
+        damage: (roll.damage * _stats.burstMultiplier).round(),
+        isCrit: roll.isCrit,
+      );
+    }
+    if (_firstHitPending) {
+      _firstHitPending = false;
+      roll = (
+        damage: (roll.damage * (1 + firstHitBonus)).round(),
+        isCrit: roll.isCrit,
+      );
+    }
     if (roll.isCrit) _onCrit();
     final dealt = min(roll.damage, _monsterHp);
     _totalDamage += dealt;
@@ -443,6 +503,7 @@ class Run {
         isCrit: roll.isCrit,
         killed: false,
         isEcho: echo,
+        isBurst: burst,
       );
     }
     final overflow = roll.damage - dealt;
@@ -459,6 +520,7 @@ class Run {
       isCrit: roll.isCrit,
       killed: true,
       isEcho: echo,
+      isBurst: burst,
       gold: kill.gold,
       shopOpened: kill.shopOpened,
       companionFound: kill.found,
@@ -469,6 +531,10 @@ class Run {
   void _onCrit() {
     if (_stats.critHeal > 0) {
       _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
+    }
+    if (_stats.critGold > 0) {
+      _gold += _stats.critGold;
+      _goldEarned += _stats.critGold;
     }
   }
 
@@ -491,19 +557,20 @@ class Run {
     if (every > 0 && _kills % every == 0) gold *= 2;
     _gold += gold;
     _goldEarned += gold;
-    final healOnKill = _stats.healOnKill + meta.skills.healOnKill;
+    final healOnKill = _stats.healOnKill + meta.healOnKill;
     if (healOnKill > 0) {
       _heal((playerMaxHp * healOnKill).round());
     }
-    _startStage(cleared + 1);
-    final surprise = balance.isSurpriseStage(cleared) ? _rollSurprise() : null;
-    final shopOpened = balance.shopAfterStage(cleared);
+    // A rest stop has no monster: walk straight through it to the stage
+    // after, collecting its surprise, and shop there.
+    final restStage = cleared + 1;
+    final isRest = balance.isSurpriseStage(restStage);
+    _startStage(isRest ? restStage + 1 : restStage);
+    final restStop = isRest ? _restAt(restStage) : null;
+    final shopOpened = isRest || balance.shopAfterStage(cleared);
     if (shopOpened) {
       _shopsVisited++;
-      _lastSavings = balance.savingsFor(
-        _gold,
-        multiplier: 1 + _stats.savingsBoost,
-      );
+      _lastSavings = balance.savingsFor(_gold, multiplier: savingsMultiplier);
       _gold += _lastSavings;
       _goldEarned += _lastSavings;
       _shop = Shop(
@@ -514,11 +581,32 @@ class Run {
         priceDiscount: meta.skills.cardDiscount,
         freeRerolls: meta.skills.freeRerolls,
         extraOffers: meta.skills.extraShopOffers,
-        surprise: surprise,
+        extraBasicOffers: meta.skills.extraBasicOffers,
+        restStop: restStop,
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
     return (gold: gold, shopOpened: shopOpened, found: found);
+  }
+
+  /// The hero walks through the rest stop on [stage]: surprise rewards,
+  /// rest-stop healing and gold.
+  RestStop _restAt(int stage) {
+    _restStops++;
+    final rewards = [
+      for (var i = 0; i < surprisesPerRest; i++) _rollSurprise(),
+    ];
+    final before = _hp;
+    if (restHeal > 0) _heal((playerMaxHp * restHeal).round());
+    final gold = restGold;
+    _gold += gold;
+    _goldEarned += gold;
+    return RestStop(
+      stage: stage,
+      rewards: rewards,
+      healed: _hp - before,
+      gold: gold,
+    );
   }
 
   /// Picks and applies a random surprise reward (every one is good).
@@ -621,7 +709,10 @@ class Run {
   int goldForKill(int stage) => max(
     1,
     (balance.goldForStage(stage) *
-            (1 + _stats.goldBonus + meta.goldBonus + companionStats.goldBonus))
+            (1 + _stats.goldBonus + meta.goldBonus + companionStats.goldBonus) *
+            (balance.isBossStage(stage)
+                ? 1 + _stats.bossGoldBonus + meta.skills.bossGoldBonus
+                : 1))
         .round(),
   );
 
@@ -689,12 +780,16 @@ class Run {
     return out;
   }
 
+  /// Seconds between companion actions, with Beast Whistle.
+  double get companionActionSeconds =>
+      companionStats.actionSeconds / (1 + _stats.companionSpeed);
+
   void _tickCompanion(double dt) {
     if (!companionStats.acts) return;
     var time = dt;
     while (!inShop && _companionTimer <= time) {
       time -= _companionTimer;
-      _companionTimer = companionStats.actionSeconds;
+      _companionTimer = companionActionSeconds;
       _companionAct();
     }
     if (!inShop) _companionTimer -= time;
@@ -761,8 +856,12 @@ class Run {
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
       final roll = rollDamage();
-      total += (roll.damage * balance.autoAttackDamage).round();
+      total += (roll.damage * autoAttackPower).round();
       crit = crit || roll.isCrit;
+    }
+    if (_firstHitPending) {
+      _firstHitPending = false;
+      total = (total * (1 + firstHitBonus)).round();
     }
     if (crit) _onCrit();
     final dealt = min(total, _monsterHp);
@@ -848,13 +947,33 @@ class Run {
       damage += dmg;
       hits++;
       if (_hp <= 0) {
-        if (_revivesLeft > 0) {
-          _revivesLeft--;
+        if (revivesLeft > 0) {
+          _revivesUsed++;
           _hp = max(1, (playerMaxHp * balance.secondWindHealFraction).round());
           _healed += _hp;
           revived = true;
         } else {
           _isOver = true;
+        }
+      }
+      if (!_isOver && _stats.thorns > 0) {
+        final hit = max(1, (tapDamage * _stats.thorns).round());
+        final dealt = min(hit, _monsterHp);
+        _monsterHp -= dealt;
+        _totalDamage += dealt;
+        counter += hit;
+        if (_monsterHp <= 0) {
+          final kill = _killMonster();
+          return MonsterAttack(
+            hits: hits,
+            damage: damage,
+            blocked: blocked,
+            revived: revived,
+            counterDamage: counter,
+            counterKilled: true,
+            gold: kill.gold,
+            shopOpened: kill.shopOpened,
+          );
         }
       }
     }

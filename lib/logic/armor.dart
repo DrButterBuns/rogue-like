@@ -24,14 +24,17 @@ enum ArmorSlot {
 
 /// How good a piece is. Higher rarities only drop from better chests.
 enum ArmorRarity {
-  common('Common', 3),
-  uncommon('Uncommon', 8),
-  rare('Rare', 20),
-  epic('Epic', 50),
-  legendary('Legendary', 120);
+  common('Common', 3, 20),
+  uncommon('Uncommon', 8, 50),
+  rare('Rare', 20, 120),
+  epic('Epic', 50, 300),
+  legendary('Legendary', 120, 750);
 
-  const ArmorRarity(this.label, this.salvageShards);
+  const ArmorRarity(this.label, this.salvageShards, this.shopPrice);
   final String label;
+
+  /// Shards to buy a piece of this rarity outright in the armor shop.
+  final int shopPrice;
 
   /// Shards given back when a chest drops a piece you already own.
   final int salvageShards;
@@ -52,6 +55,10 @@ class ArmorDef {
     this.maxHpBonus = 0,
     this.revives = 0,
     this.autoAttackSpeed = 0,
+    this.damageReduction = 0,
+    this.healOnKill = 0,
+    this.critMultiplierBonus = 0,
+    this.bossDamageBonus = 0,
   });
 
   final String id;
@@ -77,11 +84,27 @@ class ArmorDef {
   /// 0.10 means the hero's auto attack comes 10% more often.
   final double autoAttackSpeed;
 
+  /// 0.05 means monster hits deal 5% less (shares the card cap).
+  final double damageReduction;
+
+  /// Share of max HP healed after every kill.
+  final double healOnKill;
+
+  /// Added to the crit damage multiplier (0.2 turns x2 into x2.2).
+  final double critMultiplierBonus;
+
+  /// Extra damage against bosses.
+  final double bossDamageBonus;
+
   /// Each effect as a short line, e.g. ["+20% tap damage", "+2% crit chance"].
   List<String> get effects => [
     if (damageBonus > 0) '+${_pct(damageBonus)} tap damage',
     if (maxHpBonus > 0) '+${_pct(maxHpBonus)} max HP',
     if (critChanceBonus > 0) '+${_pct(critChanceBonus)} crit chance',
+    if (critMultiplierBonus > 0) 'Crits deal +${critMultiplierBonus}x',
+    if (bossDamageBonus > 0) '+${_pct(bossDamageBonus)} damage to bosses',
+    if (damageReduction > 0) 'Take ${_pct(damageReduction)} less damage',
+    if (healOnKill > 0) 'Heal ${_pct(healOnKill)} max HP per kill',
     if (autoAttackSpeed > 0) 'Auto attacks ${_pct(autoAttackSpeed)} faster',
     if (attackSlow > 0) 'Monsters attack ${_pct(attackSlow)} slower',
     if (goldBonus > 0) '+${_pct(goldBonus)} gold from kills',
@@ -97,7 +120,8 @@ class ArmorDef {
 
 String _pct(double v) => '${(v * 100).round()}%';
 
-/// Every piece of armor. Five per slot, one per rarity.
+/// Every piece of armor. Two lines per slot (0.11.0 added the second), one
+/// piece per rarity in each line.
 class ArmorCatalog {
   static const all = <ArmorDef>[
     // Helms: crit chance, with HP at the top.
@@ -298,6 +322,216 @@ class ArmorCatalog {
       goldBonus: 0.30,
       revives: 1,
     ),
+    // 0.11.0 second line. Helms: crit damage and bosses.
+    ArmorDef(
+      id: 'bandana',
+      name: 'Bandana',
+      slot: ArmorSlot.helm,
+      rarity: ArmorRarity.common,
+      critMultiplierBonus: 0.1,
+    ),
+    ArmorDef(
+      id: 'horned_helm',
+      name: 'Horned Helm',
+      slot: ArmorSlot.helm,
+      rarity: ArmorRarity.uncommon,
+      critMultiplierBonus: 0.2,
+      bossDamageBonus: 0.05,
+    ),
+    ArmorDef(
+      id: 'wolf_skull_helm',
+      name: 'Wolf Skull Helm',
+      slot: ArmorSlot.helm,
+      rarity: ArmorRarity.rare,
+      critMultiplierBonus: 0.3,
+      bossDamageBonus: 0.10,
+    ),
+    ArmorDef(
+      id: 'dread_visage',
+      name: 'Dread Visage',
+      slot: ArmorSlot.helm,
+      rarity: ArmorRarity.epic,
+      critMultiplierBonus: 0.45,
+      bossDamageBonus: 0.15,
+      critChanceBonus: 0.03,
+    ),
+    ArmorDef(
+      id: 'slayers_halo',
+      name: "Slayer's Halo",
+      slot: ArmorSlot.helm,
+      rarity: ArmorRarity.legendary,
+      critMultiplierBonus: 0.6,
+      bossDamageBonus: 0.25,
+      critChanceBonus: 0.05,
+    ),
+    // Chestplates: damage reduction.
+    ArmorDef(
+      id: 'hide_jerkin',
+      name: 'Hide Jerkin',
+      slot: ArmorSlot.chest,
+      rarity: ArmorRarity.common,
+      damageReduction: 0.03,
+    ),
+    ArmorDef(
+      id: 'scale_vest',
+      name: 'Scale Vest',
+      slot: ArmorSlot.chest,
+      rarity: ArmorRarity.uncommon,
+      damageReduction: 0.05,
+      maxHpBonus: 0.05,
+    ),
+    ArmorDef(
+      id: 'knights_plate',
+      name: "Knight's Plate",
+      slot: ArmorSlot.chest,
+      rarity: ArmorRarity.rare,
+      damageReduction: 0.08,
+      maxHpBonus: 0.10,
+    ),
+    ArmorDef(
+      id: 'obsidian_carapace',
+      name: 'Obsidian Carapace',
+      slot: ArmorSlot.chest,
+      rarity: ArmorRarity.epic,
+      damageReduction: 0.12,
+      maxHpBonus: 0.15,
+    ),
+    ArmorDef(
+      id: 'aegis_of_dawn',
+      name: 'Aegis of Dawn',
+      slot: ArmorSlot.chest,
+      rarity: ArmorRarity.legendary,
+      damageReduction: 0.15,
+      maxHpBonus: 0.25,
+      healOnKill: 0.01,
+    ),
+    // Gloves: crits.
+    ArmorDef(
+      id: 'archers_bracers',
+      name: "Archer's Bracers",
+      slot: ArmorSlot.gloves,
+      rarity: ArmorRarity.common,
+      autoAttackSpeed: 0.10,
+    ),
+    ArmorDef(
+      id: 'duelist_gloves',
+      name: 'Duelist Gloves',
+      slot: ArmorSlot.gloves,
+      rarity: ArmorRarity.uncommon,
+      damageBonus: 0.08,
+      critChanceBonus: 0.03,
+    ),
+    ArmorDef(
+      id: 'viper_grips',
+      name: 'Viper Grips',
+      slot: ArmorSlot.gloves,
+      rarity: ArmorRarity.rare,
+      damageBonus: 0.15,
+      critChanceBonus: 0.05,
+      autoAttackSpeed: 0.05,
+    ),
+    ArmorDef(
+      id: 'bloodfist_wraps',
+      name: 'Bloodfist Wraps',
+      slot: ArmorSlot.gloves,
+      rarity: ArmorRarity.epic,
+      damageBonus: 0.30,
+      critMultiplierBonus: 0.2,
+      healOnKill: 0.01,
+    ),
+    ArmorDef(
+      id: 'godhand_gauntlets',
+      name: 'Godhand Gauntlets',
+      slot: ArmorSlot.gloves,
+      rarity: ArmorRarity.legendary,
+      damageBonus: 0.50,
+      critMultiplierBonus: 0.3,
+      autoAttackSpeed: 0.30,
+    ),
+    // Boots: speed both ways.
+    ArmorDef(
+      id: 'soft_moccasins',
+      name: 'Soft Moccasins',
+      slot: ArmorSlot.boots,
+      rarity: ArmorRarity.common,
+      attackSlow: 0.03,
+      autoAttackSpeed: 0.04,
+    ),
+    ArmorDef(
+      id: 'ranger_boots',
+      name: 'Ranger Boots',
+      slot: ArmorSlot.boots,
+      rarity: ArmorRarity.uncommon,
+      attackSlow: 0.05,
+      autoAttackSpeed: 0.06,
+    ),
+    ArmorDef(
+      id: 'stormstep_boots',
+      name: 'Stormstep Boots',
+      slot: ArmorSlot.boots,
+      rarity: ArmorRarity.rare,
+      attackSlow: 0.08,
+      autoAttackSpeed: 0.10,
+    ),
+    ArmorDef(
+      id: 'phantom_treads',
+      name: 'Phantom Treads',
+      slot: ArmorSlot.boots,
+      rarity: ArmorRarity.epic,
+      attackSlow: 0.12,
+      autoAttackSpeed: 0.14,
+      damageReduction: 0.03,
+    ),
+    ArmorDef(
+      id: 'comet_boots',
+      name: 'Comet Boots',
+      slot: ArmorSlot.boots,
+      rarity: ArmorRarity.legendary,
+      attackSlow: 0.16,
+      autoAttackSpeed: 0.20,
+      damageBonus: 0.10,
+    ),
+    // Charms: healing.
+    ArmorDef(
+      id: 'herb_pendant',
+      name: 'Herb Pendant',
+      slot: ArmorSlot.charm,
+      rarity: ArmorRarity.common,
+      healOnKill: 0.01,
+    ),
+    ArmorDef(
+      id: 'bone_totem',
+      name: 'Bone Totem',
+      slot: ArmorSlot.charm,
+      rarity: ArmorRarity.uncommon,
+      healOnKill: 0.02,
+    ),
+    ArmorDef(
+      id: 'troll_heart_amulet',
+      name: 'Troll Heart Amulet',
+      slot: ArmorSlot.charm,
+      rarity: ArmorRarity.rare,
+      healOnKill: 0.03,
+      maxHpBonus: 0.10,
+    ),
+    ArmorDef(
+      id: 'starlight_pendant',
+      name: 'Starlight Pendant',
+      slot: ArmorSlot.charm,
+      rarity: ArmorRarity.epic,
+      healOnKill: 0.03,
+      critChanceBonus: 0.03,
+      goldBonus: 0.20,
+    ),
+    ArmorDef(
+      id: 'heart_of_the_mountain',
+      name: 'Heart of the Mountain',
+      slot: ArmorSlot.charm,
+      rarity: ArmorRarity.legendary,
+      healOnKill: 0.04,
+      damageReduction: 0.10,
+      maxHpBonus: 0.20,
+    ),
   ];
 
   static ArmorDef? byId(String? id) {
@@ -311,6 +545,75 @@ class ArmorCatalog {
     for (final a in all)
       if (a.rarity == r) a,
   ];
+}
+
+/// The armor shop: three pieces for sale outright with Shards. The stock
+/// changes every [rotation] on the real clock (at 00:00, 06:00, 12:00 and
+/// 18:00 UTC) and is the same for everyone at the same time.
+class ArmorShop {
+  static const rotation = Duration(hours: 6);
+
+  /// Pieces for sale at once.
+  static const offerCount = 3;
+
+  /// How likely each rarity is to be in stock. Legendaries are rare.
+  static const rarityWeights = {
+    ArmorRarity.common: 30.0,
+    ArmorRarity.uncommon: 30.0,
+    ArmorRarity.rare: 22.0,
+    ArmorRarity.epic: 13.0,
+    ArmorRarity.legendary: 5.0,
+  };
+
+  /// Which 6-hour window [now] falls in (counted from 1970).
+  static int windowOf(DateTime now) =>
+      now.millisecondsSinceEpoch ~/ rotation.inMilliseconds;
+
+  /// When the stock changes next.
+  static DateTime nextRotation(DateTime now) =>
+      DateTime.fromMillisecondsSinceEpoch(
+        (windowOf(now) + 1) * rotation.inMilliseconds,
+        isUtc: true,
+      );
+
+  /// Time left until [nextRotation].
+  static Duration timeLeft(DateTime now) =>
+      nextRotation(now).difference(now.toUtc());
+
+  /// The pieces for sale at [now]: three different pieces, picked from a
+  /// seed made from the window, so the stock only changes on rotation.
+  static List<ArmorDef> offersAt(DateTime now) => offersFor(windowOf(now));
+
+  static List<ArmorDef> offersFor(int window) {
+    final random = Random(window * 7919 + 104729);
+    final pool = [...ArmorCatalog.all];
+    final picked = <ArmorDef>[];
+    while (picked.length < offerCount && pool.isNotEmpty) {
+      final available = {for (final a in pool) a.rarity};
+      final total = available.fold(0.0, (s, r) => s + rarityWeights[r]!);
+      var roll = random.nextDouble() * total;
+      var rarity = available.first;
+      for (final r in ArmorRarity.values) {
+        if (!available.contains(r)) continue;
+        roll -= rarityWeights[r]!;
+        if (roll < 0) {
+          rarity = r;
+          break;
+        }
+      }
+      final ofRarity = [
+        for (final a in pool)
+          if (a.rarity == rarity) a,
+      ];
+      final a = ofRarity[random.nextInt(ofRarity.length)];
+      picked.add(a);
+      pool.remove(a);
+    }
+    return picked;
+  }
+
+  /// Shards to buy [a] outright.
+  static int priceOf(ArmorDef a) => a.rarity.shopPrice;
 }
 
 /// A chest bought with Shards. Each item in it rolls its rarity on [odds]
