@@ -27,7 +27,7 @@ enum SkillBranch {
   juggernaut('Juggernaut', 'Toughness', 'berserker'),
   pack('Pack', 'Companion power', 'beastcaller'),
   wilds('Wilds', 'Companion speed', 'beastcaller'),
-  spirit('Spirit', 'Abilities', 'beastcaller');
+  spirit('Spirit', 'Cards', 'beastcaller');
 
   const SkillBranch(this.label, this.theme, this.heroId);
   final String label;
@@ -185,7 +185,7 @@ class SkillNode {
   /// Extra basic cards for sale at every shop.
   final int extraBasicOffers;
 
-  /// +0.25 means the ability meter fills 25% faster.
+  /// +0.25 means the card charge fills 25% faster.
   final double chargeRate;
 
   /// Extra tap damage while under half HP (like Bloodlust).
@@ -194,7 +194,7 @@ class SkillNode {
   /// 0.08 means monsters wait 8% longer between attacks (shares the cap).
   final double attackSlow;
 
-  /// Share of the ability meter already full when a run starts (0..1).
+  /// Share of the card charge meter already full when a run starts (0..1).
   final double startCharge;
 
   /// +0.25 means 25% more damage to bosses.
@@ -297,7 +297,7 @@ class SkillCatalog {
   static const haggler = SkillNode(
     id: 'haggler',
     name: 'Haggler',
-    description: 'Shop cards cost 15% less.',
+    description: 'Shop upgrades cost 15% less.',
     branch: SkillBranch.merchant,
     tier: 2,
     cardDiscount: 0.15,
@@ -313,7 +313,7 @@ class SkillCatalog {
   static const fortune = SkillNode(
     id: 'fortune',
     name: 'Fortune',
-    description: 'Shops sell a 4th deck card, and runs pay 20% more Shards.',
+    description: 'Shops sell an extra upgrade, and runs pay 20% more Shards.',
     branch: SkillBranch.merchant,
     tier: 4,
     extraShopOffers: 1,
@@ -401,7 +401,7 @@ class SkillCatalog {
   static const tycoon = SkillNode(
     id: 'tycoon',
     name: 'Tycoon',
-    description: 'Bosses pay double gold, and shops sell a 3rd basic card.',
+    description: 'Bosses pay double gold, and shops sell an extra upgrade.',
     branch: SkillBranch.merchant,
     tier: 6,
     bossGoldBonus: 1.0,
@@ -499,7 +499,7 @@ class SkillCatalog {
   static const wellTraveled = SkillNode(
     id: 'well_traveled',
     name: 'Well Traveled',
-    description: '+10% max HP, and shops sell a 3rd basic card.',
+    description: '+10% max HP, and shops sell an extra upgrade.',
     branch: SkillBranch.wanderer,
     tier: 3,
     maxHpBonus: 0.10,
@@ -640,7 +640,7 @@ class SkillCatalog {
     revives: 1,
   );
 
-  // Windrunner: auto attacks and ability charge.
+  // Windrunner: auto attacks and card charge.
   static const quickDraw = SkillNode(
     id: 'quick_draw',
     name: 'Quick Draw',
@@ -660,7 +660,7 @@ class SkillCatalog {
   static const fullQuiver = SkillNode(
     id: 'full_quiver',
     name: 'Full Quiver',
-    description: 'Start runs with your ability half charged.',
+    description: 'Start runs with your card charge half full.',
     branch: SkillBranch.windrunner,
     tier: 3,
     startCharge: 0.5,
@@ -676,7 +676,7 @@ class SkillCatalog {
   static const tailwind = SkillNode(
     id: 'tailwind',
     name: 'Tailwind',
-    description: 'Auto attacks 20% faster. Ability charges 20% faster.',
+    description: 'Auto attacks 20% faster. Cards charge 20% faster.',
     branch: SkillBranch.windrunner,
     tier: 5,
     autoAttackSpeed: 0.20,
@@ -801,7 +801,7 @@ class SkillCatalog {
   static const brawler = SkillNode(
     id: 'brawler',
     name: 'Brawler',
-    description: 'Ability charges 15% faster.',
+    description: 'Cards charge 15% faster.',
     branch: SkillBranch.juggernaut,
     tier: 1,
     chargeRate: 0.15,
@@ -825,7 +825,7 @@ class SkillCatalog {
   static const rageBuilds = SkillNode(
     id: 'rage_builds',
     name: 'Rage Builds',
-    description: 'Start runs with your ability fully charged.',
+    description: 'Start runs with your card charge full.',
     branch: SkillBranch.juggernaut,
     tier: 4,
     startCharge: 1.0,
@@ -841,7 +841,7 @@ class SkillCatalog {
   static const titan = SkillNode(
     id: 'titan',
     name: 'Titan',
-    description: '+25% max HP and boss damage. Ability charges 25% faster.',
+    description: '+25% max HP and boss damage. Cards charge 25% faster.',
     branch: SkillBranch.juggernaut,
     tier: 6,
     maxHpBonus: 0.25,
@@ -953,11 +953,11 @@ class SkillCatalog {
     damageBonus: 0.15,
   );
 
-  // Spirit: the signature ability and the hero's own hits.
+  // Spirit: the hero card and the hero's own hits.
   static const spiritCall = SkillNode(
     id: 'spirit_call',
     name: 'Spirit Call',
-    description: 'Ability charges 15% faster.',
+    description: 'Cards charge 15% faster.',
     branch: SkillBranch.spirit,
     tier: 1,
     chargeRate: 0.15,
@@ -965,7 +965,7 @@ class SkillCatalog {
   static const totem = SkillNode(
     id: 'totem',
     name: 'Totem',
-    description: 'Start runs with your ability half charged.',
+    description: 'Start runs with your card charge half full.',
     branch: SkillBranch.spirit,
     tier: 2,
     startCharge: 0.5,
@@ -990,7 +990,7 @@ class SkillCatalog {
   static const moonHowl = SkillNode(
     id: 'moon_howl',
     name: 'Moon Howl',
-    description: 'Ability charges 25% faster.',
+    description: 'Cards charge 25% faster.',
     branch: SkillBranch.spirit,
     tier: 5,
     chargeRate: 0.25,

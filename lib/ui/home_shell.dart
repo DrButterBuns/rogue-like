@@ -41,6 +41,7 @@ class HomeOverlay extends StatelessWidget {
                     HomeTab.play => PlayTab(game: game),
                     HomeTab.armory => ArmoryTab(game: game),
                     HomeTab.inventory => InventoryTab(game: game),
+                    HomeTab.deck => DeckTab(game: game),
                     HomeTab.companions => CompanionsTab(game: game),
                     HomeTab.skills => SkillsTab(game: game),
                     HomeTab.road => RoadTab(game: game),
@@ -60,6 +61,7 @@ String _tabTitle(HomeTab tab) => switch (tab) {
   HomeTab.play => 'Roguelike Tapper',
   HomeTab.armory => 'Armory',
   HomeTab.inventory => 'Inventory',
+  HomeTab.deck => 'Deck',
   HomeTab.companions => 'Companions',
   HomeTab.skills => 'Heroes',
   HomeTab.road => 'Challenge Road',
@@ -170,6 +172,7 @@ class _BottomNav extends StatelessWidget {
         // A dot means "you can afford something here".
         final armoryDot = ChestCatalog.all.any(meta.canBuyChest);
         final companionDot = CompanionCatalog.all.any(meta.canBuyCompanion);
+        final deckDot = !meta.deckReady || CardPack.all.any(meta.canBuyPack);
         final skillDot = meta.hero.nodes.any(
           (n) => meta.skillState(n) == SkillState.available,
         );
@@ -205,8 +208,9 @@ class _BottomNav extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     item(HomeTab.armory, Icons.shield, 'Armory', armoryDot),
-                    item(HomeTab.inventory, Icons.backpack, 'Inventory', false),
+                    item(HomeTab.inventory, Icons.backpack, 'Items', false),
                     item(HomeTab.play, Icons.play_arrow_rounded, 'Play', false),
+                    item(HomeTab.deck, Icons.style_rounded, 'Deck', deckDot),
                     item(
                       HomeTab.companions,
                       Icons.pets,
@@ -534,6 +538,17 @@ class PlayTab extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _LoadoutTile(
+                icon: Icons.style_rounded,
+                color: const Color(0xFFFF9800),
+                title: 'Deck ${meta.deck.length} / ${DeckRules.deckSize}',
+                subtitle: meta.deckReady
+                    ? '+ ${meta.hero.signature.name} · '
+                          '${meta.collection.length} cards collected'
+                    : 'Add cards to start a run',
+                onTap: () => game.openTab(HomeTab.deck),
+              ),
               const SizedBox(height: 20),
               const _SmallHeading('Or try the Challenge Road'),
               _LoadoutTile(
@@ -601,11 +616,11 @@ class _RunCard extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         ChunkyButton(
-          label: 'Start run',
-          icon: Icons.play_arrow_rounded,
+          label: meta.deckReady ? 'Start run' : 'Build your deck',
+          icon: meta.deckReady ? Icons.play_arrow_rounded : Icons.style_rounded,
           onPressed: game.startRun,
           height: 70,
-          fontSize: 32,
+          fontSize: meta.deckReady ? 32 : 26,
           radius: 22,
         ),
       ],
@@ -841,9 +856,11 @@ class _HowToPlay extends StatelessWidget {
               'stealing): the line under the stage name says what.\n'
               '• Bosses use special attacks. Read the yellow prompt: stop '
               'tapping, tap fast, tap the weak spot or break the shield.\n'
-              '• Build a deck of 6 cards in the shop (choose well).\n'
-              '• Shops also sell one special ability. Tapping charges it; '
-              'tap its button (bottom right) when it says TAP!\n'
+              '• You hold 3 cards from your deck. Tapping fills the charge '
+              'bar; tap a glowing card to play it. The next card takes its '
+              'place.\n'
+              '• Shops sell upgrades: stats plus a boost to a card type. '
+              'Buy the ones that fit your deck.\n'
               '• Every run earns Shards. Spend them on armor, companions '
               'and skills to go deeper next time.\n'
               '• Pause any time with the button at the top right.',

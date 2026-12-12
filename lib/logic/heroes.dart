@@ -1,5 +1,5 @@
 /// Playable heroes (0.20.0). Each hero has their own base stats, a
-/// signature ability they start every run holding, and their own skill
+/// own deck card (always in their deck), and their own skill
 /// tree (branches in [SkillBranch] tagged with the hero's id).
 ///
 /// The Knight is the original hero: the 36-node tree from before heroes is
@@ -10,7 +10,7 @@
 /// Plain Dart. [MetaProgress] keeps which hero is picked.
 library;
 
-import 'cards.dart';
+import 'deck.dart';
 import 'skills.dart';
 
 class HeroDef {
@@ -40,8 +40,8 @@ class HeroDef {
   /// Never bought or saved; its [SkillNode.tier] is 0.
   final SkillNode? innate;
 
-  /// The ability card the hero starts every run with.
-  final CardDef signature;
+  /// The hero's own deck card: always in their deck, never in packs.
+  final PlayCard signature;
 
   /// Accent color (ARGB) for the hero's card and tree.
   final int color;
@@ -73,7 +73,7 @@ class HeroCatalog {
     title: 'Sturdy all-rounder',
     perks: ['Biggest skill tree: 6 branches.'],
     innate: null,
-    signature: CardCatalog.shieldBash,
+    signature: DeckCatalog.shieldBash,
     color: 0xFF90CAF9,
   );
 
@@ -92,7 +92,7 @@ class HeroCatalog {
       autoDamageBonus: 0.25,
       maxHpBonus: -0.15,
     ),
-    signature: CardCatalog.volley,
+    signature: DeckCatalog.volley,
     color: 0xFF9CCC65,
     unlockStage: 10,
     tinted: true,
@@ -113,7 +113,7 @@ class HeroCatalog {
       maxHpBonus: 0.20,
       damageReduction: -0.20,
     ),
-    signature: CardCatalog.rampage,
+    signature: DeckCatalog.rampage,
     color: 0xFFE53935,
     unlockStage: 20,
     tinted: true,
@@ -134,7 +134,7 @@ class HeroCatalog {
       companionSpeed: 0.20,
       damageBonus: -0.10,
     ),
-    signature: CardCatalog.wildCall,
+    signature: DeckCatalog.wildCall,
     color: 0xFF4DB6AC,
     unlockStage: 30,
     tinted: true,

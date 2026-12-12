@@ -245,7 +245,7 @@ class _ChallengeTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'First clear: ${_chestList(c.firstClearChests)} + '
-                    '${c.firstClearShards} Shards$potionText'
+                    '${c.firstClearShards} Shards$potionText + a new card'
                     '${cleared ? ' (claimed)' : ''}',
                     style: TextStyle(
                       fontSize: 12,
@@ -383,6 +383,7 @@ class ChallengeOverOverlay extends StatelessWidget {
         ),
         if (outcome.firstClear)
           _Stat('First clear prize', '+${c.firstClearShards}'),
+        if (outcome.card case final card?) _Stat('New card', card.name),
         if (outcome.prizePotions > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),

@@ -8,6 +8,7 @@ import '../logic/challenges.dart';
 import '../logic/enemies.dart';
 import '../logic/run.dart';
 import '../ui/style.dart';
+import 'card_hand.dart';
 
 /// Stage label, monster HP bar and hero HP bar, drawn straight from the
 /// [Run].
@@ -85,24 +86,6 @@ class Hud extends PositionComponent {
     ),
   );
 
-  static final _statLabel = TextPaint(
-    style: const TextStyle(
-      fontSize: 12,
-      fontFamily: Fonts.body,
-      fontWeight: FontWeight.w700,
-      color: Palette.textMuted,
-      letterSpacing: 1.5,
-    ),
-  );
-  static final _statValue = TextPaint(
-    style: const TextStyle(
-      fontSize: 22,
-      fontFamily: Fonts.display,
-      color: Color(0xFFFFFFFF),
-      shadows: kOutline,
-    ),
-  );
-
   static final _smallText = TextPaint(
     style: const TextStyle(
       fontSize: 13,
@@ -121,6 +104,14 @@ class Hud extends PositionComponent {
     Shadow(color: Palette.ink, offset: Offset(-1, -1)),
     Shadow(color: Palette.ink, offset: Offset(0, 2)),
   ];
+
+  /// Space under the hand of cards.
+  static const bottomMargin = 10.0;
+
+  /// The top of the hero's HP bar on a screen [height] tall: just above
+  /// the hand of cards (see CardHand).
+  static double heroBarY(double height) =>
+      height - bottomMargin - CardHand.totalHeight - 36;
 
   /// Where the monster sits, so the HP bar can go just under it.
   double monsterBottom = 0;
@@ -273,16 +264,15 @@ class Hud extends PositionComponent {
       Vector2(coin.dx + 18, coin.dy),
       anchor: Anchor.centerLeft,
     );
-    final cardCount = run.cards.length + run.basicCards.length;
-    if (cardCount > 0) {
-      _cardsText.render(
-        canvas,
-        '$cardCount card${cardCount == 1 ? '' : 's'}',
-        // Under the gold: the top right holds the pause button.
-        Vector2(coin.dx - 11, coin.dy + 32),
-        anchor: Anchor.centerLeft,
-      );
-    }
+    // Attack, crit and auto attack under the gold, so upgrades show.
+    _cardsText.render(
+      canvas,
+      'ATK ${run.tapDamage.toStringAsFixed(1)}  ·  '
+      'CRIT ${_pct(run.critChance)}%  ·  '
+      'AUTO ${run.autoAttackSeconds.toStringAsFixed(1)}s',
+      Vector2(coin.dx - 11, coin.dy + 32),
+      anchor: Anchor.centerLeft,
+    );
 
     final barW = w * 0.8;
     final left = (w - barW) / 2;
@@ -341,8 +331,7 @@ class Hud extends PositionComponent {
     );
 
     // Hero HP bar, near the bottom.
-    final statsY = game.size.y - 52;
-    final heroY = statsY - 64;
+    final heroY = heroBarY(game.size.y);
     final heroFrac = (run.hp / run.playerMaxHp).clamp(0.0, 1.0);
     final heroColor = heroFrac > 0.5
         ? const Color(0xFFEF5350)
@@ -376,18 +365,6 @@ class Hud extends PositionComponent {
         anchor: Anchor.bottomCenter,
       );
     }
-
-    // Attack and crit chance, bottom of the screen, so the effect of cards
-    // and armor is visible.
-    _stat(canvas, 'ATTACK', run.tapDamage.toStringAsFixed(1), w * 0.2, statsY);
-    _stat(canvas, 'CRIT', '${_pct(run.critChance)}%', w * 0.5, statsY);
-    _stat(
-      canvas,
-      'AUTO',
-      '${run.autoAttackSeconds.toStringAsFixed(1)}s',
-      w * 0.8,
-      statsY,
-    );
   }
 
   static final _overParText = TextPaint(
@@ -404,29 +381,6 @@ class Hud extends PositionComponent {
   static String _pct(double v) {
     final p = v * 100;
     return p == p.roundToDouble() ? p.toStringAsFixed(0) : p.toStringAsFixed(1);
-  }
-
-  void _stat(Canvas canvas, String label, String value, double x, double y) {
-    // A dark inset box behind each stat.
-    final box = RRect.fromRectAndRadius(
-      Rect.fromLTWH(x - 54, y - 22, 108, 52),
-      const Radius.circular(14),
-    );
-    canvas.drawRRect(box, Paint()..color = Palette.panel);
-    canvas.drawRRect(
-      box,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = Palette.panelBorder,
-    );
-    _statLabel.render(
-      canvas,
-      label,
-      Vector2(x, y - 2),
-      anchor: Anchor.bottomCenter,
-    );
-    _statValue.render(canvas, value, Vector2(x, y), anchor: Anchor.topCenter);
   }
 
   /// A chunky bar: navy outline, dark trough, glossy fill.

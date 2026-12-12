@@ -1,9 +1,13 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'legacy_cards.dart';
+
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
@@ -244,10 +248,7 @@ void main() {
     });
 
     test('Greedy Gauntlet and Iron Skin both apply', () {
-      final run = shopRun(const [
-        CardCatalog.greedyGauntlet,
-        CardCatalog.ironSkin,
-      ]);
+      final run = shopRun(const [Legacy.greedyGauntlet, CardCatalog.ironSkin]);
       expect(run.monsterDamage, (20 * 1.15 * 0.95).round());
     });
 
@@ -269,7 +270,7 @@ void main() {
     });
 
     test('Spiked Buckler blocks the first hit and hits back', () {
-      final run = shopRun(const [CardCatalog.buckler]);
+      final run = shopRun(const [Legacy.buckler]);
       expect(run.blocksLeft, 1);
       final first = run.tick(1.01);
       expect(first.blocked, 1);
@@ -285,7 +286,7 @@ void main() {
 
     test('blocks never stack past one per stage', () {
       final run = shopRun(const [
-        CardCatalog.buckler,
+        Legacy.buckler,
       ], meta: const MetaBonuses(skills: SkillBonuses(blocksPerStage: 1)));
       expect(run.blocksPerStage, 1);
       expect(run.blocksLeft, 1);
@@ -302,13 +303,17 @@ void main() {
       expect(run.streak, 0);
     });
 
-    test('there are defensive cards in the shop pool', () {
+    test('there are defensive cards and upgrades', () {
       expect(
         CardCatalog.all.where((c) => c.type == CardType.armor).length,
-        greaterThanOrEqualTo(3),
+        greaterThanOrEqualTo(2),
       );
       expect(CardCatalog.all.any((c) => c.healOnKill > 0), isTrue);
-      expect(CardCatalog.all.any((c) => c.blocksPerStage > 0), isTrue);
+      expect(
+        DeckCatalog.ofType(DeckType.guard).length,
+        greaterThanOrEqualTo(8),
+      );
+      expect(DeckCatalog.collectible.any((c) => c.blocks > 0), isTrue);
     });
   });
 
