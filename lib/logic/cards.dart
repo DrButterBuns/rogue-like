@@ -39,7 +39,10 @@ enum CardType {
   hero('Hero'),
   weapon('Weapon'),
   armor('Armor'),
-  trinket('Trinket');
+  trinket('Trinket'),
+
+  /// Special ability cards (0.17.0): charge up, then tap to fire.
+  ability('Ability');
 
   const CardType(this.label);
   final String label;
@@ -91,6 +94,7 @@ class CardDef {
     this.lowHpDamage = 0,
     this.companionSpeed = 0,
     this.damagePerBoss = 0,
+    this.ability,
   });
 
   final String id;
@@ -224,6 +228,12 @@ class CardDef {
 
   /// +0.08 means +8% tap damage for every boss killed this run.
   final double damagePerBoss;
+
+  /// The special ability this card gives (null for every other card).
+  /// See [Ability].
+  final Ability? ability;
+
+  bool get isAbility => ability != null;
 
   /// Combo cards say what they work well with on the shop tile.
   String? get comboHint => switch (id) {
@@ -712,6 +722,78 @@ class CardCatalog {
     burstMultiplier: 8,
   );
 
+  // Special ability cards (0.17.0). Deck cards with a charge meter: taps
+  // and auto attacks fill it, and the player taps the ability button to
+  // fire it once full. Only one held at a time; the shop offers one.
+
+  static const meteor = CardDef(
+    id: 'meteor',
+    name: 'Meteor',
+    description:
+        'Charge ${AbilityTuning.meteorCharge}: drop a meteor for '
+        '${AbilityTuning.meteorDamage}x tap damage.',
+    rarity: Rarity.rare,
+    type: CardType.ability,
+    ability: Ability.meteor,
+  );
+
+  static const frostNova = CardDef(
+    id: 'frost_nova',
+    name: 'Frost Nova',
+    description:
+        'Charge ${AbilityTuning.frostCharge}: freeze the monster for '
+        '${AbilityTuning.frostSeconds}s. No attacks, no healing, and boss '
+        'specials are snuffed out.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.frostNova,
+  );
+
+  static const aegis = CardDef(
+    id: 'aegis',
+    name: 'Aegis',
+    description:
+        'Charge ${AbilityTuning.aegisCharge}: heal '
+        '${AbilityTuning.aegisHealPct}% of max HP and block the next '
+        '${AbilityTuning.aegisBlocks} hits, boss specials included.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.aegis,
+  );
+
+  static const frenzy = CardDef(
+    id: 'frenzy',
+    name: 'Frenzy',
+    description:
+        'Charge ${AbilityTuning.frenzyCharge}: for '
+        '${AbilityTuning.frenzySeconds}s, tap damage x${AbilityTuning.frenzyDamage} '
+        'and auto attacks twice as fast.',
+    rarity: Rarity.rare,
+    type: CardType.ability,
+    ability: Ability.frenzy,
+  );
+
+  static const shatter = CardDef(
+    id: 'shatter',
+    name: 'Shatter',
+    description:
+        'Charge ${AbilityTuning.shatterCharge}: '
+        '${AbilityTuning.shatterDamage}x tap damage that breaks shells and '
+        'shields and stuns a boss out of its special.',
+    rarity: Rarity.uncommon,
+    type: CardType.ability,
+    ability: Ability.shatter,
+  );
+
+  /// The special abilities. Sold in their own shop row, one at a time.
+  static const abilities = <CardDef>[
+    meteor,
+    frostNova,
+    aegis,
+    frenzy,
+    shatter,
+  ];
+
   /// Flat stats, no limit, rising price.
   static const basics = <CardDef>[
     whetstone,
@@ -765,9 +847,57 @@ class CardCatalog {
     staticCharge,
   ];
 
-  static const all = <CardDef>[...basics, ...deck];
+  static const all = <CardDef>[...basics, ...deck, ...abilities];
 
   static CardDef byId(String id) => all.firstWhere((c) => c.id == id);
+}
+
+/// The five special abilities (0.17.0).
+enum Ability {
+  meteor('Meteor', 0xFFFF7043),
+  frostNova('Frost Nova', 0xFF4FC3F7),
+  aegis('Aegis', 0xFFFFD54F),
+  frenzy('Frenzy', 0xFFEF5350),
+  shatter('Shatter', 0xFFB388FF);
+
+  const Ability(this.label, this.color);
+
+  final String label;
+
+  /// Button and effect color (ARGB).
+  final int color;
+
+  /// Charge needed to fire it.
+  int get charge => switch (this) {
+    meteor => AbilityTuning.meteorCharge,
+    frostNova => AbilityTuning.frostCharge,
+    aegis => AbilityTuning.aegisCharge,
+    frenzy => AbilityTuning.frenzyCharge,
+    shatter => AbilityTuning.shatterCharge,
+  };
+}
+
+/// Numbers for the special abilities. A tap adds 1 charge, an auto attack
+/// adds [autoCharge].
+class AbilityTuning {
+  static const autoCharge = 2;
+
+  static const meteorCharge = 90;
+  static const meteorDamage = 25;
+
+  static const frostCharge = 60;
+  static const frostSeconds = 6;
+
+  static const aegisCharge = 50;
+  static const aegisHealPct = 25;
+  static const aegisBlocks = 3;
+
+  static const frenzyCharge = 70;
+  static const frenzySeconds = 8;
+  static const frenzyDamage = 2.5;
+
+  static const shatterCharge = 60;
+  static const shatterDamage = 12;
 }
 
 /// [cards] with duplicates merged, in the order each card was first bought.

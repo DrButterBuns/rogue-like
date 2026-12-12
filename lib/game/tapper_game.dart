@@ -6,12 +6,15 @@ import 'package:flutter/services.dart';
 
 import '../data/meta_store.dart';
 import '../logic/armor.dart';
+import '../logic/cards.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/enemies.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
 import '../logic/skills.dart';
+import 'ability_button.dart';
+import 'ability_flash.dart';
 import 'companion_view.dart';
 import 'damage_number.dart';
 import 'gold_popup.dart';
@@ -92,6 +95,10 @@ class TapperGame extends FlameGame {
     challengeProvider: () => _challenge,
   );
   late final CompanionView _companion = CompanionView(runProvider: () => _run);
+  late final AbilityButton _abilityButton = AbilityButton(
+    runProvider: () => _run,
+    onFired: fireAbility,
+  );
   int _tapCount = 0;
 
   @override
@@ -108,6 +115,7 @@ class TapperGame extends FlameGame {
     add(_weakSpot);
     add(_hud);
     add(_companion);
+    add(_abilityButton);
     _layout();
   }
 
@@ -131,6 +139,11 @@ class TapperGame extends FlameGame {
     _companion
       ..size = Vector2.all(48)
       ..position = Vector2(barLeft + 30, heroY - 46);
+    // Bottom right, mirroring the companion.
+    _abilityButton.position = Vector2(
+      size.x - barLeft - _abilityButton.size.x / 2 + 6,
+      heroY - _abilityButton.size.y / 2 - 14,
+    );
   }
 
   /// The challenge being played, or null in the endless run.
@@ -144,28 +157,36 @@ class TapperGame extends FlameGame {
   void startRun() {
     _challenge = null;
     final debug = _debugStart();
-    _begin(
-      Run(
-        meta: meta.bonuses,
-        companion: meta.companionForRun,
-        findableCompanions: meta.lockedCompanions,
-        firstStage: debug.stage,
-        onlyEnemy: debug.enemy,
-      ),
+    final run = Run(
+      meta: meta.bonuses,
+      companion: meta.companionForRun,
+      findableCompanions: meta.lockedCompanions,
+      firstStage: debug.stage,
+      onlyEnemy: debug.enemy,
     );
+    if (debug.ability case final card?) {
+      run.grantCard(card);
+      if (debug.charged) run.fillAbility();
+    }
+    _begin(run);
   }
 
   /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
   /// starts runs on that stage and `?enemy=twin_slime` fights only that
-  /// monster. Real builds ignore the URL.
-  static ({int stage, EnemyDef? enemy}) _debugStart() {
+  /// monster. `?ability=meteor` starts with that ability card, and
+  /// `&charged=1` with its meter full. Real builds ignore the URL.
+  static ({int stage, EnemyDef? enemy, CardDef? ability, bool charged})
+  _debugStart() {
     if (!const bool.fromEnvironment('DEBUG_TOOLS')) {
-      return (stage: 1, enemy: null);
+      return (stage: 1, enemy: null, ability: null, charged: false);
     }
     final q = Uri.base.queryParameters;
+    final id = q['ability'];
     return (
       stage: max(1, int.tryParse(q['stage'] ?? '') ?? 1),
       enemy: EnemyCatalog.byId(q['enemy'] ?? ''),
+      ability: CardCatalog.abilities.where((c) => c.id == id).firstOrNull,
+      charged: q['charged'] == '1',
     );
   }
 
@@ -376,7 +397,8 @@ class TapperGame extends FlameGame {
           : 0
       ..special = run.special
       ..armorLeft = run.armorLeft
-      ..split = run.hasSplit;
+      ..split = run.hasSplit
+      ..frozen = run.isFrozen;
     final s = run.special;
     _weakSpot.open = run.weakSpotOpen;
     if (s != null && s.move == BossMove.emberBreath) {
@@ -485,6 +507,60 @@ class TapperGame extends FlameGame {
     if (result.killed) {
       _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
     } else {
+      _monster.hit(isCrit: true);
+    }
+  }
+
+  /// Fires the special ability (the button only calls this when it is
+  /// charged).
+  void fireAbility() {
+    final run = _run;
+    if (run == null || run.isOver || run.inShop || isPaused) return;
+    final result = run.useAbility();
+    if (result == null) return;
+    final a = result.ability;
+    HapticFeedback.heavyImpact();
+    add(
+      AbilityFlash(
+        position: _monster.position.clone(),
+        radius: _monster.size.x * 0.5,
+        color: Color(a.color),
+      ),
+    );
+    add(
+      HurtNumber(
+        text: '${a.label}!',
+        position: Vector2(size.x / 2, size.y * 0.25),
+        color: Color(a.color),
+        fontSize: 34,
+        lifetime: 1.3,
+      ),
+    );
+    if (result.healed > 0) {
+      add(
+        HurtNumber(
+          text: '+${result.healed}',
+          position: Vector2(size.x / 2, size.y - 140),
+          color: const Color(0xFF81C784),
+          fontSize: 26,
+        ),
+      );
+    }
+    _showEnemyEvents(run);
+    if (result.damage > 0) {
+      add(
+        DamageNumber(
+          damage: result.damage,
+          isCrit: true,
+          isEcho: false,
+          position: _monster.position.clone(),
+          drift: 0,
+        ),
+      );
+    }
+    if (result.killed) {
+      _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
+    } else if (result.damage > 0) {
       _monster.hit(isCrit: true);
     }
   }

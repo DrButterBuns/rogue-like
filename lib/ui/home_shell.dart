@@ -609,6 +609,8 @@ class _HowToPlay extends StatelessWidget {
             '• Bosses use special attacks. Read the yellow prompt: stop '
             'tapping, tap fast, tap the weak spot or break the shield.\n'
             '• Build a deck of 6 cards in the shop (choose well).\n'
+            '• Shops also sell one special ability. Tapping charges it; '
+            'tap its button (bottom right) when it says TAP!\n'
             '• Every run earns Shards. Spend them on armor, companions '
             'and skills to go deeper next time.\n'
             '• Pause any time with the button at the top right.',

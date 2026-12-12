@@ -47,6 +47,31 @@ class TapResult {
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
 
+/// What firing a special ability did (see [Run.useAbility]).
+class AbilityResult {
+  const AbilityResult({
+    required this.ability,
+    this.damage = 0,
+    this.healed = 0,
+    this.killed = false,
+    this.gold = 0,
+    this.shopOpened = false,
+    this.companionFound,
+  });
+
+  final Ability ability;
+
+  /// Damage dealt (Meteor, Shatter).
+  final int damage;
+
+  /// HP restored (Aegis).
+  final int healed;
+  final bool killed;
+  final int gold;
+  final bool shopOpened;
+  final CompanionDef? companionFound;
+}
+
 /// One of the hero's own attacks (every few seconds, on top of tapping).
 class AutoAttack {
   const AutoAttack({
@@ -247,6 +272,58 @@ class Run {
   int _bonusShards = 0;
   final List<SurpriseReward> _surprises = [];
 
+  // Special abilities (0.17.0).
+  double _charge = 0;
+  double _frozen = 0;
+  double _frenzy = 0;
+  int _aegis = 0;
+  int _abilitiesUsed = 0;
+
+  /// The ability card held, or null. At most one at a time.
+  CardDef? get abilityCard {
+    for (final c in _cards) {
+      if (c.isAbility) return c;
+    }
+    return null;
+  }
+
+  /// The ability held, or null.
+  Ability? get ability => abilityCard?.ability;
+
+  /// Charge built up so far (0 to [abilityChargeNeeded]).
+  double get abilityCharge => _charge;
+
+  /// Charge the held ability needs (0 without one).
+  int get abilityChargeNeeded => ability?.charge ?? 0;
+
+  /// 0..1, how full the ability meter is.
+  double get abilityProgress => abilityChargeNeeded == 0
+      ? 0
+      : (_charge / abilityChargeNeeded).clamp(0.0, 1.0);
+
+  /// True when the ability can be fired.
+  bool get abilityReady =>
+      ability != null && _charge >= abilityChargeNeeded && !_isOver && !inShop;
+
+  /// Seconds the monster stays frozen (Frost Nova).
+  double get frozenSeconds => _frozen;
+  bool get isFrozen => _frozen > 0;
+
+  /// Seconds of Frenzy left.
+  double get frenzySeconds => _frenzy;
+  bool get frenzyActive => _frenzy > 0;
+
+  /// Hits the Aegis will still block.
+  int get aegisLeft => _aegis;
+
+  /// Abilities fired this run.
+  int get abilitiesUsed => _abilitiesUsed;
+
+  void _addCharge(double amount) {
+    if (ability == null) return;
+    _charge = min(abilityChargeNeeded.toDouble(), _charge + amount);
+  }
+
   /// What was paid for each of [_cards], for selling.
   final List<int> _paid = [];
   CardStats _stats = CardStats.none;
@@ -403,7 +480,9 @@ class Run {
 
   /// Seconds between the hero's auto attacks.
   double get autoAttackSeconds =>
-      balance.autoAttackSeconds / (1 + autoAttackSpeed);
+      balance.autoAttackSeconds /
+      (1 + autoAttackSpeed) /
+      (frenzyActive ? 2 : 1);
 
   /// Seconds until the next auto attack.
   double get autoAttackTimer => _autoTimer;
@@ -479,6 +558,7 @@ class Run {
         (1 + meta.damageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
     if (executeActive) dmg *= 1 + executeBonus;
+    if (frenzyActive) dmg *= AbilityTuning.frenzyDamage;
     return dmg;
   }
 
@@ -527,6 +607,7 @@ class Run {
     _attackTimer = attackSeconds;
     _blocksLeft = blocksPerStage;
     _firstHitPending = true;
+    _frozen = 0;
   }
 
   /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
@@ -557,6 +638,7 @@ class Run {
   TapResult tap() {
     if (_isOver || inShop) return TapResult.ignored;
     _taps++;
+    _addCharge(1);
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -863,6 +945,8 @@ class Run {
   bool sell(int index) {
     if (_shop == null || index < 0 || index >= _cards.length) return false;
     final value = sellValue(index);
+    // A new ability starts its meter from empty.
+    if (_cards[index].isAbility) _charge = 0;
     _cards.removeAt(index);
     _paid.removeAt(index);
     _gold += value;
@@ -959,6 +1043,7 @@ class Run {
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
   /// times tap damage. Crits count like tap crits.
   void _autoAttack() {
+    _addCharge(AbilityTuning.autoCharge.toDouble());
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
@@ -1013,12 +1098,18 @@ class Run {
     if (_isOver || inShop) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
+    if (_frenzy > 0) _frenzy = max(0, _frenzy - dt);
     _tickCompanion(dt);
     if (inShop) return MonsterAttack.none;
     _tickAutoAttack(dt);
     if (inShop) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
+    // Frost Nova: the monster does nothing at all while frozen.
+    if (_frozen > 0) {
+      _frozen = max(0, _frozen - dt);
+      return MonsterAttack.none;
+    }
     _tickEnemy(dt);
     if (_isOver || inShop) return MonsterAttack.none;
     final frozen = hadSpecial || _special != null;
@@ -1029,6 +1120,11 @@ class Run {
     while (!_isOver && !frozen && _attackTimer <= attackTime) {
       attackTime -= _attackTimer;
       _attackTimer = attackSeconds;
+      if (_aegis > 0) {
+        _aegis--;
+        blocked++;
+        continue;
+      }
       if (_blocksLeft > 0) {
         _blocksLeft--;
         blocked++;
@@ -1258,6 +1354,7 @@ class Run {
             : EnemyTuning.breathMultiplier;
         final dmg = min(max(1, (monsterDamage * mult).round()), _hp);
         _endSpecial();
+        if (_useAegis()) return;
         _streak = 0;
         final revived = _hurtHero(dmg);
         _enemyEvents.add(
@@ -1306,6 +1403,7 @@ class Run {
           max(1, (monsterDamage * EnemyTuning.thornShare).round()),
           _hp,
         );
+        if (_useAegis()) return;
         _streak = 0;
         final revived = _hurtHero(dmg);
         _enemyEvents.add(
@@ -1334,6 +1432,7 @@ class Run {
   TapResult tapWeakSpot() {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
+    _addCharge(1);
     final roll = rollDamage(forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
     _endSpecial(countered: 'Weak spot!');
@@ -1346,6 +1445,101 @@ class Run {
     return TapResult(
       damage: hit.landed,
       isCrit: true,
+      killed: true,
+      gold: kill.gold,
+      shopOpened: kill.shopOpened,
+      companionFound: kill.found,
+    );
+  }
+
+  // ---- Special abilities (0.17.0) ----
+
+  /// Gives the hero [card] for free (tests and screenshot builds).
+  void grantCard(CardDef card) => _addCard(card, paid: 0);
+
+  /// Fills the ability meter (tests and screenshot builds).
+  void fillAbility() => _addCharge(abilityChargeNeeded.toDouble());
+
+  /// Spends one Aegis block on a special's hit. True if it was blocked.
+  bool _useAegis() {
+    if (_aegis <= 0) return false;
+    _aegis--;
+    _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Aegis!'));
+    return true;
+  }
+
+  /// Buys the shop's ability offer. A held ability is sold first (for
+  /// [sellValue]), so this swaps one for the other. Returns false if it
+  /// can't be bought.
+  bool buyAbility() {
+    final offer = _shop?.abilityOffer;
+    if (offer == null || offer.sold) return false;
+    final held = _cards.indexWhere((c) => c.isAbility);
+    final refund = held >= 0 ? sellValue(held) : 0;
+    if (offer.price > _gold + refund) return false;
+    if (held < 0 && slotsFull) return false;
+    if (held >= 0) sell(held);
+    _gold -= offer.price;
+    offer.sold = true;
+    _addCard(offer.card, paid: offer.price);
+    return true;
+  }
+
+  /// Fires the held ability once its meter is full. Null if it isn't
+  /// ready. The meter starts over from empty.
+  AbilityResult? useAbility() {
+    final a = ability;
+    if (a == null || !abilityReady) return null;
+    _charge = 0;
+    _abilitiesUsed++;
+    switch (a) {
+      case Ability.meteor:
+        return _abilityHit(
+          a,
+          max(1, (tapDamage * AbilityTuning.meteorDamage).round()),
+        );
+      case Ability.shatter:
+        if (_armorLeft > 0) {
+          _armorLeft = 0;
+          _enemyEvents.add(
+            const EnemyEvent(EnemyEventKind.armorBroken, 'Shell shattered!'),
+          );
+        }
+        if (_special != null) {
+          _special!.shieldHp = 0;
+          _endSpecial(countered: 'Shattered!');
+        }
+        return _abilityHit(
+          a,
+          max(1, (tapDamage * AbilityTuning.shatterDamage).round()),
+        );
+      case Ability.frostNova:
+        _frozen = AbilityTuning.frostSeconds.toDouble();
+        if (_special != null) _endSpecial(countered: 'Frozen solid!');
+        _attackTimer = attackSeconds;
+        return AbilityResult(ability: a);
+      case Ability.aegis:
+        _aegis = AbilityTuning.aegisBlocks;
+        final before = _hp;
+        _heal((playerMaxHp * AbilityTuning.aegisHealPct / 100).round());
+        return AbilityResult(ability: a, healed: _hp - before);
+      case Ability.frenzy:
+        _frenzy = AbilityTuning.frenzySeconds.toDouble();
+        // The faster auto attack starts now, not after the old wait.
+        _autoTimer = min(_autoTimer, autoAttackSeconds);
+        return AbilityResult(ability: a);
+    }
+  }
+
+  AbilityResult _abilityHit(Ability a, int damage) {
+    final hit = _hitMonster(damage);
+    if (_monsterHp > 0 || _trySplit()) {
+      return AbilityResult(ability: a, damage: hit.landed);
+    }
+    final kill = _killMonster();
+    return AbilityResult(
+      ability: a,
+      damage: hit.landed,
       killed: true,
       gold: kill.gold,
       shopOpened: kill.shopOpened,
