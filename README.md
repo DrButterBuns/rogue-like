@@ -95,6 +95,18 @@ All the tuning numbers are in `lib/logic/balance.dart`, so balance changes are o
 - **Armor shop** in the Armory: 3 pieces for sale outright with Shards, new stock every 6 hours on the real clock (00:00, 06:00, 12:00, 18:00 UTC). Prices by rarity: 20 / 50 / 120 / 300 / 750 Shards. Pieces you own show "Owned".
 - **Skill tree: 16 to 36 skills.** Every branch has tiers 5 and 6 (400 and 600 Shards, best stage 20 and 30): Deadly Precision, Warlord, Thick Skull, Undying, Deep Pockets, Tycoon, Pack Leader, Wild Heart. Two new branches: **Tactician** (auto attacks: Rhythm, Follow Through, Opening Blow, Drills, Whirlwind, Blade Storm) and **Wanderer** (rest stops: Campfire, Scavenger, Well Traveled, Treasure Sense, Road Hardened, Pilgrimage).
 
+## 0.12: Challenge Road
+
+A second mode next to the endless run, opened from the **Challenge Road** button on the start and result screens (all tuning in `lib/logic/challenges.dart`).
+
+- **20 challenges, 10 levels each.** Level 5 is a rest stop (surprise + shop), level 10 is a boss; killing it wins. Beat a challenge to open the next.
+- **Difficulty:** each challenge's monsters play like endless stages offset further along (challenge 1 = stages 1-10, challenge 10 = stages 10-19, challenge 20 = stages 23-32), a bit steeper the further you go. Most challenges add **modifiers**: Swift Foes (attack 25% faster), Brutal (hit 30% harder), Armored (40% more HP), Tyrant (boss double HP), Lean Purse (half gold), Fragile (30% less max HP), No Rest (no rest stop or shop), Alone (no companion), Heavy Arms (auto attack 50% slower), Dull Blades (no base crit). Every 5th challenge is a **gate** with a difficulty spike.
+- **Stars:** 1 for beating it, +1 for finishing with 50%+ HP, +1 for a fight time of 1:30 or less (shop time doesn't count). The clock is shown under the level counter.
+- **Prizes (one time each):** first clear pays a chest (Wooden for 1-3, Iron 4-8, Golden 9-14, Royal 15-20; gates give two) plus 30 to 220 Shards. The first 3-star clear pays 20 to 134 Shards. Chests open for free on the result screen.
+- **Star milestones:** free chests at 10, 20, 30, 40, 50 and 60 stars (Iron, Golden, Golden, Royal, Royal, 2 Royal).
+- Every attempt, won or lost, also pays the normal small run payout. Challenge runs don't change the best stage (which gates skill tiers). Bosses can still free companions.
+- Saved as `challenges` (challenge number -> best stars) in `meta_progress_v1`.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

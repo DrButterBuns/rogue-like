@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../data/meta_store.dart';
 import '../logic/armor.dart';
+import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
@@ -26,6 +27,19 @@ class TapperGame extends FlameGame {
   static const armoryOverlay = 'armory';
   static const companionsOverlay = 'companions';
   static const skillTreeOverlay = 'skillTree';
+  static const challengeRoadOverlay = 'challengeRoad';
+  static const challengeOverOverlay = 'challengeOver';
+
+  /// Every menu screen (everything but the shop).
+  static const _menus = [
+    startOverlay,
+    runOverOverlay,
+    armoryOverlay,
+    companionsOverlay,
+    skillTreeOverlay,
+    challengeRoadOverlay,
+    challengeOverOverlay,
+  ];
 
   TapperGame({MetaStore? store, Random? random, DateTime Function()? clock})
     : store = store ?? PrefsMetaStore(),
@@ -72,7 +86,10 @@ class TapperGame extends FlameGame {
 
   late final Monster _monster = Monster(onTapped: _onMonsterTapped);
   Monster get monster => _monster;
-  late final Hud _hud = Hud(runProvider: () => _run);
+  late final Hud _hud = Hud(
+    runProvider: () => _run,
+    challengeProvider: () => _challenge,
+  );
   late final CompanionView _companion = CompanionView(runProvider: () => _run);
   int _tapCount = 0;
 
@@ -113,13 +130,65 @@ class TapperGame extends FlameGame {
       ..position = Vector2(barLeft + 30, heroY - 46);
   }
 
-  /// Starts a fresh run (from the start or run-over screen).
+  /// The challenge being played, or null in the endless run.
+  ChallengeDef? get challenge => _challenge;
+  ChallengeDef? _challenge;
+
+  /// What the challenge attempt that just ended paid out.
+  ChallengeOutcome? lastChallenge;
+
+  /// Starts a fresh endless run (from the start or run-over screen).
   void startRun() {
-    _run = Run(
-      meta: meta.bonuses,
-      companion: meta.companionForRun,
-      findableCompanions: meta.lockedCompanions,
+    _challenge = null;
+    _begin(
+      Run(
+        meta: meta.bonuses,
+        companion: meta.companionForRun,
+        findableCompanions: meta.lockedCompanions,
+      ),
     );
+  }
+
+  /// Starts an attempt at [c] (from the Challenge Road). Ignored if it is
+  /// still locked.
+  void startChallenge(ChallengeDef c) {
+    if (!meta.challengeUnlocked(c)) return;
+    _challenge = c;
+    lastChallenge = null;
+    _begin(
+      Run(
+        balance: c.balance,
+        meta: meta.bonuses,
+        companion: c.allowsCompanion ? meta.companionForRun : null,
+        findableCompanions: meta.lockedCompanions,
+        finalStage: ChallengeDef.levels,
+      ),
+    );
+  }
+
+  /// Plays the same challenge again (from its result screen).
+  void retryChallenge() {
+    final c = _challenge;
+    if (c != null) startChallenge(c);
+  }
+
+  /// Opens the Challenge Road (from the start or a result screen).
+  void openChallengeRoad() {
+    overlays
+      ..removeAll(_menus)
+      ..add(challengeRoadOverlay);
+  }
+
+  /// Goes back to the start screen from the Challenge Road.
+  void closeChallengeRoad() {
+    overlays
+      ..removeAll(_menus)
+      ..add(startOverlay);
+  }
+
+  void _begin(Run run) {
+    _run = run;
+    _ended = false;
     _findsHandled = 0;
     lastRunFound = const [];
     _monster.showStage(1, isBoss: _run!.isBoss);
@@ -127,12 +196,8 @@ class TapperGame extends FlameGame {
     children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
     children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
     overlays
-      ..remove(startOverlay)
-      ..remove(runOverOverlay)
-      ..remove(shopOverlay)
-      ..remove(armoryOverlay)
-      ..remove(companionsOverlay)
-      ..remove(skillTreeOverlay);
+      ..removeAll(_menus)
+      ..remove(shopOverlay);
   }
 
   /// Opens the armory (chests and gear) from the start or run-over screen.
@@ -172,17 +237,19 @@ class TapperGame extends FlameGame {
   }
 
   void _openMetaScreen(String overlay) {
-    if (overlays.isActive(runOverOverlay)) {
-      _returnTo = runOverOverlay;
-    } else if (overlays.isActive(startOverlay)) {
-      _returnTo = startOverlay;
+    for (final from in const [
+      runOverOverlay,
+      challengeOverOverlay,
+      challengeRoadOverlay,
+      startOverlay,
+    ]) {
+      if (overlays.isActive(from)) {
+        _returnTo = from;
+        break;
+      }
     }
     overlays
-      ..remove(startOverlay)
-      ..remove(runOverOverlay)
-      ..remove(armoryOverlay)
-      ..remove(companionsOverlay)
-      ..remove(skillTreeOverlay)
+      ..removeAll(_menus)
       ..add(overlay);
   }
 
@@ -317,7 +384,12 @@ class TapperGame extends FlameGame {
   void update(double dt) {
     super.update(dt);
     final run = _run;
-    if (run == null || run.isOver) return;
+    if (run == null) return;
+    // A challenge can be won by a tap, between frames: wrap it up here.
+    if (run.isOver) {
+      if (!_ended) _endRun(run);
+      return;
+    }
     final attack = run.tick(dt);
     _showCompanionActions(run);
     _showAutoAttacks(run);
@@ -359,18 +431,42 @@ class TapperGame extends FlameGame {
         );
       }
     }
-    if (run.isOver) {
-      _handleFinds(run);
-      lastRunWasBest = run.stage > meta.bestStage;
-      lastRunShards = meta.finishRun(
+    if (run.isOver) _endRun(run);
+  }
+
+  /// True once the current run's end has been paid out and shown.
+  bool _ended = false;
+
+  /// Pays out a finished run (or challenge attempt) and shows its result.
+  void _endRun(Run run) {
+    _ended = true;
+    _handleFinds(run);
+    final c = _challenge;
+    if (c != null) {
+      lastChallenge = meta.finishChallenge(
+        challenge: c,
+        won: run.won,
+        hpShare: run.hp / run.playerMaxHp,
+        fightSeconds: run.fightSeconds,
         stageReached: run.stage,
         bossesKilled: run.bossesKilled,
         bonusShards: run.bonusShards,
+        random: random,
       );
       metaChanged.value++;
       store.save(meta);
-      overlays.add(runOverOverlay);
+      overlays.add(challengeOverOverlay);
+      return;
     }
+    lastRunWasBest = run.stage > meta.bestStage;
+    lastRunShards = meta.finishRun(
+      stageReached: run.stage,
+      bossesKilled: run.bossesKilled,
+      bonusShards: run.bonusShards,
+    );
+    metaChanged.value++;
+    store.save(meta);
+    overlays.add(runOverOverlay);
   }
 
   void _showAutoAttacks(Run run) {
