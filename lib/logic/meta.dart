@@ -10,6 +10,7 @@ import 'dart:math';
 import 'armor.dart';
 import 'challenges.dart';
 import 'companions.dart';
+import 'deck.dart';
 import 'heroes.dart';
 import 'items.dart';
 import 'skills.dart';
@@ -96,7 +97,13 @@ class MetaProgress {
     Map<int, int>? challengeStars,
     Map<String, int>? items,
     this._hero = HeroCatalog.knight,
-  }) : _challengeStars = {...?challengeStars},
+    Iterable<PlayCard>? cards,
+    Iterable<PlayCard>? deck,
+  }) : _cards = {
+         ...(cards ??
+             [...DeckCatalog.starterDeck, ...DeckCatalog.starterExtras]),
+       },
+       _challengeStars = {...?challengeStars},
        _items = {...?items},
        _armor = {...armor},
        _skills = {...skills},
@@ -105,6 +112,9 @@ class MetaProgress {
       equip(a);
     }
     selectCompanion(CompanionCatalog.byId(activeCompanion));
+    for (final c in deck ?? DeckCatalog.starterDeck) {
+      addToDeck(c);
+    }
   }
 
   factory MetaProgress.fromJson(Map<String, dynamic> json) {
@@ -151,6 +161,26 @@ class MetaProgress {
     }
     int intOf(String key) =>
         (json[key] is num) ? (json[key] as num).toInt() : 0;
+    // Deck cards (0.22.0). Older saves start with the starter deck, plus
+    // the five ability cards they used to buy in runs.
+    List<PlayCard>? cardList(String key) {
+      final raw = json[key];
+      if (raw is! List) return null;
+      return [
+        for (final id in raw)
+          if (DeckCatalog.byId('$id') case final c? when !c.isHeroCard) c,
+      ];
+    }
+
+    var cards = cardList('cards');
+    final deck = cardList('deck');
+    if (cards == null && (intOf('runs') > 0 || intOf('bestStage') > 0)) {
+      cards = [
+        ...DeckCatalog.starterDeck,
+        ...DeckCatalog.starterExtras,
+        ...DeckCatalog.legacyAbilities,
+      ];
+    }
     return MetaProgress(
       shards: max(0, intOf('shards')) + refund,
       bestStage: max(0, intOf('bestStage')),
@@ -170,7 +200,95 @@ class MetaProgress {
       challengeStars: challengeStars,
       items: items,
       hero: HeroCatalog.byId('${json['hero']}') ?? HeroCatalog.knight,
+      cards: cards,
+      deck: deck,
     );
+  }
+
+  // ---- Deck cards (0.22.0) ----
+
+  /// Deck cards owned.
+  final Set<PlayCard> _cards;
+
+  /// The deck taken into runs, in the order cards were added.
+  final List<PlayCard> _deck = [];
+
+  bool ownsCard(PlayCard c) => _cards.contains(c);
+
+  /// Owned cards, in catalog order.
+  List<PlayCard> get collection => [
+    for (final c in DeckCatalog.collectible)
+      if (_cards.contains(c)) c,
+  ];
+
+  /// Collectible cards not owned yet.
+  List<PlayCard> get lockedCards => [
+    for (final c in DeckCatalog.collectible)
+      if (!_cards.contains(c)) c,
+  ];
+
+  /// The deck, in the order cards were added.
+  List<PlayCard> get deck => List.unmodifiable(_deck);
+
+  bool inDeck(PlayCard c) => _deck.contains(c);
+
+  /// True when the deck has [DeckRules.deckSize] cards (needed to play).
+  bool get deckReady => _deck.length >= DeckRules.deckSize;
+
+  /// Adds an owned card to the deck. False if it isn't owned, is already
+  /// in, or the deck is full.
+  bool addToDeck(PlayCard c) {
+    if (!ownsCard(c) || inDeck(c) || deckReady) return false;
+    _deck.add(c);
+    return true;
+  }
+
+  bool removeFromDeck(PlayCard c) => _deck.remove(c);
+
+  /// The cards a run is dealt from (the hero's own card is added by
+  /// [Run]).
+  List<PlayCard> get deckForRun => [..._deck];
+
+  /// Gives the player [c]. A new card joins the deck if there is room.
+  /// Returns false if it was already owned.
+  bool addCard(PlayCard c) {
+    if (c.isHeroCard || !_cards.add(c)) return false;
+    addToDeck(c);
+    return true;
+  }
+
+  bool canBuyPack(CardPack p) => p.cost <= shards;
+
+  /// A random card not owned yet, its rarity rolled with [pack]'s odds
+  /// (any rarity left if none of that one is). Null once all are owned.
+  PlayCard? _randomLockedCard(CardPack pack, Random random) {
+    final locked = lockedCards;
+    if (locked.isEmpty) return null;
+    final rarity = pack.rollRarity(random);
+    final ofRarity = [
+      for (final c in locked)
+        if (c.rarity == rarity) c,
+    ];
+    final pool = ofRarity.isEmpty ? locked : ofRarity;
+    return pool[random.nextInt(pool.length)];
+  }
+
+  /// Pays for [pack] and opens it. Copies already owned turn into Shards.
+  /// Null if there aren't enough Shards.
+  PackOpening? openPack(CardPack pack, Random random) {
+    if (!canBuyPack(pack)) return null;
+    shards -= pack.cost;
+    final drops = <PackDrop>[];
+    for (final c in pack.roll(random)) {
+      if (ownsCard(c)) {
+        shards += c.rarity.salvage;
+        drops.add(PackDrop(c, isNew: false, salvage: c.rarity.salvage));
+      } else {
+        addCard(c);
+        drops.add(PackDrop(c, isNew: true, inDeck: inDeck(c)));
+      }
+    }
+    return PackOpening(pack, drops);
   }
 
   int shards;
@@ -500,10 +618,13 @@ class MetaProgress {
     var prizeShards = 0, prizePotions = 0;
     final chests = <ChestDef>[];
     var firstClear = false, firstThreeStars = false;
+    PlayCard? card;
     if (stars > before) {
       _challengeStars[challenge.number] = stars;
       if (before == 0) {
         firstClear = true;
+        card = _randomLockedCard(CardPack.big, random);
+        if (card != null) addCard(card);
         prizeShards += challenge.firstClearShards;
         prizePotions += challenge.firstClearPotions;
         chests.addAll(challenge.firstClearChests);
@@ -534,6 +655,7 @@ class MetaProgress {
       firstThreeStars: firstThreeStars,
       milestones: milestones,
       prizePotions: prizePotions,
+      card: card,
       openings: [for (final c in chests) _openFree(c, random)],
     );
   }
@@ -611,6 +733,8 @@ class MetaProgress {
     if (_active != null) 'activeCompanion': _active!.id,
     'skills': [for (final n in skills) n.id],
     'hero': _hero.id,
+    'cards': [for (final c in collection) c.id],
+    'deck': [for (final c in _deck) c.id],
     'challenges': {
       for (final e in _challengeStars.entries) '${e.key}': e.value,
     },
@@ -632,9 +756,13 @@ class ChallengeOutcome {
     required this.milestones,
     required this.openings,
     this.prizePotions = 0,
+    this.card,
   });
 
   final ChallengeDef challenge;
+
+  /// A deck card won by the first clear (one not owned yet), or null.
+  final PlayCard? card;
   final bool won;
 
   /// Stars this attempt earned (0 if lost).
@@ -667,4 +795,33 @@ class ChallengeOutcome {
 
   int get totalShards =>
       runShards + prizeShards + openings.fold(0, (sum, o) => sum + o.salvage);
+}
+
+/// One card out of a pack.
+class PackDrop {
+  const PackDrop(
+    this.card, {
+    required this.isNew,
+    this.salvage = 0,
+    this.inDeck = false,
+  });
+
+  final PlayCard card;
+
+  /// False for a copy already owned, salvaged for [salvage] Shards.
+  final bool isNew;
+  final int salvage;
+
+  /// A new card that went straight into the deck (it had room).
+  final bool inDeck;
+}
+
+/// What a pack gave.
+class PackOpening {
+  const PackOpening(this.pack, this.drops);
+
+  final CardPack pack;
+  final List<PackDrop> drops;
+
+  int get salvage => drops.fold(0, (sum, d) => sum + d.salvage);
 }

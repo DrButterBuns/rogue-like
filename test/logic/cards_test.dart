@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'legacy_cards.dart';
+
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -56,9 +59,9 @@ void main() {
     final s = CardStats.of(const [
       CardCatalog.whetstone,
       CardCatalog.whetstone,
-      CardCatalog.glassCannon,
+      Legacy.glassCannon,
       CardCatalog.hourglass,
-      CardCatalog.greedyGauntlet,
+      Legacy.greedyGauntlet,
     ]);
     expect(s.damageBonus, closeTo(0.76, 1e-9));
     expect(s.attackSlow, closeTo(0.05, 1e-9));
@@ -74,7 +77,7 @@ void main() {
   });
 
   test('Glass Cannon: +60% tap damage, 40% less max HP', () {
-    final run = runWith(const [CardCatalog.glassCannon]);
+    final run = runWith(const [Legacy.glassCannon]);
     expect(run.tap().damage, 16);
     expect(run.playerMaxHp, 60);
   });
@@ -158,7 +161,7 @@ void main() {
   });
 
   test('Greedy Gauntlet: more gold, but monsters hit 15% harder', () {
-    final run = runWith(const [CardCatalog.greedyGauntlet]);
+    final run = runWith(const [Legacy.greedyGauntlet]);
     expect(run.goldForKill(2), 15000);
     expect(run.attackSeconds, run.balance.monsterAttackSeconds);
     final plain = runWith(const []);
@@ -169,11 +172,11 @@ void main() {
   });
 
   test('Coin Purse: +25% gold', () {
-    expect(runWith(const [CardCatalog.coinPurse]).goldForKill(2), 12500);
+    expect(runWith(const [Legacy.coinPurse]).goldForKill(2), 12500);
   });
 
   test('Echo Strike: every 10th tap hits twice', () {
-    final run = runWith(const [CardCatalog.echoStrike]);
+    final run = runWith(const [Legacy.echoStrike]);
     final results = [for (var i = 0; i < 20; i++) run.tap()];
     // 1 tap was spent killing stage 1, so taps 10 and 20 are results 8, 18.
     for (var i = 0; i < 20; i++) {

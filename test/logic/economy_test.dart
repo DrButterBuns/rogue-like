@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'legacy_cards.dart';
+
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/run.dart';
@@ -25,90 +28,29 @@ Balance shopEveryStage({double gold = 1000000, double hpGrowth = 1}) => Balance(
 );
 
 void main() {
-  group('card slots', () {
-    test('buying deck cards stops at 6 until one is sold', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      for (final c in const [
-        CardCatalog.coinPurse,
-        CardCatalog.piggyBank,
-        CardCatalog.luckyStreak,
-        CardCatalog.echoStrike,
-        CardCatalog.buckler,
-        CardCatalog.hoardersBlade,
-      ]) {
-        expect(buyCard(run, c), isTrue);
-      }
-      expect(run.slotsFull, isTrue);
-      expect(buyCard(run, CardCatalog.vampiricFang), isFalse);
-      expect(run.cards, hasLength(6));
-
-      final gold = run.gold;
-      final value = run.sellValue(0);
-      expect(value, 15); // half of 30
-      expect(run.sell(0), isTrue);
-      expect(run.gold, gold + value);
-      expect(run.cards, hasLength(5));
-      expect(buyCard(run, CardCatalog.vampiricFang), isTrue);
-    });
-
-    test('basic cards never take a deck slot', () {
+  group('upgrades', () {
+    test('upgrades have no limit', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
       for (var i = 0; i < 10; i++) {
         expect(buyCard(run, CardCatalog.whetstone), isTrue);
       }
-      expect(run.basicCards, hasLength(10));
-      expect(run.cards, isEmpty);
-      expect(run.slotsFull, isFalse);
+      expect(run.upgrades, hasLength(10));
       expect(run.tapDamage, closeTo(10 * 1.8, 1e-9));
     });
 
-    test('each basic card costs more than the last', () {
+    test('each upgrade costs more than the last', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
       final prices = <int>[];
       for (var i = 0; i < 6; i++) {
-        prices.add(run.basicPrice);
+        prices.add(run.upgradePrice);
         final before = run.gold;
         buyCard(run, CardCatalog.keenEye);
         // Rerolls cost gold too, so only check the price was paid.
         expect(run.gold, lessThanOrEqualTo(before - prices.last));
       }
-      expect(prices, [12, 15, 19, 23, 29, 37]);
-    });
-
-    test('a deck card can only be owned once', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      buyCard(run, CardCatalog.momentum);
-      for (var i = 0; i < 50; i++) {
-        run.reroll();
-        expect(
-          run.shop!.offers.any((o) => o.card == CardCatalog.momentum),
-          isFalse,
-        );
-      }
-    });
-
-    test('selling only works in the shop', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      buyCard(run, CardCatalog.coinPurse);
-      run.leaveShop();
-      expect(run.sell(0), isFalse);
-      expect(run.cards, hasLength(1));
-    });
-
-    test('selling Glass Cannon gives back max HP, not HP', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      buyCard(run, CardCatalog.glassCannon);
-      expect(run.playerMaxHp, 60);
-      expect(run.hp, 60);
-      run.sell(0);
-      expect(run.playerMaxHp, 100);
-      expect(run.hp, 60);
+      expect(prices, [12, 14, 16, 19, 22, 25]);
     });
   });
 
@@ -116,7 +58,7 @@ void main() {
     test('Hoarder\'s Blade: +3% damage per 10 gold, max +45%', () {
       final rich = Run(balance: shopEveryStage(), random: Random(2));
       rich.tap();
-      buyCard(rich, CardCatalog.hoardersBlade);
+      buyCard(rich, Legacy.hoardersBlade);
       expect(rich.comboDamageBonus, closeTo(0.45, 1e-9));
 
       // Every deck card on offer, so no rerolls are needed.
@@ -131,20 +73,18 @@ void main() {
           critChance: 0,
           baseGold: 100,
           shopEvery: 1,
-          shopOfferCount: CardCatalog.deck.length,
         ),
         random: Random(2),
       );
       poor.tap();
-      expect(buyCard(poor, CardCatalog.hoardersBlade), isTrue);
-      expect(poor.gold, lessThan(60));
+      expect(buyCard(poor, Legacy.hoardersBlade), isTrue);
       expect(poor.comboDamageBonus, closeTo(0.03 * (poor.gold ~/ 10), 1e-9));
     });
 
     test('Collector\'s Charm: +5% per different card, dupes count once', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      buyCard(run, CardCatalog.collectorsCharm);
+      buyCard(run, Legacy.collectorsCharm);
       buyCard(run, CardCatalog.whetstone);
       buyCard(run, CardCatalog.whetstone);
       expect(run.stats.cardKinds, 2);
@@ -154,7 +94,7 @@ void main() {
     test('Momentum grows with kills and caps at +60%', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      buyCard(run, CardCatalog.momentum);
+      buyCard(run, Legacy.momentum);
       run.leaveShop();
       for (var i = 0; i < 15; i++) {
         run.tap();
@@ -170,7 +110,7 @@ void main() {
         random: Random(2),
       );
       run.tap();
-      buyCard(run, CardCatalog.stormEdge);
+      buyCard(run, Legacy.stormEdge);
       run.leaveShop();
       TapResult? echo;
       for (var i = 0; i < 12; i++) {
@@ -203,7 +143,7 @@ void main() {
         random: Random(2),
       );
       run.tap();
-      buyCard(run, CardCatalog.vampiricFang);
+      buyCard(run, Legacy.vampiricFang);
       run.leaveShop();
       run.tick(1.01);
       expect(run.hp, 50);
@@ -214,7 +154,7 @@ void main() {
     test('Glass Cannon: +60% damage, 40% less max HP', () {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
-      buyCard(run, CardCatalog.glassCannon);
+      buyCard(run, Legacy.glassCannon);
       expect(run.playerMaxHp, 60);
       expect(run.hp, 60);
       expect(run.tapDamage, closeTo(16, 1e-9));
@@ -224,25 +164,10 @@ void main() {
       final run = Run(balance: shopEveryStage(), random: Random(2));
       run.tap();
       expect(run.lastSavings, 10);
-      buyCard(run, CardCatalog.piggyBank);
+      buyCard(run, Legacy.piggyBank);
       run.leaveShop();
       run.tap();
       expect(run.lastSavings, 20);
-    });
-
-    test('every combo card names its partners', () {
-      for (final c in [
-        CardCatalog.buckler,
-        CardCatalog.momentum,
-        CardCatalog.stormEdge,
-        CardCatalog.hoardersBlade,
-        CardCatalog.piggyBank,
-        CardCatalog.collectorsCharm,
-        CardCatalog.vampiricFang,
-        CardCatalog.glassCannon,
-      ]) {
-        expect(c.comboHint, isNotNull, reason: c.id);
-      }
     });
   });
 }

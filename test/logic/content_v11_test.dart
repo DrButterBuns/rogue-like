@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'legacy_cards.dart';
+
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
@@ -65,13 +68,11 @@ MetaBonuses withSkills(List<SkillNode> nodes) =>
 
 void main() {
   group('catalog', () {
-    test('30 deck cards and 15 basic cards with unique ids', () {
-      expect(CardCatalog.deck, hasLength(30));
-      expect(CardCatalog.basics, hasLength(15));
+    test('20 upgrades with unique ids', () {
+      expect(CardCatalog.basics, hasLength(20));
       final ids = {for (final c in CardCatalog.all) c.id};
       expect(ids, hasLength(CardCatalog.all.length));
       expect(CardCatalog.basics.every((c) => c.isBasic), isTrue);
-      expect(CardCatalog.deck.every((c) => !c.isBasic), isTrue);
     });
 
     test('50 armor pieces and 36 skills', () {
@@ -82,13 +83,13 @@ void main() {
 
   group('new cards', () {
     test('First Strike: the first tap on a monster deals triple', () {
-      final run = runWith(const [CardCatalog.firstStrike]);
+      final run = runWith(const [Legacy.firstStrike]);
       expect(run.tap().damage, 30);
       expect(run.tap().damage, 10);
     });
 
     test('Static Charge: every 20th tap deals 8x', () {
-      final run = runWith(const [CardCatalog.staticCharge]);
+      final run = runWith(const [Legacy.staticCharge]);
       // One tap already happened (the kill before the shop).
       for (var i = 2; i < 20; i++) {
         expect(run.tap().damage, 10);
@@ -99,12 +100,12 @@ void main() {
     });
 
     test('Rally Banner: +10% per boss killed', () {
-      final run = runWith(const [CardCatalog.rallyBanner]);
+      final run = runWith(const [Legacy.rallyBanner]);
       expect(run.comboDamageBonus, 0);
     });
 
     test('Bloodlust: +50% under half HP', () {
-      final run = runWith(const [CardCatalog.bloodlust]);
+      final run = runWith(const [Legacy.bloodlust]);
       expect(run.bloodlustActive, isFalse);
       while (run.hp >= run.playerMaxHp / 2) {
         run.tick(0.5);
@@ -114,7 +115,7 @@ void main() {
     });
 
     test("Executioner's Axe: +75% to monsters under 30% HP", () {
-      final run = runWith(const [CardCatalog.executionersAxe]);
+      final run = runWith(const [Legacy.executionersAxe]);
       expect(run.executeActive, isFalse);
       while (run.monsterHp >= run.monsterMaxHp * 0.3) {
         run.tap();
@@ -124,7 +125,7 @@ void main() {
     });
 
     test('Second Breath: one revive while held', () {
-      final run = runWith(const [CardCatalog.secondBreath]);
+      final run = runWith(const [Legacy.secondBreath]);
       expect(run.revivesLeft, 1);
       var revived = false;
       while (!revived && !run.isOver) {
@@ -136,7 +137,7 @@ void main() {
     });
 
     test('Thorn Mail: hits taken strike back for 2x tap damage', () {
-      final run = runWith(const [CardCatalog.thornMail]);
+      final run = runWith(const [Legacy.thornMail]);
       final hp = run.monsterHp;
       MonsterAttack a;
       do {
@@ -163,9 +164,7 @@ void main() {
         goldGrowthPerStage: 1,
         shopEvery: 1,
       );
-      final run = runWith(const [
-        CardCatalog.bountyHunter,
-      ], balance: withBosses);
+      final run = runWith(const [Legacy.bountyHunter], balance: withBosses);
       expect(run.goldForKill(10), (withBosses.goldForStage(10) * 2).round());
       expect(run.goldForKill(3), withBosses.goldForStage(3).round());
     });
@@ -186,7 +185,7 @@ void main() {
         goldGrowthPerStage: 1,
         shopEvery: 1,
       );
-      final run = runWith(const [CardCatalog.goldenTouch], balance: alwaysCrit);
+      final run = runWith(const [Legacy.goldenTouch], balance: alwaysCrit);
       final gold = run.gold;
       run.tap();
       expect(run.gold, gold + 2);
@@ -198,7 +197,7 @@ void main() {
     });
 
     test('Beast Whistle: companion acts 40% more often', () {
-      final run = runWith(const [CardCatalog.beastWhistle]);
+      final run = runWith(const [Legacy.beastWhistle]);
       expect(
         run.companionActionSeconds,
         closeTo(run.companionStats.actionSeconds / 1.4, 1e-9),
@@ -213,7 +212,7 @@ void main() {
       // the stats feed the rest stop numbers.
       expect(run.restHeal, 0);
       expect(run.restGold, 0);
-      final stats = CardStats.of(const [CardCatalog.pilgrimsMap]);
+      final stats = CardStats.of(const [Legacy.pilgrimsMap]);
       expect(stats.restHeal, 1.0);
       expect(stats.restGold, 25);
     });
@@ -230,7 +229,7 @@ void main() {
       final rest = run.shop!.restStop!;
       expect(rest.rewards, hasLength(2));
       expect(rest.gold, 20);
-      expect(run.shop!.basicOffers, hasLength(3));
+      expect(run.shop!.offers, hasLength(5));
     });
   });
 

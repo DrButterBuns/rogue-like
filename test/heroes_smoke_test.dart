@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/main.dart';
@@ -60,7 +60,7 @@ void main() {
     final game = tester
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
-    expect(game.run!.abilityCard, CardCatalog.volley);
+    expect(game.run!.hand.first, DeckCatalog.volley);
     expect(game.run!.playerMaxHp, 85);
 
     for (var i = 0; i < 200 && !game.run!.isOver; i++) {

@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
-import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
@@ -34,8 +34,9 @@ void main() {
       final sigs = {for (final h in HeroCatalog.all) h.signature};
       expect(sigs, hasLength(4));
       for (final h in HeroCatalog.all) {
-        expect(h.signature.ability!.isSignature, isTrue);
-        expect(CardCatalog.abilities, isNot(contains(h.signature)));
+        expect(h.signature.isHeroCard, isTrue);
+        expect(h.signature.heroId, h.id);
+        expect(DeckCatalog.collectible, isNot(contains(h.signature)));
         expect(h.branches, isNotEmpty);
         for (final b in h.branches) {
           final tiers = [for (final n in SkillCatalog.branch(b)) n.tier];
@@ -105,12 +106,21 @@ void main() {
       );
     }
 
-    test('every hero starts holding their signature ability', () {
+    test('every hero starts with their own card in hand', () {
       for (final h in HeroCatalog.all) {
         final run = runAs(h);
-        expect(run.abilityCard, h.signature);
-        expect(run.abilityCharge, 0);
+        expect(run.hand.first, h.signature);
+        expect(run.charge, 0);
       }
+      // With a deck, the hero card is added on top of it.
+      final run = Run(
+        balance: plain,
+        hero: HeroCatalog.knight,
+        deck: DeckCatalog.starterDeck,
+        random: Random(3),
+      );
+      expect(run.deck, hasLength(DeckRules.deckSize + 1));
+      expect(run.hand.first, DeckCatalog.shieldBash);
     });
 
     test('hero stats: Ranger frail, Berserker hits and gets hit harder', () {
@@ -122,8 +132,8 @@ void main() {
     });
 
     test('Shield Bash hits and blocks the next two hits', () {
-      final run = runAs(HeroCatalog.knight)..fillAbility();
-      final r = run.useAbility()!;
+      final run = runAs(HeroCatalog.knight)..fillCharge();
+      final r = run.playCard(0)!;
       expect(r.damage, 60);
       final hp = run.hp;
       run.tick(1.01);
@@ -134,26 +144,29 @@ void main() {
     });
 
     test('Volley fires five auto attacks at once', () {
-      final run = runAs(HeroCatalog.ranger)..fillAbility();
-      run.useAbility();
+      final run = runAs(HeroCatalog.ranger)..fillCharge();
+      run.playCard(0);
       final shots = run.takeAutoAttacks();
-      expect(shots, hasLength(AbilityTuning.volleyShots));
-      expect(run.abilityCharge, 0);
+      expect(shots, hasLength(5));
+      expect(run.charge, DeckRules.chargeMax - DeckCatalog.volley.cost);
     });
 
     test('Rampage doubles taps and heals on every tap', () {
       final run = runAs(HeroCatalog.berserker);
       run.tick(3.01);
       final hurt = run.hp;
-      run.fillAbility();
-      run.useAbility();
+      run.fillCharge();
+      run.playCard(0);
       expect(run.tap().damage, 24);
       expect(run.hp, greaterThan(hurt));
     });
 
     test('Wild Call: companion acts 4 times, or a wolf bites', () {
-      final alone = runAs(HeroCatalog.beastcaller)..fillAbility();
-      expect(alone.useAbility()!.damage, 90);
+      final alone = runAs(HeroCatalog.beastcaller)..fillCharge();
+      expect(
+        alone.playCard(0)!.damage,
+        closeTo(alone.tapDamage * DeckCatalog.wildCall.spiritBite, 1),
+      );
       final meta = MetaProgress(bestStage: 99, hero: HeroCatalog.beastcaller);
       final run = Run(
         balance: plain,
@@ -161,9 +174,9 @@ void main() {
         hero: HeroCatalog.beastcaller,
         companion: ActiveCompanion(CompanionCatalog.emberFox, 1),
         random: Random(1),
-      )..fillAbility();
+      )..fillCharge();
       run.takeCompanionActions();
-      run.useAbility();
+      run.playCard(0);
       expect(run.takeCompanionActions(), hasLength(4));
     });
 
@@ -172,12 +185,13 @@ void main() {
         HeroCatalog.berserker,
         skills: SkillCatalog.branch(SkillBranch.juggernaut).take(4).toList(),
       );
-      expect(full.abilityReady, isTrue);
+      expect(full.canPlay(0), isTrue);
+      expect(full.charge, DeckRules.chargeMax);
       final fast = runAs(HeroCatalog.berserker, skills: [SkillCatalog.brawler]);
       for (var i = 0; i < 20; i++) {
         fast.tap();
       }
-      expect(fast.abilityCharge, closeTo(23, 1e-9));
+      expect(fast.charge, closeTo(23, 1e-9));
     });
   });
 }

@@ -239,7 +239,8 @@ void main() {
       final shop = run.shop!;
       expect(shop.offers.length, plainRun.shop!.offers.length + 1);
       final card = shop.offers.first.card;
-      expect(shop.priceOf(card), (plainRun.shop!.priceOf(card) * 0.85).round());
+      expect(card, isNotNull);
+      expect(run.upgradePrice, (plainRun.upgradePrice * 0.85).round());
       expect(shop.rerollCost, 0);
       final gold = run.gold;
       expect(run.reroll(), isTrue);
