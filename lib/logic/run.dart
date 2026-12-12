@@ -3,6 +3,7 @@ import 'dart:math';
 import 'balance.dart';
 import 'cards.dart';
 import 'companions.dart';
+import 'enemies.dart';
 import 'meta.dart';
 import 'shop.dart';
 import 'skills.dart';
@@ -124,6 +125,8 @@ class Run {
     this.companion,
     Iterable<CompanionDef> findableCompanions = const [],
     this.finalStage,
+    this.onlyEnemy,
+    int firstStage = 1,
     Random? random,
   }) : _random = random ?? Random(),
        companionStats =
@@ -139,8 +142,12 @@ class Run {
     _autoTimer = autoAttackSeconds;
     _gold = meta.startingGold;
     _hp = playerMaxHp;
-    _startStage(1);
+    _startStage(firstStage);
   }
+
+  /// Every stage uses this monster or boss (tests and tools). Null rolls
+  /// them as normal.
+  final EnemyDef? onlyEnemy;
 
   final Balance balance;
 
@@ -173,6 +180,43 @@ class Run {
   final Random _random;
 
   int _stage = 1;
+
+  // The current monster and its trick (lib/logic/enemies.dart).
+  EnemyDef _enemy = EnemyCatalog.pebbleGrub;
+  int _armorLeft = 0;
+  double _regenTimer = 0;
+  bool _hasSplit = false;
+  int _stolen = 0;
+  BossSpecial? _special;
+  double _specialTimer = 0;
+  final List<EnemyEvent> _enemyEvents = [];
+
+  /// The monster on this stage.
+  EnemyDef get enemy => _enemy;
+
+  /// Hits left before a Shell Beetle's shell cracks.
+  int get armorLeft => _armorLeft;
+
+  /// Gold a Pocket Rat is holding (given back when it dies).
+  int get stolenGold => _stolen;
+
+  /// True once a Twin Slime has split.
+  bool get hasSplit => _hasSplit;
+
+  /// The boss special in progress, or null.
+  BossSpecial? get special => _special;
+
+  /// Seconds until the boss's next special (bosses only).
+  double get specialTimer => _specialTimer;
+
+  /// What monsters and bosses did since the last call (heals, splits,
+  /// thefts, specials), for the screen. Clears the list.
+  List<EnemyEvent> takeEnemyEvents() {
+    final out = [..._enemyEvents];
+    _enemyEvents.clear();
+    return out;
+  }
+
   int _monsterMaxHp = 0;
   int _monsterHp = 0;
   int _kills = 0;
@@ -260,7 +304,9 @@ class Run {
   /// Seconds between the current monster's attacks, slowed by cards and
   /// armor (together capped at [Balance.maxAttackSlow]).
   double get attackSeconds =>
-      balance.attackSecondsForStage(_stage) * (1 + attackSlow);
+      balance.attackSecondsForStage(_stage) *
+      _enemy.attackScale *
+      (1 + attackSlow);
 
   /// How much slower monsters attack, after the cap (0.2 = 20%).
   double get attackSlow =>
@@ -294,6 +340,7 @@ class Run {
   int get monsterDamage => max(
     1,
     (balance.monsterDamageForStage(_stage) *
+            _enemy.damageScale *
             enrage *
             (1 + _stats.damageTakenBonus) *
             (1 - damageReduction))
@@ -465,8 +512,18 @@ class Run {
   void _startStage(int stage) {
     _stage = stage;
     _monsterSeconds = 0;
-    _monsterMaxHp = balance.monsterHpForStage(stage);
+    _enemy = _pickEnemy(stage);
+    _monsterMaxHp = max(
+      1,
+      (balance.monsterHpForStage(stage) * _enemy.hpScale).round(),
+    );
     _monsterHp = _monsterMaxHp;
+    _armorLeft = _enemy.trait == EnemyTrait.armored ? EnemyTuning.armorHits : 0;
+    _regenTimer = EnemyTuning.regenSeconds;
+    _hasSplit = false;
+    _stolen = 0;
+    _special = null;
+    _specialTimer = EnemyTuning.firstSpecialSeconds;
     _attackTimer = attackSeconds;
     _blocksLeft = blocksPerStage;
     _firstHitPending = true;
@@ -524,10 +581,14 @@ class Run {
       );
     }
     if (roll.isCrit) _onCrit();
-    final dealt = min(roll.damage, _monsterHp);
-    _totalDamage += dealt;
-    _monsterHp -= dealt;
-    if (_monsterHp > 0) {
+    final hit = _hitMonster(roll.damage);
+    roll = (damage: hit.landed, isCrit: roll.isCrit);
+    final dealt = hit.dealt;
+    _onTapSpecial();
+    if (_isOver) {
+      return TapResult(damage: roll.damage, isCrit: roll.isCrit, killed: false);
+    }
+    if (_monsterHp > 0 || _trySplit()) {
       if (roll.isCrit && _stats.critCallsCompanion) _companionAct();
       return TapResult(
         damage: roll.damage,
@@ -574,6 +635,18 @@ class Run {
   ({int gold, bool shopOpened, CompanionDef? found}) _killMonster() {
     _kills++;
     _streak++;
+    if (_stolen > 0) {
+      _gold += _stolen;
+      _enemyEvents.add(
+        EnemyEvent(
+          EnemyEventKind.refund,
+          '+$_stolen gold back!',
+          amount: _stolen,
+        ),
+      );
+      _stolen = 0;
+    }
+    _special = null;
     CompanionDef? found;
     if (isBoss) {
       _bossesKilled++;
@@ -838,11 +911,8 @@ class Run {
     if (!companionStats.acts || inShop || _isOver) return;
     if (companionStats.attackShare > 0) {
       final dmg = companionHitDamage;
-      final dealt = min(dmg, _monsterHp);
-      _monsterHp -= dealt;
-      _totalDamage += dealt;
-      _companionDamage += dealt;
-      if (_monsterHp <= 0) {
+      _companionDamage += _hitMonster(dmg).dealt;
+      if (_monsterHp <= 0 && !_trySplit()) {
         final kill = _killMonster();
         _companionActions.add(
           CompanionAction.attack(
@@ -901,11 +971,10 @@ class Run {
       total = (total * (1 + firstHitBonus)).round();
     }
     if (crit) _onCrit();
-    final dealt = min(total, _monsterHp);
-    _monsterHp -= dealt;
-    _totalDamage += dealt;
-    _autoDamage += dealt;
-    if (_monsterHp <= 0) {
+    final hit = _hitMonster(total);
+    total = hit.landed;
+    _autoDamage += hit.dealt;
+    if (_monsterHp <= 0 && !_trySplit()) {
       final kill = _killMonster();
       _autoAttacks.add(
         AutoAttack(
@@ -948,10 +1017,16 @@ class Run {
     if (inShop) return MonsterAttack.none;
     _tickAutoAttack(dt);
     if (inShop) return MonsterAttack.none;
+    // Normal attacks wait during any tick a boss special is part of.
+    final hadSpecial = _special != null;
+    _tickEnemy(dt);
+    if (_isOver || inShop) return MonsterAttack.none;
+    final frozen = hadSpecial || _special != null;
     var hits = 0, damage = 0, blocked = 0, counter = 0;
     var revived = false;
     var attackTime = dt;
-    while (!_isOver && _attackTimer <= attackTime) {
+    // Normal attacks wait while a boss special is going on.
+    while (!_isOver && !frozen && _attackTimer <= attackTime) {
       attackTime -= _attackTimer;
       _attackTimer = attackSeconds;
       if (_blocksLeft > 0) {
@@ -959,11 +1034,8 @@ class Run {
         blocked++;
         if (_stats.blockCounter > 0) {
           final hit = max(1, (tapDamage * _stats.blockCounter).round());
-          final dealt = min(hit, _monsterHp);
-          _monsterHp -= dealt;
-          _totalDamage += dealt;
-          counter += hit;
-          if (_monsterHp <= 0) {
+          counter += _hitMonster(hit).landed;
+          if (_monsterHp <= 0 && !_trySplit()) {
             final kill = _killMonster();
             return MonsterAttack(
               hits: hits,
@@ -981,27 +1053,14 @@ class Run {
       }
       _streak = 0;
       final dmg = min(monsterDamage, _hp);
-      _hp -= dmg;
-      _damageTaken += dmg;
       damage += dmg;
       hits++;
-      if (_hp <= 0) {
-        if (revivesLeft > 0) {
-          _revivesUsed++;
-          _hp = max(1, (playerMaxHp * balance.secondWindHealFraction).round());
-          _healed += _hp;
-          revived = true;
-        } else {
-          _isOver = true;
-        }
-      }
+      if (_hurtHero(dmg)) revived = true;
+      _steal();
       if (!_isOver && _stats.thorns > 0) {
         final hit = max(1, (tapDamage * _stats.thorns).round());
-        final dealt = min(hit, _monsterHp);
-        _monsterHp -= dealt;
-        _totalDamage += dealt;
-        counter += hit;
-        if (_monsterHp <= 0) {
+        counter += _hitMonster(hit).landed;
+        if (_monsterHp <= 0 && !_trySplit()) {
           final kill = _killMonster();
           return MonsterAttack(
             hits: hits,
@@ -1016,13 +1075,281 @@ class Run {
         }
       }
     }
-    if (!_isOver) _attackTimer -= attackTime;
+    if (!_isOver && !frozen) _attackTimer -= attackTime;
     return MonsterAttack(
       hits: hits,
       damage: damage,
       blocked: blocked,
       revived: revived,
       counterDamage: counter,
+    );
+  }
+
+  // ---- Monster tricks and boss specials (0.15.0) ----
+
+  EnemyDef _pickEnemy(int stage) {
+    if (onlyEnemy case final e?) return e;
+    if (!balance.enemyTraits) return EnemyCatalog.pebbleGrub;
+    if (balance.isBossStage(stage)) {
+      return EnemyCatalog.bossNumber(stage ~/ balance.bossEvery);
+    }
+    // The first stages always teach plain tapping.
+    if (stage <= 2) return EnemyCatalog.pebbleGrub;
+    return EnemyCatalog.roll(stage, _random);
+  }
+
+  /// Puts [raw] damage on the monster, through a Brood Shield and a Shell
+  /// Beetle's shell. [landed] is the hit after the shell (or what the
+  /// shield soaked), [dealt] what came off the monster's HP.
+  ({int landed, int dealt}) _hitMonster(int raw) {
+    var dmg = raw;
+    final s = _special;
+    if (s != null && s.move == BossMove.broodShield && s.shieldHp > 0) {
+      final soak = min(dmg, s.shieldHp);
+      s.shieldHp -= soak;
+      dmg -= soak;
+      if (s.shieldHp <= 0) _endSpecial(countered: 'Shield broken!');
+      if (dmg <= 0) return (landed: raw, dealt: 0);
+    }
+    if (_armorLeft > 0) {
+      _armorLeft--;
+      dmg = max(1, (dmg * (1 - EnemyTuning.armorReduction)).round());
+      if (_armorLeft == 0) {
+        _enemyEvents.add(
+          const EnemyEvent(EnemyEventKind.armorBroken, 'Shell cracked!'),
+        );
+      }
+    }
+    final dealt = min(dmg, _monsterHp);
+    _monsterHp -= dealt;
+    _totalDamage += dealt;
+    return (landed: dmg, dealt: dealt);
+  }
+
+  /// A Twin Slime that just died splits once instead. True if it did (the
+  /// monster lives on).
+  bool _trySplit() {
+    if (_enemy.trait != EnemyTrait.split || _hasSplit || _isOver) {
+      return false;
+    }
+    _hasSplit = true;
+    _monsterHp = max(1, (_monsterMaxHp * EnemyTuning.splitShare).round());
+    _enemyEvents.add(const EnemyEvent(EnemyEventKind.split, 'It split!'));
+    return true;
+  }
+
+  /// The hero takes [amount] damage (already capped by the caller or
+  /// not). True if a revive saved them.
+  bool _hurtHero(int amount) {
+    final dmg = min(amount, _hp);
+    _hp -= dmg;
+    _damageTaken += dmg;
+    if (_hp > 0) return false;
+    if (revivesLeft > 0) {
+      _revivesUsed++;
+      _hp = max(1, (playerMaxHp * balance.secondWindHealFraction).round());
+      _healed += _hp;
+      return true;
+    }
+    _isOver = true;
+    return false;
+  }
+
+  /// A Pocket Rat's hit landed: it takes some gold.
+  void _steal() {
+    if (_enemy.trait != EnemyTrait.thief || _gold <= 0 || _isOver) return;
+    final amount = min(_gold, EnemyTuning.stealGold);
+    _gold -= amount;
+    _stolen += amount;
+    _enemyEvents.add(
+      EnemyEvent(EnemyEventKind.stole, '-$amount gold', amount: amount),
+    );
+  }
+
+  /// Seconds between boss specials for the current boss.
+  double get specialCooldown =>
+      EnemyTuning.specialCooldown *
+      (_stage ~/ max(1, balance.bossEvery) >= 5
+          ? EnemyTuning.lateCooldownScale
+          : 1);
+
+  void _tickEnemy(double dt) {
+    if (_enemy.trait == EnemyTrait.regen) {
+      _regenTimer -= dt;
+      while (_regenTimer <= 0) {
+        _regenTimer += EnemyTuning.regenSeconds;
+        final heal = min(
+          max(1, (_monsterMaxHp * EnemyTuning.regenShare).round()),
+          _monsterMaxHp - _monsterHp,
+        );
+        if (heal > 0) {
+          _monsterHp += heal;
+          _enemyEvents.add(
+            EnemyEvent(EnemyEventKind.healed, '+$heal', amount: heal),
+          );
+        }
+      }
+    }
+    final move = _enemy.move;
+    if (move == null) return;
+    final s = _special;
+    if (s == null) {
+      _specialTimer -= dt;
+      if (_specialTimer <= 0) _startSpecial(move);
+      return;
+    }
+    final wasWarning = s.warning;
+    s.timeLeft -= dt;
+    if (wasWarning && s.active && move == BossMove.thornBloom) {
+      _enemyEvents.add(
+        const EnemyEvent(EnemyEventKind.special, 'Thorns are up!'),
+      );
+    }
+    if (s.timeLeft <= 0) _specialRanOut(s);
+  }
+
+  void _startSpecial(BossMove move) {
+    final s = switch (move) {
+      BossMove.thornBloom => BossSpecial(
+        move: move,
+        warnSeconds: EnemyTuning.thornWarnSeconds,
+        activeSeconds: EnemyTuning.thornSeconds,
+      ),
+      BossMove.groundSlam => BossSpecial(
+        move: move,
+        warnSeconds: 0,
+        activeSeconds: EnemyTuning.slamSeconds,
+        tapsNeeded: EnemyTuning.slamTaps,
+      ),
+      BossMove.emberBreath => BossSpecial(
+        move: move,
+        warnSeconds: 0,
+        activeSeconds: EnemyTuning.breathSeconds,
+        weakX: _random.nextDouble() * 1.2 - 0.6,
+        weakY: _random.nextDouble() * 1.0 - 0.6,
+      ),
+      BossMove.broodShield => BossSpecial(
+        move: move,
+        warnSeconds: 0,
+        activeSeconds: EnemyTuning.shieldSeconds,
+        shieldMax: max(1, (tapDamage * EnemyTuning.shieldTaps).round()),
+      ),
+    };
+    _special = s;
+    _enemyEvents.add(
+      EnemyEvent(EnemyEventKind.special, switch (move) {
+        BossMove.thornBloom => 'Thorn Bloom!',
+        BossMove.groundSlam => 'Ground Slam!',
+        BossMove.emberBreath => 'Ember Breath!',
+        BossMove.broodShield => 'Brood Shield!',
+      }),
+    );
+  }
+
+  /// A special's time is up without the player beating it.
+  void _specialRanOut(BossSpecial s) {
+    switch (s.move) {
+      case BossMove.thornBloom:
+        _endSpecial();
+      case BossMove.groundSlam:
+      case BossMove.emberBreath:
+        final mult = s.move == BossMove.groundSlam
+            ? EnemyTuning.slamMultiplier
+            : EnemyTuning.breathMultiplier;
+        final dmg = min(max(1, (monsterDamage * mult).round()), _hp);
+        _endSpecial();
+        _streak = 0;
+        final revived = _hurtHero(dmg);
+        _enemyEvents.add(
+          EnemyEvent(
+            EnemyEventKind.hurt,
+            s.move == BossMove.groundSlam ? 'SLAM -$dmg' : 'BURNED -$dmg',
+            amount: dmg,
+            revived: revived,
+          ),
+        );
+      case BossMove.broodShield:
+        final heal = min(
+          (_monsterMaxHp * EnemyTuning.shieldHeal).round(),
+          _monsterMaxHp - _monsterHp,
+        );
+        _monsterHp += heal;
+        _endSpecial();
+        _enemyEvents.add(
+          EnemyEvent(
+            EnemyEventKind.healed,
+            'Shield held: +$heal',
+            amount: heal,
+          ),
+        );
+    }
+  }
+
+  /// Ends the special. A countered one stuns the boss: its next normal
+  /// attack starts over.
+  void _endSpecial({String? countered}) {
+    _special = null;
+    _specialTimer = specialCooldown;
+    if (countered != null) {
+      _attackTimer = attackSeconds;
+      _enemyEvents.add(EnemyEvent(EnemyEventKind.countered, countered));
+    }
+  }
+
+  /// Special rules for a tap on the boss's body.
+  void _onTapSpecial() {
+    final s = _special;
+    if (s == null || !s.active) return;
+    switch (s.move) {
+      case BossMove.thornBloom:
+        final dmg = min(
+          max(1, (monsterDamage * EnemyTuning.thornShare).round()),
+          _hp,
+        );
+        _streak = 0;
+        final revived = _hurtHero(dmg);
+        _enemyEvents.add(
+          EnemyEvent(
+            EnemyEventKind.hurt,
+            'Thorns -$dmg',
+            amount: dmg,
+            revived: revived,
+          ),
+        );
+      case BossMove.groundSlam:
+        s.taps++;
+        if (s.taps >= s.tapsNeeded) _endSpecial(countered: 'Staggered!');
+      case BossMove.emberBreath:
+      case BossMove.broodShield:
+        break;
+    }
+  }
+
+  /// True while Ember Breath's weak spot can be tapped.
+  bool get weakSpotOpen =>
+      _special?.move == BossMove.emberBreath && !_isOver && !inShop;
+
+  /// The player tapped Ember Breath's weak spot: a big sure crit that
+  /// stops the breath.
+  TapResult tapWeakSpot() {
+    if (!weakSpotOpen) return TapResult.ignored;
+    _taps++;
+    final roll = rollDamage(forceCrit: true);
+    final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
+    _endSpecial(countered: 'Weak spot!');
+    _onCrit();
+    final hit = _hitMonster(damage);
+    if (_monsterHp > 0 || _trySplit()) {
+      return TapResult(damage: hit.landed, isCrit: true, killed: false);
+    }
+    final kill = _killMonster();
+    return TapResult(
+      damage: hit.landed,
+      isCrit: true,
+      killed: true,
+      gold: kill.gold,
+      shopOpened: kill.shopOpened,
+      companionFound: kill.found,
     );
   }
 }

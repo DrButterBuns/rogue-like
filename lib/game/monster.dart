@@ -4,7 +4,11 @@ import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flutter/painting.dart';
 
+import '../logic/enemies.dart';
+
 /// Placeholder monster: a blob drawn with shapes, no art files needed.
+/// Each [EnemyDef] gets its own color and a few features (shell, wings,
+/// leaf...), and boss specials show on the body (thorns, shield...).
 ///
 /// Tapping anywhere on it calls [onTapped] with the tap position (in game
 /// coordinates) so the game can spawn a damage number there.
@@ -13,8 +17,17 @@ class Monster extends PositionComponent with TapCallbacks {
 
   final void Function(Vector2 tapPosition) onTapped;
 
-  int _stage = 1;
-  bool _isBoss = false;
+  EnemyDef _enemy = EnemyCatalog.pebbleGrub;
+  EnemyDef get enemy => _enemy;
+
+  /// The boss special in progress (set by the game every frame).
+  BossSpecial? special;
+
+  /// Shell Beetle hits left before its shell cracks (set every frame).
+  int armorLeft = 0;
+
+  /// True once a Twin Slime has split (set every frame).
+  bool split = false;
   double _hitFlash = 0; // seconds of white flash left
   double _squash = 0; // 0..1, how squashed from the last hit
   double _spawn = 1; // 0..1, pop-in animation progress
@@ -30,12 +43,18 @@ class Monster extends PositionComponent with TapCallbacks {
   }
 
   /// Show the monster for a new stage (pops in).
-  void showStage(int stage, {required bool isBoss}) {
-    _stage = stage;
-    _isBoss = isBoss;
+  void showEnemy(EnemyDef enemy) {
+    _enemy = enemy;
+    special = null;
+    split = false;
     _spawn = 0;
     _hitFlash = 0;
     _squash = 0;
+  }
+
+  /// Pops the monster in again (a Twin Slime splitting).
+  void popIn() {
+    _spawn = 0;
   }
 
   /// Visual reaction to a tap.
@@ -65,11 +84,7 @@ class Monster extends PositionComponent with TapCallbacks {
     _lunge = max(0, _lunge - dt * 4);
   }
 
-  Color get _bodyColor {
-    if (_isBoss) return const Color(0xFFD32F2F);
-    final hue = (_stage * 47.0 + 120) % 360;
-    return HSVColor.fromAHSV(1, hue, 0.55, 0.85).toColor();
-  }
+  Color get _bodyColor => Color(_enemy.color);
 
   @override
   void render(Canvas canvas) {
@@ -85,7 +100,17 @@ class Monster extends PositionComponent with TapCallbacks {
     // Swells in the last quarter before a hit, then lunges forward.
     final swell = windup > 0.75 ? (windup - 0.75) * 0.3 : 0.0;
     final lunge = sin(_lunge * pi) * 0.18;
-    final grow = 1 + swell + lunge;
+    var grow = 1 + swell + lunge;
+    if (split) grow *= 0.75;
+    // Ground Slam: rises and shakes as the slam winds up.
+    final sp = special;
+    var shakeX = 0.0;
+    if (sp != null && sp.move == BossMove.groundSlam) {
+      canvas.translate(0, -h * 0.12 * sp.progress);
+      shakeX = sin(_time * 60) * w * 0.015 * sp.progress;
+      grow *= 1 + 0.08 * sp.progress;
+    }
+    canvas.translate(shakeX, 0);
     final sx = pop * grow * (1 + _squash * 0.12 + bob);
     final sy = pop * grow * (1 - _squash * 0.12 - bob);
     canvas.translate(0, lunge * h * 0.4);
@@ -108,8 +133,10 @@ class Monster extends PositionComponent with TapCallbacks {
       Paint()..color = const Color(0x55000000),
     );
 
-    // Horns for bosses.
-    if (_isBoss) {
+    _drawBehind(canvas, r);
+
+    // Horns for the Ember Wyrm.
+    if (_enemy == EnemyCatalog.emberWyrm) {
       final horn = Paint()..color = const Color(0xFFEEE0C0);
       for (final side in [-1.0, 1.0]) {
         final path = Path()
@@ -129,6 +156,8 @@ class Monster extends PositionComponent with TapCallbacks {
       r * 0.25,
       Paint()..color = const Color(0x33FFFFFF),
     );
+    if (!flashing) _drawFront(canvas, r);
+    _drawShield(canvas, r);
 
     // Eyes (squint when hit).
     final eyeY = -r * 0.15;
@@ -149,10 +178,25 @@ class Monster extends PositionComponent with TapCallbacks {
     // Mouth with teeth.
     final mouth = Rect.fromCenter(
       center: Offset(0, r * 0.35),
-      width: r * (_isBoss ? 0.9 : 0.6),
+      width: r * (_enemy.isBoss ? 0.9 : 0.6),
       height: r * 0.3,
     );
-    canvas.drawArc(mouth, 0, pi, true, dark);
+    final breathing =
+        special?.move == BossMove.emberBreath && (special?.active ?? false);
+    canvas.drawArc(
+      mouth,
+      0,
+      pi,
+      true,
+      breathing
+          ? (Paint()
+              ..color = Color.lerp(
+                const Color(0xFFFF6D00),
+                const Color(0xFFFFEB3B),
+                (sin(_time * 20) + 1) / 2,
+              )!)
+          : dark,
+    );
     final tooth = Paint()..color = const Color(0xFFFFFFFF);
     for (final side in [-1.0, 1.0]) {
       final x = side * mouth.width * 0.25;
@@ -165,5 +209,249 @@ class Monster extends PositionComponent with TapCallbacks {
     }
 
     canvas.restore();
+  }
+
+  /// Features drawn behind the body (wings, thorns, ears).
+  void _drawBehind(Canvas canvas, double r) {
+    final sp = special;
+    switch (_enemy.id) {
+      case 'needle_wasp':
+      case 'hive_mother':
+        final flap = sin(_time * 30) * 0.25;
+        final wing = Paint()..color = const Color(0x88E1F5FE);
+        for (final side in [-1.0, 1.0]) {
+          canvas.save();
+          canvas.translate(side * r * 0.7, -r * 0.6);
+          canvas.rotate(side * (0.5 + flap));
+          canvas.drawOval(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: r * 0.9,
+              height: r * 0.45,
+            ),
+            wing,
+          );
+          canvas.restore();
+        }
+      case 'pocket_rat':
+        final ear = Paint()..color = _bodyColor;
+        final inner = Paint()..color = const Color(0xFFF8BBD0);
+        for (final side in [-1.0, 1.0]) {
+          final c = Offset(side * r * 0.62, -r * 0.78);
+          canvas.drawCircle(c, r * 0.3, ear);
+          canvas.drawCircle(c, r * 0.18, inner);
+        }
+      case 'bramble_knight':
+        // Thorns: short normally, long when the bloom is up.
+        final out = sp == null
+            ? 0.12
+            : sp.warning
+            ? 0.12 +
+                  0.15 *
+                      (1 -
+                          (sp.timeLeft - sp.activeSeconds) /
+                              max(0.01, sp.warnSeconds))
+            : 0.45;
+        final thorn = Paint()
+          ..color = sp != null && sp.active
+              ? const Color(0xFFC5E1A5)
+              : const Color(0xFF33691E);
+        const n = 14;
+        for (var i = 0; i < n; i++) {
+          final a = i * 2 * pi / n + 0.2;
+          final dir = Offset(cos(a), sin(a));
+          final side = Offset(-dir.dy, dir.dx) * (r * 0.09);
+          final base = dir * (r * 0.92);
+          final tip = dir * (r * (1 + out));
+          canvas.drawPath(
+            Path()
+              ..moveTo(base.dx + side.dx, base.dy + side.dy)
+              ..lineTo(tip.dx, tip.dy)
+              ..lineTo(base.dx - side.dx, base.dy - side.dy)
+              ..close(),
+            thorn,
+          );
+        }
+    }
+  }
+
+  /// Features drawn on top of the body (shell, leaf, stripes, cracks).
+  void _drawFront(Canvas canvas, double r) {
+    final dark = Paint()..color = const Color(0x44000000);
+    switch (_enemy.id) {
+      case 'pebble_grub':
+        // A pebble helmet.
+        canvas.drawArc(
+          Rect.fromCenter(
+            center: Offset(0, -r * 0.55),
+            width: r * 1.3,
+            height: r * 0.9,
+          ),
+          pi,
+          pi,
+          true,
+          Paint()..color = const Color(0xFF9E9E9E),
+        );
+      case 'shell_beetle':
+        final shell = Paint()..color = const Color(0xFF2E4A66);
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset.zero, radius: r * 1.02),
+          pi * 1.05,
+          pi * 0.9,
+          true,
+          shell,
+        );
+        final line = Paint()
+          ..color = const Color(0xFF90CAF9)
+          ..strokeWidth = r * 0.04
+          ..style = PaintingStyle.stroke;
+        canvas.drawLine(Offset(0, -r), Offset(0, -r * 0.1), line);
+        if (armorLeft <= 0) {
+          // Cracked shell.
+          final crack = Paint()
+            ..color = const Color(0xFF111111)
+            ..strokeWidth = r * 0.05
+            ..style = PaintingStyle.stroke;
+          canvas.drawPath(
+            Path()
+              ..moveTo(-r * 0.5, -r * 0.8)
+              ..lineTo(-r * 0.3, -r * 0.5)
+              ..lineTo(-r * 0.45, -r * 0.3)
+              ..moveTo(r * 0.55, -r * 0.7)
+              ..lineTo(r * 0.35, -r * 0.45),
+            crack,
+          );
+        }
+      case 'needle_wasp':
+        for (final y in [0.15, 0.55]) {
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: Offset(0, r * y + r * 0.2),
+              width: r * 1.7,
+              height: r * 0.16,
+            ),
+            dark,
+          );
+        }
+        canvas.drawPath(
+          Path()
+            ..moveTo(-r * 0.1, r * 0.95)
+            ..lineTo(r * 0.1, r * 0.95)
+            ..lineTo(0, r * 1.3)
+            ..close(),
+          Paint()..color = const Color(0xFF212121),
+        );
+      case 'moss_mender':
+        canvas.save();
+        canvas.translate(r * 0.1, -r * 1.0);
+        canvas.rotate(-0.5);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: r * 0.35,
+            height: r * 0.7,
+          ),
+          Paint()..color = const Color(0xFF2E7D32),
+        );
+        canvas.restore();
+        final fuzz = Paint()..color = const Color(0x33FFFFFF);
+        for (var i = 0; i < 8; i++) {
+          final a = i * 0.8;
+          canvas.drawCircle(
+            Offset(cos(a) * r * 0.7, sin(a) * r * 0.7),
+            r * 0.07,
+            fuzz,
+          );
+        }
+      case 'twin_slime':
+        final core = Paint()..color = const Color(0x66FFFFFF);
+        canvas.drawCircle(Offset(-r * 0.3, r * 0.6), r * 0.14, core);
+        if (!split) {
+          canvas.drawCircle(Offset(r * 0.3, r * 0.6), r * 0.14, core);
+        }
+      case 'pocket_rat':
+        final sack = Offset(r * 0.85, r * 0.55);
+        canvas.drawCircle(
+          sack,
+          r * 0.32,
+          Paint()..color = const Color(0xFF795548),
+        );
+        canvas.drawCircle(
+          sack,
+          r * 0.14,
+          Paint()..color = const Color(0xFFFFCA28),
+        );
+      case 'stone_colossus':
+        final crack = Paint()
+          ..color = const Color(0x88000000)
+          ..strokeWidth = r * 0.04
+          ..style = PaintingStyle.stroke;
+        canvas.drawPath(
+          Path()
+            ..moveTo(-r * 0.7, -r * 0.5)
+            ..lineTo(-r * 0.45, -r * 0.6)
+            ..lineTo(-r * 0.3, -r * 0.85)
+            ..moveTo(r * 0.75, r * 0.1)
+            ..lineTo(r * 0.5, r * 0.3)
+            ..lineTo(r * 0.6, r * 0.55),
+          crack,
+        );
+      case 'ember_wyrm':
+        final glow = Paint()..color = const Color(0x99FFAB40);
+        for (var i = 0; i < 6; i++) {
+          final a = i * 1.1 + 0.4;
+          canvas.drawCircle(
+            Offset(cos(a) * r * 0.65, sin(a) * r * 0.55 + r * 0.1),
+            r * 0.06,
+            glow,
+          );
+        }
+      case 'hive_mother':
+        final crown = Paint()..color = const Color(0xFFFFD54F);
+        canvas.drawPath(
+          Path()
+            ..moveTo(-r * 0.4, -r * 0.85)
+            ..lineTo(-r * 0.4, -r * 1.2)
+            ..lineTo(-r * 0.2, -r * 1.0)
+            ..lineTo(0, -r * 1.3)
+            ..lineTo(r * 0.2, -r * 1.0)
+            ..lineTo(r * 0.4, -r * 1.2)
+            ..lineTo(r * 0.4, -r * 0.85)
+            ..close(),
+          crown,
+        );
+        for (final y in [0.35, 0.65]) {
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: Offset(0, r * y),
+              width: r * 1.5,
+              height: r * 0.12,
+            ),
+            dark,
+          );
+        }
+    }
+  }
+
+  /// Brood Shield: a wax bubble around the boss.
+  void _drawShield(Canvas canvas, double r) {
+    final sp = special;
+    if (sp != null && sp.move == BossMove.broodShield && sp.shieldHp > 0) {
+      final share = sp.shieldHp / max(1, sp.shieldMax);
+      canvas.drawCircle(
+        Offset.zero,
+        r * 1.25,
+        Paint()
+          ..color = Color.fromARGB((60 + 80 * share).round(), 79, 195, 247),
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        r * 1.25,
+        Paint()
+          ..color = const Color(0xFFB3E5FC)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.05,
+      );
+    }
   }
 }
