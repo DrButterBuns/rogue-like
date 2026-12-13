@@ -2,11 +2,19 @@ import 'package:flame/components.dart';
 import 'package:flame/text.dart';
 import 'package:flutter/painting.dart';
 
-/// "+15 gold" that rises from a killed monster and fades out.
+/// "+1.2" Shards (banked dust, 0.27.0: was gold) that rise from a killed
+/// monster and fade out.
+/// [dust] as Shards for the screen: "0.3", "2".
+String shardText(int dust) {
+  final v = dust / 10;
+  return v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+}
+
 class GoldPopup extends PositionComponent {
   GoldPopup({required this.gold, required super.position})
     : super(anchor: Anchor.center, priority: 11);
 
+  /// Shard dust (10 dust = 1 Shard).
   final int gold;
 
   static const _lifetime = 1.1;
@@ -30,7 +38,7 @@ class GoldPopup extends PositionComponent {
       style: TextStyle(
         fontSize: 30,
         fontWeight: FontWeight.w900,
-        color: const Color(0xFFFFCA28).withValues(alpha: opacity),
+        color: const Color(0xFF7FE3FF).withValues(alpha: opacity),
         shadows: [
           Shadow(
             color: const Color(0xFF000000).withValues(alpha: opacity * 0.8),
@@ -39,6 +47,11 @@ class GoldPopup extends PositionComponent {
           ),
         ],
       ),
-    ).render(canvas, '+$gold gold', Vector2.zero(), anchor: Anchor.center);
+    ).render(
+      canvas,
+      '+${shardText(gold)} Shards',
+      Vector2.zero(),
+      anchor: Anchor.center,
+    );
   }
 }

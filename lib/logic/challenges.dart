@@ -19,13 +19,9 @@ enum ChallengeModifier {
   brutal('Brutal', 'Monsters hit 30% harder.'),
   armored('Armored', 'Monsters have 40% more HP.'),
   tyrant('Tyrant', 'The boss has double HP.'),
-  leanPurse('Lean Purse', 'Monsters drop half the gold.'),
+  leanPurse('Lean Haul', 'No upgrade pick at the start.'),
   fragile('Fragile', 'You have 30% less max HP.'),
-  noRest(
-    'No Rest',
-    'No rest stops: levels 5, 15 and 25 are fights. Shops open only after '
-        'bosses.',
-  ),
+  noRest('No Rest', 'No rest stops: levels 5, 15 and 25 are fights.'),
   alone('Alone', 'Only your lead companion comes along.'),
   heavyArms('Heavy Arms', 'Your auto attack is 50% slower.'),
   dullBlades(
@@ -48,9 +44,9 @@ enum ChallengeModifier {
     ),
     armored => balance.copyWith(monsterHpScale: balance.monsterHpScale * 1.4),
     tyrant => balance.copyWith(bossHpMultiplier: balance.bossHpMultiplier * 2),
-    leanPurse => balance.copyWith(baseGold: balance.baseGold * 0.5),
+    leanPurse => balance.copyWith(startPicks: 0),
     fragile => balance.copyWith(playerBaseHp: balance.playerBaseHp * 0.7),
-    noRest => balance.copyWith(surpriseEvery: 0, shopEvery: balance.bossEvery),
+    noRest => balance.copyWith(surpriseEvery: 0),
     alone => balance,
     heavyArms => balance.copyWith(
       autoAttackSeconds: balance.autoAttackSeconds * 1.5,
@@ -119,14 +115,14 @@ class ChallengeDef {
 
   /// The rules for a run of this challenge.
   Balance get balance {
-    var b = Balance.standard.copyWith(
+    var b = Balance.road.copyWith(
       stageGrowthScale: levelGrowth,
       monsterHpScale: pow(
-        Balance.standard.hpGrowthPerStage,
+        Balance.road.hpGrowthPerStage,
         stageOffset,
       ).toDouble(),
       monsterDamageScale: pow(
-        Balance.standard.monsterDamageGrowthPerStage,
+        Balance.road.monsterDamageGrowthPerStage,
         stageOffset,
       ).toDouble(),
     );
@@ -173,7 +169,7 @@ class StarMilestone {
 }
 
 class ChallengeCatalog {
-  /// Stage offset of each challenge (refitted in 0.25.0 for engines). Fitted with the pacing
+  /// Stage offset of each challenge (refitted in 0.27.0 for Worlds). Fitted with the pacing
   /// simulator (tool/fit_road.dart) so a model player who plays 45 minutes
   /// a day first beats challenge n around day [targetDays][n - 1]: three
   /// on day 1, ten in the first week and a half, the last one after about
@@ -181,25 +177,25 @@ class ChallengeCatalog {
   /// challenge with harsh twists (No Rest, Alone).
   static const offsets = [
     0,
-    1,
-    3,
-    4,
+    6,
     5,
+    4,
     9,
-    9,
-    10,
-    13,
-    11,
+    16,
     17,
-    16,
-    16,
-    19,
-    19,
-    21,
-    21,
-    21,
-    24,
-    21,
+    20,
+    29,
+    23,
+    27,
+    33,
+    31,
+    29,
+    31,
+    32,
+    30,
+    29,
+    30,
+    29,
   ];
 
   /// The day a 45-minute-a-day model player should first beat each

@@ -107,8 +107,7 @@ class ArmorDef {
     if (healOnKill > 0) 'Heal ${_pct(healOnKill)} max HP per kill',
     if (autoAttackSpeed > 0) 'Auto attacks ${_pct(autoAttackSpeed)} faster',
     if (attackSlow > 0) 'Monsters attack ${_pct(attackSlow)} slower',
-    if (goldBonus > 0) '+${_pct(goldBonus)} gold from kills',
-    if (startingGold > 0) 'Start runs with $startingGold gold',
+    if (goldBonus > 0) 'Kills pay +${_pct(goldBonus)} Shards',
     if (revives > 0) 'Once per run, get back up at 50% HP',
   ];
 
@@ -283,7 +282,7 @@ class ArmorCatalog {
       attackSlow: 0.22,
       goldBonus: 0.15,
     ),
-    // Charms: gold, and the only revive.
+    // Charms: greed (more Shards from kills), and the only revive.
     ArmorDef(
       id: 'copper_coin',
       name: 'Copper Coin',
@@ -303,16 +302,14 @@ class ArmorCatalog {
       name: "Merchant's Ring",
       slot: ArmorSlot.charm,
       rarity: ArmorRarity.rare,
-      goldBonus: 0.30,
-      startingGold: 50,
+      goldBonus: 0.40,
     ),
     ArmorDef(
       id: 'gilded_idol',
       name: 'Gilded Idol',
       slot: ArmorSlot.charm,
       rarity: ArmorRarity.epic,
-      goldBonus: 0.45,
-      startingGold: 100,
+      goldBonus: 0.60,
     ),
     ArmorDef(
       id: 'phoenix_feather',

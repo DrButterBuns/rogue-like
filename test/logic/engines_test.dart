@@ -20,7 +20,6 @@ const quiet = Balance(
   damageSpread: 0,
   critChance: 0,
   monsterAttackSeconds: 1000,
-  shopEvery: 0,
   spotlightEvery: 0,
   autoAttackSeconds: 0,
   enrageAfterSeconds: 0,
@@ -104,7 +103,6 @@ void main() {
         damageSpread: 0,
         critChance: 0,
         monsterAttackSeconds: 1000,
-        shopEvery: 0,
         spotlightEvery: 0,
         autoAttackSeconds: 2,
       );
@@ -132,7 +130,6 @@ void main() {
       damageSpread: 0,
       critChance: 0,
       monsterAttackSeconds: 1000,
-      shopEvery: 0,
       spotlightEvery: 0,
       autoAttackSeconds: 2,
     );
@@ -293,7 +290,6 @@ void main() {
         critChance: 0,
         monsterAttackSeconds: 1,
         monsterDamageScale: 0,
-        shopEvery: 0,
         spotlightEvery: 0,
         autoAttackSeconds: 0,
         enrageAfterSeconds: 0,
@@ -312,10 +308,10 @@ void main() {
   group('Spotlights', () {
     test('a goblin pays gold', () {
       final r = run()..showSpotlight(SpotlightKind.goblin);
-      final gold = r.gold;
+      final gold = r.dust;
       final res = r.tapSpotlight()!;
       expect(res.gold, r.goblinGold);
-      expect(r.gold, gold + r.goblinGold);
+      expect(r.dust, gold + r.goblinGold);
       expect(r.spotlight, isNull);
       expect(r.spotlightsTapped, 1);
     });
@@ -348,7 +344,6 @@ void main() {
           monsterAttackSeconds: 1000,
           bossEvery: 0,
           surpriseEvery: 0,
-          shopEvery: 0,
           autoAttackSeconds: 0,
           spotlightEvery: 10,
         ),

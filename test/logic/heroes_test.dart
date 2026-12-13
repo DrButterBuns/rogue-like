@@ -25,7 +25,6 @@ const plain = Balance(
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
   monsterAttackSeconds: 1,
-  shopEvery: 0,
   enemyTraits: false,
 );
 
@@ -86,11 +85,11 @@ void main() {
     });
 
     test('heroes unlock by best stage; picks are saved', () {
-      final meta = MetaProgress(bestStage: 9);
+      final meta = MetaProgress(bestStage: 19);
       expect(meta.heroUnlocked(HeroCatalog.ranger), isFalse);
       expect(meta.selectHero(HeroCatalog.ranger), isFalse);
       expect(meta.skillState(SkillCatalog.steadyAim), SkillState.heroLocked);
-      meta.bestStage = 10;
+      meta.bestStage = 20;
       expect(meta.selectHero(HeroCatalog.ranger), isTrue);
       final loaded = MetaProgress.fromJson(meta.toJson());
       expect(loaded.hero, HeroCatalog.ranger);
@@ -101,7 +100,7 @@ void main() {
     });
 
     test('only the picked hero tree counts; respec is per hero', () {
-      final meta = MetaProgress(shards: 1000, bestStage: 30);
+      final meta = MetaProgress(shards: 1000, bestStage: 100);
       expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
       expect(meta.buySkill(SkillCatalog.heavyHands), isTrue);
       expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));

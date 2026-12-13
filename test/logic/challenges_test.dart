@@ -67,7 +67,7 @@ void main() {
         expect(
           c.balance.monsterHpForStage(l),
           closeTo(
-            Balance.standard
+            Balance.road
                 .copyWith(bossEvery: 0)
                 .monsterHpForStage(1 + (l - 1) ~/ 3),
             1,
@@ -149,7 +149,7 @@ void main() {
     });
 
     test('modifiers change the rules', () {
-      final b = Balance.standard;
+      const b = Balance.road;
       expect(
         ChallengeModifier.swift.apply(b).monsterAttackSeconds,
         lessThan(b.monsterAttackSeconds),
@@ -170,12 +170,10 @@ void main() {
         ChallengeModifier.tyrant.apply(b).monsterHpForStage(9),
         b.monsterHpForStage(9),
       );
-      expect(ChallengeModifier.leanPurse.apply(b).goldForStage(1), 5);
+      expect(ChallengeModifier.leanPurse.apply(b).startPicks, 0);
       expect(ChallengeModifier.fragile.apply(b).playerBaseHp, 70);
       expect(ChallengeModifier.noRest.apply(b).isSurpriseStage(5), isFalse);
       expect(ChallengeModifier.noRest.apply(b).isSurpriseStage(15), isFalse);
-      expect(ChallengeModifier.noRest.apply(b).shopAfterStage(5), isFalse);
-      expect(ChallengeModifier.noRest.apply(b).shopAfterStage(10), isTrue);
       expect(ChallengeModifier.heavyArms.apply(b).autoAttackSeconds, 3.0);
       expect(ChallengeModifier.dullBlades.apply(b).critChance, 0);
       expect(all[6].allowsCompanion, isFalse);
@@ -241,14 +239,14 @@ void main() {
       expect(run.fightSeconds, greaterThan(0));
     });
 
-    test('fight time skips the shop', () {
+    test('fight time skips the upgrade pick', () {
       final run = Run(
         balance: all.first.balance,
         meta: strong,
-        finalStage: 10,
+        finalStage: ChallengeDef.levels,
         random: Random(3),
       );
-      while (!run.inShop) {
+      while (!run.inShop && !run.isOver) {
         run.tap();
       }
       final before = run.fightSeconds;

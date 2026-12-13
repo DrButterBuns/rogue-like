@@ -1,21 +1,16 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/run.dart';
 
-/// Rerolls the open shop until upgrade [card] is on offer, then buys it.
-/// Returns what the buy returned. Cards the shop doesn't sell (the old
-/// deck cards in legacy_cards.dart) are given for free instead.
+/// Gives the run upgrade [card]. Takes it from the open pick if it is on
+/// offer there (which uses up that pick); otherwise grants it for free.
+/// Upgrade picks are free and random since 0.27.0, so tests no longer
+/// reroll a shop to find a card.
 bool buyCard(Run run, CardDef card) {
-  if (!CardCatalog.basics.contains(card)) {
-    run.grantCard(card);
-    return true;
+  final shop = run.shop;
+  if (shop != null) {
+    final i = shop.offers.indexWhere((o) => o.card == card);
+    if (i >= 0) return run.buy(i);
   }
-  final shop = run.shop!;
-  var guard = 0;
-  while (!shop.offers.any((o) => o.card == card && !o.sold)) {
-    if (!run.reroll()) fail('ran out of gold rerolling for ${card.id}');
-    if (++guard > 500) fail('never offered ${card.id}');
-  }
-  final i = shop.offers.indexWhere((o) => o.card == card && !o.sold);
-  return run.buy(i);
+  run.grantCard(card);
+  return true;
 }

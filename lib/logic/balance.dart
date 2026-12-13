@@ -7,41 +7,39 @@ import 'dart:math';
 class Balance {
   const Balance({
     this.baseMonsterHp = 45,
-    this.hpGrowthPerStage = 1.21,
-    this.bossEvery = 10,
-    this.surpriseEvery = 10,
-    this.surpriseOffset = 5,
+    this.hpGrowthPerStage = 1.035,
+    this.bossEvery = 20,
+    this.surpriseEvery = 20,
+    this.surpriseOffset = 10,
+    this.worldLength = 100,
+    this.laterHpGrowthPerStage = 1.0187,
+    this.worldHpStep = 2.0,
+    this.worldStartDrop = 2.5,
+    this.laterDamageGrowthPerStage = 1.006,
+    this.worldDamageStep = 1.4,
+    this.worldStartDamageDrop = 1.3,
+    this.startPicks = 1,
+    this.pickOffers = 3,
     this.bossHpMultiplier = 2.0,
     this.baseTapDamage = 5,
     this.damageSpread = 0.2,
     this.critChance = 0.1,
     this.critMultiplier = 2.0,
     this.baseGold = 10,
-    this.goldGrowthPerStage = 1.0,
+    this.goldGrowthPerStage = 1.01,
+    this.worldPayStep = 0.75,
     this.bossGoldMultiplier = 3,
-    this.shopEvery = 0,
-    this.basicOfferCount = 4,
-    this.basicBasePrice = 12,
-    this.basicPriceGrowth = 1.16,
     this.autoAttackSeconds = 2,
     this.autoAttackDamage = 2,
     this.maxAutoAttackSpeed = 3.0,
-    this.shopOfferCount = 3,
-    this.priceGrowthPerShop = 0.06,
-    this.rerollBaseCost = 8,
-    this.rerollCostStep = 4,
-    this.cardSlots = 6,
-    this.sellFraction = 0.5,
-    this.savingsPerTenGold = 1,
-    this.savingsCap = 10,
     this.playerBaseHp = 100,
     this.baseMonsterDamage = 6,
-    this.monsterDamageGrowthPerStage = 1.08,
+    this.monsterDamageGrowthPerStage = 1.0133,
     this.bossDamageMultiplier = 1.5,
     this.monsterAttackSeconds = 3,
     this.bossAttackSeconds = 3,
-    this.shopHealFraction = 0.35,
-    this.bossHealFraction = 0.35,
+    this.shopHealFraction = 0.5,
+    this.bossHealFraction = 1.0,
     this.secondWindHealFraction = 0.5,
     this.maxDamageReduction = 0.5,
     this.maxAttackSlow = 0.5,
@@ -122,23 +120,50 @@ class Balance {
   /// since 0.24.0, was 1.18).
   final double hpGrowthPerStage;
 
-  /// Every Nth stage is a boss stage.
+  /// Every Nth stage is a boss stage (20 since 0.27.0: a checkpoint).
   final int bossEvery;
 
-  /// Stages where `stage % surpriseEvery == surpriseOffset` are surprise
-  /// rounds (5, 15, 25...): clearing one gives a random reward.
+  // ---- Worlds (0.27.0) ----
+  // Endless is a chain of [worldLength]-stage Worlds. Monsters grow by
+  // [hpGrowthPerStage] a stage through World 1, which a new player clears
+  // in about a week while the meta grows fast. Every later World starts
+  // [worldStartDrop] times weaker than the World before it ended (the run
+  // upgrades reset) and ends [worldHpStep] times tougher than it, so each
+  // World is about one more week of meta growth. Damage works the same
+  // way with its own numbers.
+
+  /// Stages in a World. 0 = no Worlds (Challenge Road: plain growth).
+  final int worldLength;
+
+  /// Monster HP growth per stage inside World 2 and later.
+  final double laterHpGrowthPerStage;
+
+  /// The end of each World is this much tougher than the end of the last.
+  final double worldHpStep;
+
+  /// Stage 1 of a World after the first is this much easier than the stage
+  /// the last World ended on (before [worldHpStep]).
+  final double worldStartDrop;
+
+  /// Monster damage growth per stage inside World 2 and later.
+  final double laterDamageGrowthPerStage;
+
+  /// Like [worldHpStep], for monster damage.
+  final double worldDamageStep;
+
+  /// Like [worldStartDrop], for monster damage.
+  final double worldStartDamageDrop;
+
+  /// Upgrade picks at the start of a World (and of a Road level).
+  final int startPicks;
+
+  /// Upgrades offered at every pick.
+  final int pickOffers;
+
+  /// Stages where `stage % surpriseEvery == surpriseOffset` are rest stops
+  /// (10, 30, 50, 70, 90 since 0.27.0): no fight, a heal and a surprise.
   final int surpriseEvery;
   final int surpriseOffset;
-
-  /// Basic cards (no slot limit) for sale at every shop.
-  final int basicOfferCount;
-
-  /// Price of the first basic card of a run...
-  final int basicBasePrice;
-
-  /// ...multiplied by this for every basic card already owned, so they
-  /// can't be bought forever.
-  final double basicPriceGrowth;
 
   /// Seconds between the hero's own attacks (on top of tapping). 0 turns
   /// auto attacks off (some tests do).
@@ -166,47 +191,21 @@ class Balance {
   /// Damage multiplier on a critical hit.
   final double critMultiplier;
 
-  /// Gold for killing the stage 1 monster.
+  /// Shard dust for killing the stage 1 monster ([dustPerShard] dust = 1
+  /// Shard). Gold until 0.27.0, when gold left the game; the name stays.
   final double baseGold;
 
-  /// Gold per kill is multiplied by this every stage. 1.0 = every monster
-  /// pays the same, so gold never snowballs and the shop stays a choice
-  /// (0.9.0 economy rework; it used to be 1.10).
+  /// Dust per kill is multiplied by this every stage, so deeper stages pay
+  /// more inside a World (1.01: x2.7 from its first stage to its last), so
+  /// a run stuck near its checkpoint still pays well.
   final double goldGrowthPerStage;
 
-  /// Bosses drop this many times the normal gold.
+  /// Every World after the first pays this much more dust per kill (0.5:
+  /// World 2 pays x1.5, World 3 x2...).
+  final double worldPayStep;
+
+  /// Bosses drop this many times the normal dust.
   final double bossGoldMultiplier;
-
-  /// An extra shop opens after every stage that is a multiple of this, on
-  /// top of the shop at each rest stop. 0 (the default since 0.26.0) = shops
-  /// only at rest stops, none after bosses. Challenges with no rest stops
-  /// set it to [bossEvery].
-  final int shopEvery;
-
-  /// Cards offered per shop visit.
-  final int shopOfferCount;
-
-  /// Card price = rarity base x (1 + this x (shop number - 1)).
-  final double priceGrowthPerShop;
-
-  /// Cost of the first reroll in a shop.
-  final int rerollBaseCost;
-
-  /// Each further reroll in the same shop costs this much more.
-  final int rerollCostStep;
-
-  /// Most run cards the hero can hold. Buying past this needs a sale first.
-  final int cardSlots;
-
-  /// Selling a card pays back this share of what it cost.
-  final double sellFraction;
-
-  /// Savings: when a shop opens, the hero earns this much gold for every
-  /// full 10 gold they carry in...
-  final int savingsPerTenGold;
-
-  /// ...but never more than this per shop.
-  final int savingsCap;
 
   /// The hero's max HP before armor and cards.
   final double playerBaseHp;
@@ -228,8 +227,8 @@ class Balance {
   /// Seconds between boss attacks.
   final double bossAttackSeconds;
 
-  /// Share of max HP healed when a shop opens (vault: Special Rooms, the
-  /// shop "plus maybe a heal").
+  /// Share of max HP healed at a rest stop (0.27.0: shops left rest stops,
+  /// the heal stayed; the name stays for old tests).
   final double shopHealFraction;
 
   /// Share of max HP healed after a boss when no shop opens there (0.26.0:
@@ -260,6 +259,24 @@ class Balance {
 
   static const standard = Balance();
 
+  /// Challenge Road's rules (0.27.0): the old endless curve, no Worlds,
+  /// a boss every 10 levels and rest stops on 5, 15 and 25.
+  static const road = Balance(
+    hpGrowthPerStage: 1.21,
+    monsterDamageGrowthPerStage: 1.08,
+    bossEvery: 10,
+    surpriseEvery: 10,
+    surpriseOffset: 5,
+    worldLength: 0,
+  );
+
+  /// Shard dust: kills and Gold cards bank dust during a run (the old gold
+  /// numbers), and every this much dust pays 1 Shard when the run ends.
+  static const dustPerShard = 10;
+
+  /// The Elite boss that ends a World has this much more HP.
+  static const eliteHpMultiplier = 1.2;
+
   /// A copy with some numbers changed (challenge modifiers).
   Balance copyWith({
     double? baseMonsterHp,
@@ -267,6 +284,15 @@ class Balance {
     int? bossEvery,
     int? surpriseEvery,
     int? surpriseOffset,
+    int? worldLength,
+    double? laterHpGrowthPerStage,
+    double? worldHpStep,
+    double? worldStartDrop,
+    double? laterDamageGrowthPerStage,
+    double? worldDamageStep,
+    double? worldStartDamageDrop,
+    int? startPicks,
+    int? pickOffers,
     double? bossHpMultiplier,
     double? baseTapDamage,
     double? damageSpread,
@@ -274,22 +300,11 @@ class Balance {
     double? critMultiplier,
     double? baseGold,
     double? goldGrowthPerStage,
+    double? worldPayStep,
     double? bossGoldMultiplier,
-    int? shopEvery,
-    int? basicOfferCount,
-    int? basicBasePrice,
-    double? basicPriceGrowth,
     double? autoAttackSeconds,
     double? autoAttackDamage,
     double? maxAutoAttackSpeed,
-    int? shopOfferCount,
-    double? priceGrowthPerShop,
-    int? rerollBaseCost,
-    int? rerollCostStep,
-    int? cardSlots,
-    double? sellFraction,
-    int? savingsPerTenGold,
-    int? savingsCap,
     double? playerBaseHp,
     double? baseMonsterDamage,
     double? monsterDamageGrowthPerStage,
@@ -321,6 +336,16 @@ class Balance {
     bossEvery: bossEvery ?? this.bossEvery,
     surpriseEvery: surpriseEvery ?? this.surpriseEvery,
     surpriseOffset: surpriseOffset ?? this.surpriseOffset,
+    worldLength: worldLength ?? this.worldLength,
+    laterHpGrowthPerStage: laterHpGrowthPerStage ?? this.laterHpGrowthPerStage,
+    worldHpStep: worldHpStep ?? this.worldHpStep,
+    worldStartDrop: worldStartDrop ?? this.worldStartDrop,
+    laterDamageGrowthPerStage:
+        laterDamageGrowthPerStage ?? this.laterDamageGrowthPerStage,
+    worldDamageStep: worldDamageStep ?? this.worldDamageStep,
+    worldStartDamageDrop: worldStartDamageDrop ?? this.worldStartDamageDrop,
+    startPicks: startPicks ?? this.startPicks,
+    pickOffers: pickOffers ?? this.pickOffers,
     bossHpMultiplier: bossHpMultiplier ?? this.bossHpMultiplier,
     baseTapDamage: baseTapDamage ?? this.baseTapDamage,
     damageSpread: damageSpread ?? this.damageSpread,
@@ -328,22 +353,11 @@ class Balance {
     critMultiplier: critMultiplier ?? this.critMultiplier,
     baseGold: baseGold ?? this.baseGold,
     goldGrowthPerStage: goldGrowthPerStage ?? this.goldGrowthPerStage,
+    worldPayStep: worldPayStep ?? this.worldPayStep,
     bossGoldMultiplier: bossGoldMultiplier ?? this.bossGoldMultiplier,
-    shopEvery: shopEvery ?? this.shopEvery,
-    basicOfferCount: basicOfferCount ?? this.basicOfferCount,
-    basicBasePrice: basicBasePrice ?? this.basicBasePrice,
-    basicPriceGrowth: basicPriceGrowth ?? this.basicPriceGrowth,
     autoAttackSeconds: autoAttackSeconds ?? this.autoAttackSeconds,
     autoAttackDamage: autoAttackDamage ?? this.autoAttackDamage,
     maxAutoAttackSpeed: maxAutoAttackSpeed ?? this.maxAutoAttackSpeed,
-    shopOfferCount: shopOfferCount ?? this.shopOfferCount,
-    priceGrowthPerShop: priceGrowthPerShop ?? this.priceGrowthPerShop,
-    rerollBaseCost: rerollBaseCost ?? this.rerollBaseCost,
-    rerollCostStep: rerollCostStep ?? this.rerollCostStep,
-    cardSlots: cardSlots ?? this.cardSlots,
-    sellFraction: sellFraction ?? this.sellFraction,
-    savingsPerTenGold: savingsPerTenGold ?? this.savingsPerTenGold,
-    savingsCap: savingsCap ?? this.savingsCap,
     playerBaseHp: playerBaseHp ?? this.playerBaseHp,
     baseMonsterDamage: baseMonsterDamage ?? this.baseMonsterDamage,
     monsterDamageGrowthPerStage:
@@ -388,60 +402,84 @@ class Balance {
       !isBossStage(stage);
 
   /// Price of a basic card when [owned] basic cards are already owned.
-  int basicPrice(int owned) =>
-      (basicBasePrice * pow(basicPriceGrowth, owned)).round();
 
   /// Max HP of the monster on [stage] (stages start at 1).
   int monsterHpForStage(int stage) {
     assert(stage >= 1);
     var hp =
         baseMonsterHp *
-        pow(hpGrowthPerStage, (stage - 1) * stageGrowthScale).toDouble();
+        _growth(
+          stage,
+          hpGrowthPerStage,
+          laterHpGrowthPerStage,
+          worldHpStep,
+          worldStartDrop,
+        );
     if (isBossStage(stage)) hp *= bossHpMultiplier;
     return (hp * monsterHpScale).round();
   }
 
-  /// Gold dropped by the monster on [stage], before card bonuses.
+  /// The World [stage] is in (0 = World 1). Always 0 without Worlds.
+  int worldOf(int stage) => worldLength <= 0 ? 0 : (stage - 1) ~/ worldLength;
+
+  /// First stage of the World [stage] is in.
+  int worldStart(int stage) =>
+      worldLength <= 0 ? 1 : worldOf(stage) * worldLength + 1;
+
+  /// True on the boss that ends a World (100, 200...).
+  bool isWorldBoss(int stage) => worldLength > 0 && stage % worldLength == 0;
+
+  /// Bosses already behind a run that starts on [stage] in its World (the
+  /// restart draft gets one pick for each, plus [startPicks]).
+  int bossesBefore(int stage) =>
+      bossEvery <= 0 ? 0 : (stage - worldStart(stage)) ~/ bossEvery;
+
+  /// Growth of a monster stat on [stage] against stage 1.
+  double _growth(
+    int stage,
+    double first,
+    double later,
+    double step,
+    double drop,
+  ) {
+    if (worldLength <= 0) {
+      return pow(first, (stage - 1) * stageGrowthScale).toDouble();
+    }
+    final w = worldOf(stage);
+    final pos = (stage - 1) % worldLength;
+    if (w == 0) return pow(first, pos).toDouble();
+    final firstEnd = pow(first, worldLength - 1).toDouble();
+    final start = firstEnd * pow(step, w - 1) / drop;
+    return start * pow(later, pos).toDouble();
+  }
+
+  /// Shard dust for a kill on [stage] (0.27.0: was gold).
   double goldForStage(int stage) {
     assert(stage >= 1);
-    var gold = baseGold;
-    for (var i = 1; i < stage; i++) {
-      gold *= goldGrowthPerStage;
-    }
+    final pos = worldLength <= 0 ? stage - 1 : (stage - 1) % worldLength;
+    var gold =
+        baseGold *
+        (1 + worldPayStep * worldOf(stage)) *
+        pow(goldGrowthPerStage, pos).toDouble();
     if (isBossStage(stage)) gold *= bossGoldMultiplier;
     return gold;
   }
 
-  /// Savings paid when a shop opens with [gold] in the hero's pocket.
-  /// [multiplier] is 2 with Piggy Bank (doubles the rate and the cap).
-  int savingsFor(int gold, {int multiplier = 1}) => gold <= 0
-      ? 0
-      : min(
-          savingsCap * multiplier,
-          (gold ~/ 10) * savingsPerTenGold * multiplier,
-        );
-
-  /// True if an extra (non rest stop) shop opens after clearing [stage].
-  bool shopAfterStage(int stage) => shopEvery > 0 && stage % shopEvery == 0;
-
-  /// Price of a card with [basePrice] at the [shopNumber]th shop (from 1).
-  int cardPrice(int basePrice, int shopNumber) =>
-      (basePrice * (1 + priceGrowthPerShop * (shopNumber - 1))).round();
-
-  /// Damage of one monster attack on [stage], before card effects.
   double monsterDamageForStage(int stage) {
     assert(stage >= 1);
     var dmg =
         baseMonsterDamage *
-        pow(
+        _growth(
+          stage,
           monsterDamageGrowthPerStage,
-          (stage - 1) * stageGrowthScale,
-        ).toDouble();
+          laterDamageGrowthPerStage,
+          worldDamageStep,
+          worldStartDamageDrop,
+        );
     if (isBossStage(stage)) dmg *= bossDamageMultiplier;
     return dmg * monsterDamageScale;
   }
 
-  /// Seconds between monster attacks on [stage].
   double attackSecondsForStage(int stage) =>
       isBossStage(stage) ? bossAttackSeconds : monsterAttackSeconds;
 }

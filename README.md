@@ -167,6 +167,18 @@ What changed:
 - **Skills and Focus Crystal** that made cards charge faster now make every card stronger (+X% power for all card types). The "start with charge" skills give +10% / +20% card power.
 - **Monsters are a bit tougher** (stage 1 HP 60, was 50; HP growth 1.185 a stage, was 1.18) to keep the pacing: at 45 minutes a day challenge 10 comes on about day 12 and challenge 20 on day 32 (0.23: day 10 and 28).
 
+## 0.27: 100-stage Worlds and checkpoints
+
+- **Worlds:** Endless is split into Worlds of 100 stages. A boss waits every 20 stages (20, 40, 60, 80, 100); stage 100 is an Elite boss (a stronger version of one of the four bosses, rotating by World). Rest stops sit halfway between bosses (10, 30, 50, 70, 90) and heal 50%; beating a boss heals to full.
+- **Checkpoints:** every boss beaten in Endless is saved at once. The next run starts on the stage after it (die on 64, start on 61). The Play tab shows the World, a 100-stage bar with the boss markers, and what the next boss drops.
+- **Upgrade picks, no gold:** gold and the rest-stop shop are gone. Each boss gives one free pick of 3 upgrades (values about 3x the old shop ones). A World starts with one free pick, so a World holds at most 5 upgrades; they reset when the next World begins. A run that starts from a checkpoint first drafts one pick per boss behind it, from fresh random options.
+- **Boss drops:** Shards on every boss (10/15/25/35/50 in World 1, x1.3 per World), plus a free chest (Wooden at 40, Iron 60, Golden 80, Royal 100) in odd Worlds or card packs in even Worlds, opened on the spot.
+- **Greed instead of gold:** kills bank Shard dust (10 dust = 1 Shard), paid out when the run ends. Gold cards, Hoard, the Magpie and Merchant skills now pay more Shards (weaker in a fight, better payout).
+- **Decks of 8, hand of 4** (was 10 and 3).
+- **Unlock gates moved** to fit the longer road: Ranger and skill tier 3 at stage 20, tier 4 at 40, Berserker and tier 5 at 100, Beastcaller and tier 6 at 400. Heroes already unlocked stay unlocked.
+- **Saves:** everyone restarts on stage 1 (best stage resets); Shards, cards, armor, allies and skills are kept.
+- Challenge Road keeps its 30-level curve and bosses every 10, with a free pick after each boss instead of a shop. `tool/world_report.dart` prints World pacing from the model player.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.
@@ -209,7 +221,7 @@ lib/
 test/
   logic/               unit tests for the rules
   game_smoke_test.dart start a run, tap, lose, try again
-  shop_smoke_test.dart reach the shop, buy a card, fight on
+  shop_smoke_test.dart start a run, take the free upgrade pick, fight on
 ```
 
 ## Play in a phone browser

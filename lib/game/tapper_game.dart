@@ -196,12 +196,19 @@ class TapperGame extends FlameGame {
       companions: meta.partyForRun,
       autoPlayCards: meta.autoPlayCards,
       findableCompanions: meta.lockedCompanions,
-      firstStage: debug.stage,
+      firstStage: debug.stage ?? meta.startStage,
+      draft: true,
       onlyEnemy: debug.enemy,
       autoAdvance: false,
     );
     if (debug.charged) run.readyCard();
     _begin(run);
+    _openPickIfOwed(run);
+  }
+
+  /// The World-start pick or restart draft a run opens with (0.27.0).
+  void _openPickIfOwed(Run run) {
+    if (run.inShop) overlays.add(shopOverlay);
   }
 
   /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
@@ -209,14 +216,15 @@ class TapperGame extends FlameGame {
   /// monster. `?cards=meteor,frost_nova` puts those cards on top of the
   /// deck, and `&charged=1` makes a card playable at once. Real builds
   /// ignore the URL.
-  static ({int stage, EnemyDef? enemy, List<PlayCard> cards, bool charged})
+  static ({int? stage, EnemyDef? enemy, List<PlayCard> cards, bool charged})
   _debugStart() {
     if (!const bool.fromEnvironment('DEBUG_TOOLS')) {
-      return (stage: 1, enemy: null, cards: const [], charged: false);
+      return (stage: null, enemy: null, cards: const [], charged: false);
     }
     final q = Uri.base.queryParameters;
+    final stage = int.tryParse(q['stage'] ?? '');
     return (
-      stage: max(1, int.tryParse(q['stage'] ?? '') ?? 1),
+      stage: stage == null ? null : max(1, stage),
       enemy: EnemyCatalog.byId(q['enemy'] ?? ''),
       cards: [
         for (final id in (q['cards'] ?? '').split(','))
@@ -246,9 +254,11 @@ class TapperGame extends FlameGame {
         autoPlayCards: meta.autoPlayCards,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
+        draft: true,
         autoAdvance: false,
       ),
     );
+    _openPickIfOwed(_run!);
   }
 
   /// Plays the same challenge again (from its result screen).
@@ -444,12 +454,16 @@ class TapperGame extends FlameGame {
   /// next monster.
   void _showKill(Run run, {required int gold, required bool shopOpened}) {
     HapticFeedback.mediumImpact();
-    add(
-      GoldPopup(
-        gold: gold,
-        position: _monster.position - Vector2(0, _monster.size.y * 0.42),
-      ),
-    );
+    // Challenge runs pay no run Shards: no "+Shards" there.
+    if (_challenge == null && gold > 0) {
+      add(
+        GoldPopup(
+          gold: gold,
+          position: _monster.position - Vector2(0, _monster.size.y * 0.42),
+        ),
+      );
+    }
+    _saveCheckpoints(run);
     if (run.awaitingNext) {
       _monster.defeat();
       if (!run.isOver) overlays.add(stageClearOverlay);
@@ -461,16 +475,90 @@ class TapperGame extends FlameGame {
     _handleFinds(run);
   }
 
-  /// The "Next stage" button: on to the shop or the next monster.
+  /// The boss reward from the last checkpoint reached (for the stage
+  /// cleared screen), or null.
+  BossReward? lastBossReward;
+
+  /// Saves every boss just beaten in Endless as a checkpoint (0.27.0) and
+  /// pays its drop right away, so quitting mid-run never loses it.
+  void _saveCheckpoints(Run run) {
+    final beaten = run.takeBossesBeaten();
+    if (_challenge != null || beaten.isEmpty) return;
+    for (final stage in beaten) {
+      final reward = meta.reachCheckpoint(stage, random);
+      if (reward != null) lastBossReward = reward;
+    }
+    metaChanged.value++;
+    store.save(meta);
+  }
+
+  /// The "Next stage" button: on to the upgrade pick (after a boss) or
+  /// the next monster, through a rest stop if one comes first.
   void nextStage() {
     final run = _run;
     if (run == null || run.isOver || !run.awaitingNext || isPaused) return;
     overlays.remove(stageClearOverlay);
-    if (run.nextStage()) {
+    lastBossReward = null;
+    final picked = run.nextStage();
+    _showRestStop(run);
+    if (picked) {
       overlays.add(shopOverlay);
     } else {
       _monster.showEnemy(run.enemy);
     }
+  }
+
+  /// Takes the upgrade offer at [index] in the open pick. When no pick is
+  /// owed any more, the fight goes on.
+  void pickUpgrade(int index) {
+    final run = _run;
+    if (run == null || !run.buy(index)) return;
+    shopChanged.value++;
+    if (!run.inShop) {
+      overlays.remove(shopOverlay);
+      _monster.showEnemy(run.enemy);
+    }
+  }
+
+  /// Takes the first offer that fits the deck (else the first) for every
+  /// pick still owed (the draft's Auto-pick button).
+  void autoPick() {
+    final run = _run;
+    if (run == null) return;
+    while (run.inShop) {
+      final shop = run.shop!;
+      var pick = 0;
+      for (var i = 0; i < shop.offers.length; i++) {
+        if (shop.fitsDeck(shop.offers[i].card)) {
+          pick = i;
+          break;
+        }
+      }
+      pickUpgrade(pick);
+    }
+  }
+
+  /// Bumped whenever the open pick changes (the pick screen listens).
+  final shopChanged = ValueNotifier(0);
+
+  /// A rest stop the hero just walked through: a short banner over the
+  /// monster.
+  void _showRestStop(Run run) {
+    final rest = run.takeRestStop();
+    if (rest == null) return;
+    final lines = [
+      'Rest stop: +${rest.healed} HP',
+      for (final r in rest.rewards) r.title,
+    ];
+    add(
+      HurtNumber(
+        text: lines.join('\n'),
+        position: _monster.position - Vector2(0, _monster.size.y * 0.1),
+        color: const Color(0xFFFFD54F),
+        fontSize: 24,
+        lifetime: 2.6,
+      ),
+    );
   }
 
   /// Buys and opens [chest] with Shards and saves. Null if too expensive.
@@ -682,7 +770,7 @@ class TapperGame extends FlameGame {
     if (result.goldGained > 0) {
       add(
         HurtNumber(
-          text: '+${result.goldGained} gold',
+          text: '+${shardText(result.goldGained)} Shards',
           position: Vector2(90, 70),
           color: const Color(0xFFFFCA28),
           fontSize: 22,
@@ -857,11 +945,11 @@ class TapperGame extends FlameGame {
       overlays.add(challengeOverOverlay);
       return;
     }
-    lastRunWasBest = run.stage > meta.bestStage;
+    _saveCheckpoints(run);
+    lastRunWasBest = run.stage - 1 > meta.bestStage;
     lastRunShards = meta.finishRun(
       stageReached: run.stage,
-      bossesKilled: run.bossesKilled,
-      bonusShards: run.bonusShards,
+      runShards: run.bonusShards,
     );
     metaChanged.value++;
     store.save(meta);
@@ -934,7 +1022,7 @@ class TapperGame extends FlameGame {
       case SpotlightKind.goblin:
         add(
           HurtNumber(
-            text: '+${result.gold} gold!',
+            text: '+${shardText(result.gold)} Shards!',
             position: at,
             color: const Color(0xFFFFCA28),
             fontSize: 28,

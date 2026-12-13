@@ -12,7 +12,6 @@ const plain = Balance(
   spotlightEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
-  shopEvery: 0,
   baseMonsterHp: 100,
   hpGrowthPerStage: 1,
   baseTapDamage: 10,
@@ -39,8 +38,9 @@ void main() {
 
     test('more kinds unlock as stages go up', () {
       expect(EnemyCatalog.poolFor(1), [EnemyCatalog.pebbleGrub]);
-      expect(EnemyCatalog.poolFor(6), hasLength(3));
-      expect(EnemyCatalog.poolFor(30), hasLength(6));
+      // 0.27.0: spread over the first 70 stages of World 1.
+      expect(EnemyCatalog.poolFor(25), hasLength(3));
+      expect(EnemyCatalog.poolFor(70), hasLength(6));
     });
 
     test('bosses come in order and then repeat', () {
@@ -55,7 +55,7 @@ void main() {
       final run = Run(random: Random(3));
       expect(run.enemy, EnemyCatalog.pebbleGrub);
       final seen = <EnemyDef>{};
-      for (var stage = 3; stage < 40; stage++) {
+      for (var stage = 3; stage < 90; stage++) {
         for (var i = 0; i < 20; i++) {
           seen.add(EnemyCatalog.roll(stage, Random(stage * 100 + i)));
         }
@@ -65,10 +65,18 @@ void main() {
 
     test('a boss stage uses the boss of that number', () {
       final run = Run(random: Random(1), firstStage: 20);
-      expect(run.enemy, EnemyCatalog.stoneColossus);
+      expect(run.enemy, EnemyCatalog.brambleKnight);
       expect(
-        Run(random: Random(1), firstStage: 30).enemy,
+        Run(random: Random(1), firstStage: 60).enemy,
         EnemyCatalog.emberWyrm,
+      );
+      // The World boss is an Elite, rotating by World.
+      final elite = Run(random: Random(1), firstStage: 100);
+      expect(elite.isElite, isTrue);
+      expect(elite.enemy, EnemyCatalog.brambleKnight);
+      expect(
+        Run(random: Random(1), firstStage: 200).enemy,
+        EnemyCatalog.stoneColossus,
       );
     });
 
@@ -147,13 +155,13 @@ void main() {
       final run = runWith(EnemyCatalog.pocketRat);
       // Gold from a first kill to steal from.
       while (!run.tap().killed) {}
-      final gold = run.gold;
+      final gold = run.dust;
       run.tick(3.01);
-      expect(run.gold, gold - EnemyTuning.stealGold);
+      expect(run.dust, gold - EnemyTuning.stealGold);
       expect(run.stolenGold, EnemyTuning.stealGold);
       run.takeEnemyEvents();
       final r = _killNow(run);
-      expect(run.gold, gold + r.gold);
+      expect(run.dust, gold + r.gold);
       expect(
         run.takeEnemyEvents().map((e) => e.kind),
         contains(EnemyEventKind.refund),

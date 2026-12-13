@@ -23,7 +23,6 @@ const plain = Balance(
   critChance: 0,
   baseGold: 10,
   goldGrowthPerStage: 1,
-  shopEvery: 0,
   monsterAttackSeconds: 3,
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
@@ -98,10 +97,14 @@ void main() {
       expect(run.tap().damage, greaterThan(0));
     });
 
-    test('the shop opens only when Next is pressed', () {
+    test('the boss pick opens only when Next is pressed', () {
       final run = runWith(
         const [],
-        balance: plain.copyWith(baseMonsterHp: 10, shopEvery: 1),
+        balance: plain.copyWith(
+          baseMonsterHp: 10,
+          bossEvery: 1,
+          bossHpMultiplier: 1,
+        ),
         autoAdvance: false,
       );
       run.tap();
@@ -139,11 +142,11 @@ void main() {
         DeckCatalog.midasTouch,
       ], balance: plain.copyWith(critChance: 1));
       run.playCard(slotOf(run, DeckCatalog.midasTouch));
-      final gold = run.gold;
+      final gold = run.dust;
       for (var i = 0; i < 30; i++) {
         run.tap();
       }
-      expect(run.gold - gold, Balance.maxCritGoldPerMonster);
+      expect(run.dust - gold, Balance.maxCritGoldPerMonster);
     });
   });
 
@@ -168,14 +171,14 @@ void main() {
       expect(run.cardShards, 0);
     });
 
-    test('Shard Dust adds to the run Shards', () {
+    test('Shard Dust adds to the banked Shards', () {
       final run = runWith(const [], balance: plain.copyWith(baseMonsterHp: 10))
         ..grantCard(CardCatalog.shardDust);
       for (var i = 0; i < 30; i++) {
         run.tap();
       }
-      final base = shardsForRun(stageReached: run.stage, bossesKilled: 0);
-      expect(run.cardShards, (base * 0.06).round());
+      expect(run.dustShards, greaterThan(0));
+      expect(run.cardShards, (run.dustShards * 1.18).floor());
     });
   });
 

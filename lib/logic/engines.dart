@@ -7,8 +7,9 @@
 /// - Blades: auto attacks. Momentum makes each auto hit on the same
 ///   monster a little faster.
 /// - Pack: companions. Up to three fight at once.
-/// - Hoard: gold. Coin Barrage throws coins that hit harder the more gold
-///   the hero carries.
+/// - Hoard: greed (0.27.0: Shards, was gold). Coin Barrage throws coins
+///   that hit harder the more Shard dust the run has banked; its nodes and
+///   cards trade fight power for a bigger Shard payout.
 /// - Deck: cards. A faster card timer and echoes.
 ///
 /// Taps deal a small hit and fill the Rally meter. A full meter fires a
@@ -22,7 +23,7 @@ library;
 enum Engine {
   blades('Blades', 'Auto attacks'),
   pack('Pack', 'Companions'),
-  hoard('Hoard', 'Gold'),
+  hoard('Hoard', 'Shards'),
   deck('Deck', 'Cards');
 
   const Engine(this.label, this.theme);
@@ -136,13 +137,14 @@ class EngineRules {
   /// Coin Barrage: one throw every this many seconds.
   static const barrageSeconds = 2.0;
 
-  /// Coin Barrage: every this much gold carried adds 1x to the hit...
-  static const barrageGoldStep = 50;
+  /// Coin Barrage: every this much Shard dust banked adds 1x to the hit
+  /// (0.27.0: 100, was 50 gold; dust is never spent, so it piles up)...
+  static const barrageGoldStep = 100;
 
-  /// ...counting at most this much gold.
+  /// ...counting at most this much dust.
   static const barrageGoldCap = 400;
 
-  /// Damage multiplier of a coin throw when carrying [gold].
+  /// Damage multiplier of a coin throw with [gold] dust banked.
   static double barrageGoldMultiplier(int gold) =>
       1 + gold.clamp(0, barrageGoldCap) / barrageGoldStep;
 }

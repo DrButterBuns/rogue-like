@@ -25,7 +25,6 @@ const plain = Balance(
   critChance: 0,
   baseGold: 10,
   goldGrowthPerStage: 1,
-  shopEvery: 0,
   monsterAttackSeconds: 3,
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
@@ -58,7 +57,7 @@ void main() {
       expect(DeckCatalog.heroCards, hasLength(HeroCatalog.all.length));
     });
 
-    test('the starter deck is 10 different commons', () {
+    test('the starter deck is 8 different commons', () {
       expect(DeckCatalog.starterDeck, hasLength(DeckRules.deckSize));
       expect(DeckCatalog.starterDeck.toSet(), hasLength(DeckRules.deckSize));
       expect(
@@ -123,7 +122,7 @@ void main() {
       final run = Run(balance: plain, deck: const [DeckCatalog.spark])
         ..grantCard(CardCatalog.focusCrystal);
       for (final t in DeckType.values) {
-        expect(run.powerOf(t), closeTo(0.10, 1e-9), reason: '$t');
+        expect(run.powerOf(t), closeTo(0.30, 1e-9), reason: '$t');
       }
     });
   });
@@ -137,9 +136,9 @@ void main() {
     test('upgrades raise the power of their card type', () {
       final run = runWith(const [DeckCatalog.heavyBlow])
         ..grantCard(CardCatalog.whetstone);
-      expect(run.powerOf(DeckType.attack), closeTo(0.15, 1e-9));
-      // Whetstone also adds 8% tap damage.
-      expect(run.playCard(0)!.damage, closeTo(10 * 1.08 * 3 * 1.15, 2));
+      expect(run.powerOf(DeckType.attack), closeTo(0.45, 1e-9));
+      // Whetstone also adds 24% tap damage.
+      expect(run.playCard(0)!.damage, closeTo(10 * 1.24 * 3 * 1.45, 2));
     });
 
     test('opening, execute and boss bonuses', () {
@@ -163,7 +162,7 @@ void main() {
       final run = runWith(const [DeckCatalog.battleCry])
         ..grantCard(CardCatalog.hourglass);
       run.playCard(0);
-      expect(run.buffs.single.seconds, closeTo(4 * 1.15, 1e-9));
+      expect(run.buffs.single.seconds, closeTo(4 * 1.45, 1e-9));
     });
 
     test('burns tick on the monster and stop when it dies', () {
@@ -248,10 +247,10 @@ void main() {
       expect(run.playCard(0)!.healed, 6);
     });
 
-    test('gold cards pay gold; Bounty Mark pays 50% more for a kill', () {
+    test('Greed cards bank Shards; Bounty Mark pays 50% more for a kill', () {
       final run = runWith(const [DeckCatalog.coinToss]);
-      expect(run.playCard(0)!.goldGained, 4);
-      expect(run.gold, 4);
+      expect(run.playCard(0)!.goldGained, 10);
+      expect(run.dust, 10);
 
       final bounty = runWith(const [
         DeckCatalog.bountyMark,
@@ -276,7 +275,7 @@ void main() {
       expect(meta.deckForRun, hasLength(DeckRules.deckSize));
     });
 
-    test('10 different owned cards, no more', () {
+    test('8 different owned cards, no more', () {
       final meta = MetaProgress();
       expect(meta.addToDeck(DeckCatalog.frostBite), isFalse); // full
       expect(meta.removeFromDeck(DeckCatalog.quickJab), isTrue);
@@ -290,7 +289,7 @@ void main() {
     test('collection and deck are saved', () {
       final meta = MetaProgress()
         ..addCard(DeckCatalog.meteor)
-        ..removeFromDeck(DeckCatalog.coinToss)
+        ..removeFromDeck(DeckCatalog.battleCry)
         ..addToDeck(DeckCatalog.meteor);
       final loaded = MetaProgress.fromJson(meta.toJson());
       expect(loaded.collection, meta.collection);
@@ -343,6 +342,7 @@ void main() {
           random: Random(seed),
         );
         for (var i = 0; i < 10; i++) {
+          run.leaveShop(); // every boss opens a pick
           run.tap();
         }
         for (final c in run.cardsFound) {

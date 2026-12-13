@@ -31,10 +31,9 @@ const combat = Balance(
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
   monsterAttackSeconds: 1,
-  shopEvery: 0,
 );
 
-/// A run sitting in its first shop (after stage 1) with [cards] bought.
+/// A run on stage 1 with [cards] taken in its opening pick (0.27.0).
 Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
   final run = Run(
     balance: const Balance(
@@ -50,7 +49,6 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
       critChance: 0,
       baseGold: 1000000,
       goldGrowthPerStage: 1,
-      shopEvery: 1,
       baseMonsterDamage: 20,
       monsterDamageGrowthPerStage: 1,
       monsterAttackSeconds: 1,
@@ -58,8 +56,8 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
     ),
     meta: meta,
     random: Random(3),
+    draft: true,
   );
-  run.tap();
   for (final card in cards) {
     expect(buyCard(run, card), true);
   }
@@ -69,8 +67,8 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
 
 void main() {
   group('Balance', () {
-    test('monster damage grows 8% a stage, bosses hit harder', () {
-      const b = Balance.standard;
+    test('Road monster damage grows 8% a stage, bosses hit harder', () {
+      const b = Balance.road;
       expect(b.monsterDamageForStage(1), 6);
       expect(b.monsterDamageForStage(2), closeTo(6 * 1.08, 1e-9));
       expect(b.monsterDamageForStage(9), lessThan(b.monsterDamageForStage(10)));
@@ -147,10 +145,9 @@ void main() {
       expect(run.tick(0.5).happened, isFalse);
     });
 
-    test('no attacks while the shop is open', () {
+    test('no attacks while an upgrade pick is open', () {
       final run = shopRun(const []);
-      final r = Run(balance: run.balance, random: Random(1));
-      r.tap();
+      final r = Run(balance: run.balance, random: Random(1), draft: true);
       expect(r.inShop, isTrue);
       expect(r.tick(10).happened, isFalse);
       expect(r.hp, r.playerMaxHp);
@@ -168,32 +165,31 @@ void main() {
         baseTapDamage: 10,
         damageSpread: 0,
         critChance: 0,
-        shopEvery: 0,
         bossHpMultiplier: 1,
       );
       final run = Run(balance: b);
       final normal = run.monsterDamage;
       run.tap();
       expect(run.isBoss, isTrue);
-      expect(run.monsterDamage, greaterThan(normal * 1.5));
+      expect(run.monsterDamage, greaterThan(normal * 1.4));
     });
   });
 
-  group('shop heal', () {
-    test('opening a shop heals part of max HP', () {
+  group('rest stop heal', () {
+    test('walking through a rest stop heals part of max HP', () {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
           spotlightEvery: 0,
           autoAttackSeconds: 0,
-          surpriseEvery: 0,
+          surpriseEvery: 3,
+          surpriseOffset: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
           baseTapDamage: 10,
           damageSpread: 0,
           critChance: 0,
-          shopEvery: 2,
           baseMonsterDamage: 30,
           monsterDamageGrowthPerStage: 1,
           monsterAttackSeconds: 1,
@@ -203,9 +199,11 @@ void main() {
       run.tick(1.5); // 100 -> 70
       run.tap();
       run.tick(1.5); // 70 -> 40
-      run.tap(); // shop opens, +25
-      expect(run.inShop, isTrue);
-      expect(run.hp, 65);
+      run.tap(); // walks through the rest stop on 3, +25
+      expect(run.restStops, 1);
+      expect(run.stage, 4);
+      // At least the 25% rest heal (its surprise may heal more).
+      expect(run.hp, greaterThanOrEqualTo(65));
     });
   });
 
@@ -243,9 +241,9 @@ void main() {
   });
 
   group('defensive cards', () {
-    test('Iron Skin: 5% less damage', () {
+    test('Iron Skin: 15% less damage', () {
       expect(shopRun(const []).monsterDamage, 20);
-      expect(shopRun(const [CardCatalog.ironSkin]).monsterDamage, 19);
+      expect(shopRun(const [CardCatalog.ironSkin]).monsterDamage, 17);
     });
 
     test('damage reduction is capped', () {
@@ -257,24 +255,24 @@ void main() {
 
     test('Greedy Gauntlet and Iron Skin both apply', () {
       final run = shopRun(const [Legacy.greedyGauntlet, CardCatalog.ironSkin]);
-      expect(run.monsterDamage, (20 * 1.15 * 0.95).round());
+      expect(run.monsterDamage, (20 * 1.15 * 0.85).round());
     });
 
-    test('Vital Charm: +12 max HP, and heals that much', () {
+    test('Vital Charm: +36 max HP, and heals that much', () {
       final run = shopRun(const []);
       run.tick(1.01); // 100 -> 80
       expect(run.hp, 80);
       final charmed = shopRun(const [CardCatalog.vitalCharm]);
-      expect(charmed.playerMaxHp, 112);
-      expect(charmed.hp, 112);
+      expect(charmed.playerMaxHp, 136);
+      expect(charmed.hp, 136);
     });
 
-    test('Troll Blood heals 3% of max HP after a kill', () {
+    test('Troll Blood heals 9% of max HP after a kill', () {
       final run = shopRun(const [CardCatalog.trollBlood]);
       run.tick(1.01); // 100 -> 80
-      run.tap(); // kill -> +3
-      expect(run.hp, 83);
-      expect(run.healed, 3);
+      run.tap(); // kill -> +9
+      expect(run.hp, 89);
+      expect(run.healed, 9);
     });
 
     test('Spiked Buckler blocks the first hit and hits back', () {
@@ -284,12 +282,12 @@ void main() {
       expect(first.blocked, 1);
       expect(first.hits, 0);
       expect(run.hp, 100);
-      // 3x tap damage (30) kills the 10 HP monster, which opens the shop.
+      // 3x tap damage (30) kills the 10 HP monster.
       expect(first.counterDamage, 30);
       expect(first.counterKilled, isTrue);
       expect(first.gold, greaterThan(0));
-      expect(first.shopOpened, isTrue);
-      expect(run.stage, 3);
+      expect(first.shopOpened, isFalse);
+      expect(run.stage, 2);
     });
 
     test('blocks never stack past one per stage', () {
@@ -336,7 +334,8 @@ void main() {
       // Sharpened Edge 5+6+8, Patience 10+14, Second Wind 40.
       expect(p.upgradeRefund, 19 + 24 + 40);
       expect(p.shards, 42 + 83);
-      expect(p.bestStage, 11);
+      // 0.27.0: old saves restart on stage 1.
+      expect(p.bestStage, 0);
       expect(p.armor, isEmpty);
       expect(p.bonuses.revives, 0);
       expect(Run(meta: p.bonuses).hp, 100);

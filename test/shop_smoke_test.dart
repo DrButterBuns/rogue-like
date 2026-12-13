@@ -1,12 +1,13 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/logic/shop.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'smoke_helpers.dart';
 
 void main() {
-  testWidgets('clear 4 stages, the rest stop shop opens, buy cards, fight on', (
+  testWidgets('a run opens with a free upgrade pick, then the fight starts', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -16,6 +17,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
+    expect(find.text('World 1'), findsOneWidget);
     await tester.tap(find.text('Start run'));
     await tester.pump();
 
@@ -23,55 +25,26 @@ void main() {
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
     final run = game.run!;
-    final center = tester.getCenter(find.byType(RogueLikeApp));
-
-    // Tap until stage 4 is cleared: stage 5 is a rest stop with a shop.
-    while (!run.inShop) {
-      if (run.awaitingNext) {
-        expect(find.text('Stage ${run.stage} cleared!'), findsOneWidget);
-        await pressNextStage(tester);
-        continue;
-      }
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 16));
-    }
+    expect(run.inShop, isTrue);
+    expect(run.shop!.reason, PickReason.worldStart);
     await tester.pump();
     await waitTapGuard(tester);
-    expect(find.text('Shop'), findsOneWidget);
-    expect(run.gold, greaterThan(0));
-    // The rest stop and its surprise are shown at the top of the shop.
-    expect(run.kills, 4);
-    final rest = run.shop!.restStop!;
-    expect(run.surprises, hasLength(1));
-    expect(find.text('Stage 5: Rest stop'), findsOneWidget);
-    expect(find.text('Surprise: ${rest.rewards.single.title}'), findsOneWidget);
-    expect(find.text('Upgrades'), findsOneWidget);
+    expect(find.text('World 1 begins'), findsOneWidget);
+    expect(find.text('Take'), findsNWidgets(run.shop!.offers.length));
 
-    // The run is paused while shopping.
+    // The run is paused while picking.
     final hp = run.hp;
     final attackTimer = run.attackTimer;
     await tester.pump(const Duration(seconds: 30));
     expect(run.hp, hp);
     expect(run.attackTimer, attackTimer);
-    expect(run.isOver, isFalse);
 
-    // Buy an upgrade: the next one costs more.
-    final basicsBefore = run.upgrades.length;
-    final price = run.upgradePrice;
-    expect(price, lessThanOrEqualTo(run.gold));
-    await tester.ensureVisible(find.text('Buy $price').last);
-    await tester.tap(find.text('Buy $price').last);
-    await tester.pump();
-    expect(run.upgrades, hasLength(basicsBefore + 1));
-    expect(find.text('Bought'), findsOneWidget);
-    expect(run.upgradePrice, greaterThan(price));
-
-    await tester.ensureVisible(find.text('Fight stage 6'));
-    await tester.tap(find.text('Fight stage 6'));
+    await tester.tap(find.text('Take').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(find.text('Shop'), findsNothing);
+    expect(run.upgrades, hasLength(1));
     expect(run.inShop, isFalse);
+    expect(find.text('World 1 begins'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
     expect(run.attackTimer, lessThan(run.attackSeconds));
   });

@@ -9,6 +9,7 @@ import '../logic/enemies.dart';
 import '../logic/run.dart';
 import '../ui/style.dart';
 import 'card_hand.dart';
+import 'gold_popup.dart';
 
 /// Stage label, monster HP bar and hero HP bar, drawn straight from the
 /// [Run].
@@ -146,6 +147,20 @@ class Hud extends PositionComponent {
       anchor: Anchor.topCenter,
     );
     var below = safeTop + 40;
+    if (challenge == null && run.balance.worldLength > 0) {
+      // Where in the World the run is, and the next checkpoint (0.27.0).
+      final b = run.balance;
+      final inWorld = run.stage - b.worldStart(run.stage) + 1;
+      final nextBoss = ((run.stage - 1) ~/ b.bossEvery + 1) * b.bossEvery;
+      _smallText.render(
+        canvas,
+        'World ${b.worldOf(run.stage) + 1}  ·  $inWorld / ${b.worldLength}'
+        '${run.isBoss ? '  ·  checkpoint boss' : '  ·  checkpoint at $nextBoss'}',
+        Vector2(w / 2, below),
+        anchor: Anchor.topCenter,
+      );
+      below += 18;
+    }
     if (challenge != null) {
       final secs = run.fightSeconds.floor();
       final par = secs <= ChallengeDef.parSeconds;
@@ -162,7 +177,7 @@ class Hud extends PositionComponent {
     final enemy = run.enemy;
     final nameStyle = enemy.isBoss ? _bossText : _enemyText;
     final name = [
-      if (enemy.isBoss) 'BOSS',
+      if (enemy.isBoss) run.isElite ? 'ELITE BOSS' : 'BOSS',
       enemy.name,
       if (run.isEnraged) 'ENRAGED x${run.enrage.toStringAsFixed(1)}',
     ].join('  ·  ');
@@ -233,9 +248,9 @@ class Hud extends PositionComponent {
       );
     }
 
-    // Gold, top left, with a drawn coin.
+    // Banked Shards, top left, with a drawn gem (0.27.0: was gold). In
+    // Challenge Road (no run Shards) the pill shows the upgrades instead.
     final coin = Offset(28, safeTop - 34);
-    // A dark pill behind the gold, like the menus' currency pills.
     final pill = RRect.fromRectAndRadius(
       Rect.fromLTWH(coin.dx - 15, coin.dy - 17, 96, 34),
       const Radius.circular(17),
@@ -248,23 +263,30 @@ class Hud extends PositionComponent {
         ..strokeWidth = 2.5
         ..color = Palette.panelBorder,
     );
-    canvas.drawCircle(coin, 12, Paint()..color = Palette.ink);
-    canvas.drawCircle(coin, 10, Paint()..color = const Color(0xFFFFC93C));
-    canvas.drawCircle(
-      coin,
-      5.5,
+    final gem = Path()
+      ..moveTo(coin.dx, coin.dy - 11)
+      ..lineTo(coin.dx + 9, coin.dy - 2)
+      ..lineTo(coin.dx, coin.dy + 11)
+      ..lineTo(coin.dx - 9, coin.dy - 2)
+      ..close();
+    canvas.drawPath(
+      gem,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(0xFFE08A00),
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round
+        ..color = Palette.ink,
     );
+    canvas.drawPath(gem, Paint()..color = const Color(0xFF7FE3FF));
     _goldText.render(
       canvas,
-      '${run.gold}',
+      run.finalStage == null
+          ? shardText(run.dust)
+          : '${run.upgrades.length} up',
       Vector2(coin.dx + 18, coin.dy),
       anchor: Anchor.centerLeft,
     );
-    // Attack, crit and auto attack under the gold, so upgrades show.
+    // Attack, crit and auto attack under the pill, so upgrades show.
     _cardsText.render(
       canvas,
       'PWR ${run.power.toStringAsFixed(1)}  ·  '
@@ -415,7 +437,7 @@ class Hud extends PositionComponent {
       [
         'Hits for ${run.monsterDamage}',
         if (run.armorLeft > 0) 'Shell ${run.armorLeft}',
-        if (run.stolenGold > 0) 'Holding ${run.stolenGold} gold',
+        if (run.stolenGold > 0) 'Holding ${shardText(run.stolenGold)} Shards',
         if (run.blocksLeft > 0) 'Block ready',
       ].join('  ·  '),
       Vector2(w / 2, windY + 10),

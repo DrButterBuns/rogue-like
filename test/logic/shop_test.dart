@@ -2,12 +2,12 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
-import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/run.dart';
+import 'package:rogue_like/logic/shop.dart';
 
-/// No randomness, no bosses: every tap deals 10, every monster has 10 HP and
-/// drops 20 gold, and a shop opens after every 2nd stage.
+/// No randomness: every tap deals 10 and kills a 10 HP monster that drops
+/// 20 dust. Bosses every 2nd stage (same HP), Worlds 4 stages long.
 const simple = Balance(
   tapShare: 1,
   spotlightEvery: 0,
@@ -17,55 +17,35 @@ const simple = Balance(
   surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 1,
-  bossEvery: 0,
+  laterHpGrowthPerStage: 1,
+  worldHpStep: 1,
+  worldStartDrop: 1,
+  bossEvery: 2,
+  bossHpMultiplier: 1,
+  worldLength: 4,
   baseTapDamage: 10,
   damageSpread: 0,
   critChance: 0,
   baseGold: 20,
   goldGrowthPerStage: 1,
-  shopEvery: 2,
+  worldPayStep: 0,
+  bossGoldMultiplier: 1,
 );
 
-/// Kills monsters until the shop opens.
-Run runAtShop({Balance balance = simple, int seed = 1}) {
-  final run = Run(balance: balance, random: Random(seed));
-  while (!run.inShop) {
-    run.tap();
-  }
-  return run;
-}
-
 void main() {
-  group('gold', () {
-    test('every kill drops gold', () {
+  group('Shard dust (0.27.0: gold is gone)', () {
+    test('every kill banks dust; 10 dust is 1 Shard', () {
       final run = Run(balance: simple);
       final r = run.tap();
       expect(r.killed, isTrue);
       expect(r.gold, 20);
-      expect(run.gold, 20);
-      expect(run.goldEarned, 20);
+      expect(run.dust, 20);
+      expect(run.dustEarned, 20);
+      expect(run.dustShards, 2);
+      expect(run.bonusShards, 2);
     });
 
-    test('every monster pays the same gold, bosses pay 3x', () {
-      const b = Balance.standard;
-      expect(b.goldForStage(1), 10);
-      expect(b.goldForStage(5), 10);
-      expect(b.goldForStage(29), 10);
-      expect(b.goldForStage(10), 30);
-      expect(b.goldForStage(50), 30);
-    });
-
-    test('savings pay 1 per 10 gold carried, up to 10', () {
-      const b = Balance.standard;
-      expect(b.savingsFor(0), 0);
-      expect(b.savingsFor(9), 0);
-      expect(b.savingsFor(47), 4);
-      expect(b.savingsFor(100), 10);
-      expect(b.savingsFor(500), 10);
-      expect(b.savingsFor(500, multiplier: 2), 20);
-    });
-
-    test('hits that do not kill drop no gold', () {
+    test('hits that do not kill drop no dust', () {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
@@ -77,172 +57,119 @@ void main() {
         ),
       );
       expect(run.tap().gold, 0);
-      expect(run.gold, 0);
+      expect(run.dust, 0);
+    });
+
+    test('the Road banks no Shards from kills', () {
+      final run = Run(balance: simple, finalStage: 30);
+      run.tap();
+      expect(run.dust, greaterThan(0));
+      expect(run.cardShards, 0);
     });
   });
 
-  group('shop opens', () {
-    test('after every Nth stage and pauses the run', () {
-      final run = Run(balance: simple);
-      expect(run.tap().shopOpened, isFalse);
-      final r = run.tap();
-      expect(r.shopOpened, isTrue);
+  group('upgrade picks', () {
+    test('a fresh run opens with the World-start pick', () {
+      final run = Run(balance: simple, random: Random(1), draft: true);
       expect(run.inShop, isTrue);
-      expect(run.stage, 3);
-
-      // Paused: the monster stops attacking and taps do nothing.
-      run.tick(1000);
-      expect(run.isOver, isFalse);
-      expect(run.hp, run.playerMaxHp);
-      expect(run.tap(), same(TapResult.ignored));
-      expect(run.monsterHp, 10);
+      expect(run.shop!.reason, PickReason.worldStart);
+      expect(run.shop!.offers, hasLength(simple.pickOffers));
+      final ids = run.shop!.offers.map((o) => o.card.id).toSet();
+      expect(ids, hasLength(simple.pickOffers));
     });
 
-    test('leaving starts the next fight with a fresh attack timer', () {
-      final run = runAtShop();
+    test('no pick unless asked (tests and the old flow)', () {
+      expect(Run(balance: simple).inShop, isFalse);
+    });
+
+    test('taking a pick is free, gives the upgrade and starts the fight', () {
+      final run = Run(balance: simple, random: Random(1), draft: true);
+      final card = run.shop!.offers[1].card;
+      expect(run.buy(1), isTrue);
+      expect(run.upgrades, [card]);
+      expect(run.inShop, isFalse);
+      expect(run.dust, 0);
+      expect(run.buy(0), isFalse);
+    });
+
+    test('the restart draft has 1 pick per boss behind, plus the start '
+        'pick', () {
+      // Stage 4 of a 4-stage World with bosses every 2: one boss behind.
+      final run = Run(
+        balance: simple,
+        random: Random(1),
+        firstStage: 3,
+        draft: true,
+      );
+      expect(run.shop!.reason, PickReason.draft);
+      expect(run.shop!.picksTotal, 2);
+      expect(run.shop!.pickNumber, 1);
+      run.buy(0);
+      expect(run.inShop, isTrue);
+      expect(run.shop!.pickNumber, 2);
+      run.buy(0);
+      expect(run.inShop, isFalse);
+      expect(run.upgrades, hasLength(2));
+    });
+
+    test('leaving forfeits the picks still owed', () {
+      final run = Run(
+        balance: simple,
+        random: Random(1),
+        firstStage: 3,
+        draft: true,
+      );
       run.leaveShop();
       expect(run.inShop, isFalse);
-      expect(run.attackTimer, run.attackSeconds);
-      run.tick(1);
-      expect(run.attackTimer, closeTo(run.attackSeconds - 1, 1e-9));
-    });
-
-    test('shops can be turned off', () {
-      final run = Run(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          autoAttackSeconds: 0,
-          surpriseEvery: 0,
-          shopEvery: 0,
-          baseTapDamage: 1e6,
-        ),
-      );
-      for (var i = 0; i < 20; i++) {
-        expect(run.tap().shopOpened, isFalse);
-      }
-    });
-
-    test('offers the configured number of different upgrades', () {
-      for (var seed = 0; seed < 50; seed++) {
-        final run = runAtShop(seed: seed);
-        final ids = run.shop!.offers.map((o) => o.card.id).toList();
-        expect(ids, hasLength(4));
-        expect(ids.toSet(), hasLength(4));
-        expect(
-          run.shop!.offers.every((o) => CardCatalog.basics.contains(o.card)),
-          isTrue,
-        );
-      }
-    });
-  });
-
-  group('buying', () {
-    test('costs gold and gives the card for the rest of the run', () {
-      final run = runAtShop();
-      // 2 kills x 20, plus 4 savings for carrying 40 into the shop.
-      expect(run.lastSavings, 4);
-      expect(run.gold, 44);
-      expect(run.goldEarned, 44);
-      final offer = run.shop!.offers.first;
-      expect(run.upgradePrice, 12);
-      expect(run.buy(0), isTrue);
-      expect(run.gold, 44 - 12);
-      expect(offer.sold, isTrue);
-      expect(run.upgrades, [offer.card]);
-      expect(run.upgradePrice, 14);
-      // Can't buy the same offer twice.
-      expect(run.buy(0), isFalse);
-    });
-
-    test('is refused without enough gold', () {
-      final run = runAtShop(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          autoAttackSeconds: 0,
-          surpriseEvery: 0,
-          baseMonsterHp: 10,
-          hpGrowthPerStage: 1,
-          bossEvery: 0,
-          baseTapDamage: 10,
-          damageSpread: 0,
-          critChance: 0,
-          baseGold: 1,
-          goldGrowthPerStage: 1,
-          shopEvery: 2,
-        ),
-      );
-      expect(run.gold, 2);
-      expect(run.buy(0), isFalse);
-      expect(run.gold, 2);
+      expect(run.picksLeft, 0);
       expect(run.upgrades, isEmpty);
     });
 
-    test('is refused when no shop is open', () {
-      final run = Run(balance: simple);
-      expect(run.buy(0), isFalse);
-      expect(run.reroll(), isFalse);
+    test('every boss opens one pick', () {
+      final run = Run(balance: simple, random: Random(1));
+      run.tap(); // stage 1
+      expect(run.inShop, isFalse);
+      run.tap(); // stage 2: boss
+      expect(run.inShop, isTrue);
+      expect(run.shop!.reason, PickReason.boss);
+      expect(run.shop!.picksTotal, 1);
     });
 
-    test('a new run starts with no gold and no cards', () {
-      final run = runAtShop();
+    test('a new World clears the upgrades and opens its start pick', () {
+      final run = Run(balance: simple, random: Random(1));
+      run.tap();
+      run.tap();
       run.buy(0);
-      final fresh = Run(balance: simple);
-      expect(fresh.gold, 0);
-      expect(fresh.upgrades, isEmpty);
+      run.tap();
+      expect(run.upgrades, hasLength(1));
+      // Stage 4: the World boss, an Elite with 20% more HP.
+      expect(run.isElite, isTrue);
+      while (run.stage == 4) {
+        run.tap();
+      }
+      expect(run.worldsCleared, 1);
+      expect(run.upgrades, isEmpty);
+      expect(run.shop!.reason, PickReason.worldStart);
+      expect(run.stage, 5);
     });
-  });
 
-  group('rerolling', () {
-    test('costs more each time and replaces the offers', () {
-      final rich = const Balance(
+    test('Elite: the World boss has more HP', () {
+      const b = Balance(
         tapShare: 1,
         spotlightEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
-        baseMonsterHp: 10,
-        hpGrowthPerStage: 1,
-        bossEvery: 0,
-        baseTapDamage: 10,
+        baseTapDamage: 1,
         damageSpread: 0,
-        critChance: 0,
-        baseGold: 1000,
-        goldGrowthPerStage: 1,
-        shopEvery: 2,
       );
-      final run = runAtShop(balance: rich);
-      final start = run.gold;
-      expect(run.shop!.rerollCost, 8);
-      final before = run.shop!.offers;
-      expect(run.reroll(), isTrue);
-      expect(run.gold, start - 8);
-      expect(run.shop!.offers, isNot(same(before)));
-      expect(run.shop!.rerollCost, 12);
-      expect(run.reroll(), isTrue);
-      expect(run.gold, start - 20);
-    });
-
-    test('is refused without enough gold', () {
-      final run = runAtShop(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          autoAttackSeconds: 0,
-          surpriseEvery: 0,
-          baseMonsterHp: 10,
-          hpGrowthPerStage: 1,
-          bossEvery: 0,
-          baseTapDamage: 10,
-          damageSpread: 0,
-          critChance: 0,
-          baseGold: 2,
-          goldGrowthPerStage: 1,
-          shopEvery: 2,
-        ),
+      final elite = Run(balance: b, firstStage: 100);
+      final boss = Run(balance: b, firstStage: 80);
+      expect(elite.isElite, isTrue);
+      expect(boss.isElite, isFalse);
+      expect(
+        elite.monsterMaxHp / b.monsterHpForStage(100),
+        closeTo(Balance.eliteHpMultiplier, 0.01),
       );
-      expect(run.reroll(), isFalse);
-      expect(run.gold, 4);
     });
   });
 
@@ -254,10 +181,8 @@ void main() {
           balance: simple,
           deck: const [DeckCatalog.quickJab, DeckCatalog.heavyBlow],
           random: Random(seed),
+          draft: true,
         );
-        while (!run.inShop) {
-          run.tap();
-        }
         expect(run.shop!.deckTypes, {DeckType.attack});
         for (final o in run.shop!.offers) {
           if (o.card.boostType == DeckType.attack) attack++;

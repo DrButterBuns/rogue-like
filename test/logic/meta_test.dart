@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
+import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
 
@@ -19,32 +20,85 @@ const fixed = Balance(
   critChance: 0,
   baseGold: 10,
   goldGrowthPerStage: 1,
-  shopEvery: 0,
 );
 
 void main() {
-  group('shardsForRun', () {
-    test('follows the vault formula', () {
-      // 0.23.0: floor(10^1.3 / 2.5) = floor(19.95 / 2.5) = 7, plus 15 per
-      // boss (bosses are every 10 stages since 0.10.0).
-      expect(shardsForRun(stageReached: 10, bossesKilled: 0), 7);
-      expect(shardsForRun(stageReached: 10, bossesKilled: 1), 22);
-      // floor(25^1.3 / 2.5) = floor(65.66 / 2.5) = 26, plus 15 x 2 bosses.
-      expect(shardsForRun(stageReached: 25, bossesKilled: 2), 56);
+  group('Worlds and checkpoints (0.27.0)', () {
+    test('a new save starts World 1 on stage 1', () {
+      final meta = MetaProgress();
+      expect(meta.checkpoint, 0);
+      expect(meta.startStage, 1);
+      expect(meta.world, 1);
     });
 
-    test('a bad run still pays at least 1', () {
-      expect(shardsForRun(stageReached: 1, bossesKilled: 0), 1);
-      expect(shardsForRun(stageReached: 0, bossesKilled: 0), 1);
+    test('beating a boss saves a checkpoint and pays its drop once', () {
+      final meta = MetaProgress();
+      final r = meta.reachCheckpoint(20, Random(1))!;
+      expect(meta.checkpoint, 20);
+      expect(meta.startStage, 21);
+      expect(meta.bestStage, 20);
+      expect(r.drop.shards, BossDrop.baseShards[0]);
+      expect(meta.shards, r.drop.shards);
+      expect(meta.reachCheckpoint(20, Random(1)), isNull);
+      expect(meta.reachCheckpoint(19, Random(1)), isNull);
+      expect(meta.shards, r.drop.shards);
     });
 
-    test('going deeper always pays at least as much', () {
-      var last = 0;
-      for (var s = 1; s <= 60; s++) {
-        final n = shardsForRun(stageReached: s, bossesKilled: 0);
-        expect(n, greaterThanOrEqualTo(last));
-        last = n;
-      }
+    test('World 1 bosses drop chests, World 2 bosses drop card packs', () {
+      expect(BossDrop.forStage(20).prizeName, isNull);
+      expect(BossDrop.forStage(40).chest, ChestCatalog.wooden);
+      expect(BossDrop.forStage(60).chest, ChestCatalog.iron);
+      expect(BossDrop.forStage(80).chest, ChestCatalog.golden);
+      expect(BossDrop.forStage(100).chest, ChestCatalog.royal);
+      expect(BossDrop.forStage(140).pack, isNotNull);
+      expect(BossDrop.forStage(140).chest, isNull);
+      expect(BossDrop.forStage(240).chest, ChestCatalog.wooden);
+      expect(
+        BossDrop.forStage(120).shards,
+        greaterThan(BossDrop.forStage(20).shards),
+      );
+    });
+
+    test('a chest drop is opened for free', () {
+      final meta = MetaProgress()..checkpoint = 20;
+      final r = meta.reachCheckpoint(40, Random(3))!;
+      expect(r.chest, isNotNull);
+      expect(r.chest!.drops, isNotEmpty);
+      expect(meta.shards, r.drop.shards + r.chest!.salvage);
+    });
+
+    test('dying keeps the checkpoint; best counts stages cleared', () {
+      final meta = MetaProgress()..checkpoint = 60;
+      meta.finishRun(stageReached: 64);
+      expect(meta.checkpoint, 60);
+      expect(meta.startStage, 61);
+      expect(meta.bestStage, 63);
+    });
+
+    test('checkpoints and unlocks are saved', () {
+      final meta = MetaProgress();
+      meta.reachCheckpoint(20, Random(1));
+      final copy = MetaProgress.fromJson(meta.toJson());
+      expect(copy.checkpoint, 20);
+      expect(copy.heroUnlocked(HeroCatalog.ranger), isTrue);
+      expect(copy.heroUnlocked(HeroCatalog.berserker), isFalse);
+    });
+
+    test('old saves restart on stage 1 but keep everything else', () {
+      final old = MetaProgress(shards: 500)..bestStage = 25;
+      final json = old.toJson()
+        ..remove('worlds')
+        ..remove('checkpoint')
+        ..remove('heroUnlocks');
+      final meta = MetaProgress.fromJson(json);
+      expect(meta.bestStage, 0);
+      expect(meta.checkpoint, 0);
+      expect(meta.shards, 500);
+      // Heroes earned under the old gates (Ranger at 10, Berserker at 20)
+      // stay unlocked.
+      expect(meta.heroUnlocked(HeroCatalog.ranger), isTrue);
+      expect(meta.heroUnlocked(HeroCatalog.berserker), isTrue);
+      expect(meta.heroUnlocked(HeroCatalog.beastcaller), isFalse);
     });
   });
 
@@ -186,12 +240,12 @@ void main() {
       expect(meta.equippedIn(ArmorSlot.gloves), isNull);
     });
 
-    test('finishRun pays shards, counts runs and tracks best stage', () {
+    test('finishRun banks the run Shards, counts runs and tracks best', () {
       final meta = MetaProgress();
-      expect(meta.finishRun(stageReached: 10, bossesKilled: 1), 22);
+      expect(meta.finishRun(stageReached: 11, runShards: 22), 22);
       expect(meta.shards, 22);
       expect(meta.bestStage, 10);
-      meta.finishRun(stageReached: 4, bossesKilled: 0);
+      meta.finishRun(stageReached: 4);
       expect(meta.bestStage, 10);
       expect(meta.runs, 2);
     });
@@ -199,7 +253,7 @@ void main() {
     test('Shard Cache Shards are added on top', () {
       final meta = MetaProgress();
       expect(
-        meta.finishRun(stageReached: 10, bossesKilled: 1, bonusShards: 8),
+        meta.finishRun(stageReached: 10, runShards: 22, bonusShards: 8),
         30,
       );
     });
@@ -210,15 +264,15 @@ void main() {
         ArmorCatalog.byId('hawkeye_visor')!, // +6% crit, +5% HP
         ArmorCatalog.byId('bramble_plate')!, // +35% HP
         ArmorCatalog.byId('shadowstride_boots')!, // 16% slow, +10% gold
-        ArmorCatalog.byId('merchants_ring')!, // +30% gold, 50 start gold
+        ArmorCatalog.byId('merchants_ring')!, // kills pay +40% Shards
       ];
       final b = MetaProgress(armor: worn, equipped: worn).bonuses;
       expect(b.damageBonus, closeTo(0.20, 1e-9));
       expect(b.critChanceBonus, closeTo(0.06, 1e-9));
       expect(b.maxHpBonus, closeTo(0.40, 1e-9));
       expect(b.attackSlow, closeTo(0.16, 1e-9));
-      expect(b.goldBonus, closeTo(0.40, 1e-9));
-      expect(b.startingGold, 50);
+      expect(b.goldBonus, closeTo(0.50, 1e-9));
+      expect(b.startingGold, 0);
     });
 
     test('survives a JSON round trip', () {
@@ -250,12 +304,11 @@ void main() {
   });
 
   group('Run with armor', () {
-    test('damage, crit, attack slow and gold bonuses apply', () {
+    test('damage, crit, attack slow and Shard bonuses apply', () {
       const meta = MetaBonuses(
         damageBonus: 0.5,
         critChanceBonus: 0.1,
         attackSlow: 0.5,
-        startingGold: 30,
         goldBonus: 0.2,
       );
       final run = Run(balance: fixed, meta: meta, random: Random(1));
@@ -266,15 +319,15 @@ void main() {
         closeTo(run.balance.monsterAttackSeconds * 1.5, 1e-9),
       );
       expect(run.attackTimer, run.attackSeconds);
-      expect(run.gold, 30);
-      expect(run.goldEarned, 0);
+      expect(run.dust, 0);
+      expect(run.dustEarned, 0);
       expect(run.goldForKill(1), 12);
     });
 
     test('no armor changes nothing', () {
       final run = Run(balance: fixed);
       expect(run.tapDamage, 10);
-      expect(run.gold, 0);
+      expect(run.dust, 0);
       expect(run.attackSeconds, run.balance.monsterAttackSeconds);
     });
 
@@ -291,11 +344,11 @@ void main() {
         baseTapDamage: 10,
         damageSpread: 0,
         critChance: 0,
-        shopEvery: 0,
         enemyTraits: false,
       );
       final run = Run(balance: bossy);
       for (var i = 0; i < 4; i++) {
+        run.leaveShop(); // every boss opens a pick
         run.tap();
       }
       expect(run.stage, 5);

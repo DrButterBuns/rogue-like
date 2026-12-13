@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.text('Berserker'));
     await tester.pump();
     expect(find.text('Fury'), findsOneWidget);
-    expect(find.text('Reach stage 20 to unlock.'), findsOneWidget);
+    expect(find.text('Reach stage 100 to unlock.'), findsOneWidget);
 
     await tester.tap(find.text('Ranger'));
     await tester.pump();

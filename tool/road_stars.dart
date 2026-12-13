@@ -47,6 +47,7 @@ void main() {
               deck: m.deckForRun,
               companions: ch.partyFor(m.partyForRun),
               finalStage: ChallengeDef.levels,
+              draft: true,
               random: random,
             ),
           );

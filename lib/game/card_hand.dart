@@ -30,8 +30,8 @@ class CardHand extends PositionComponent with TapCallbacks {
   double _time = 0;
 
   /// Seconds of slide-in left for each slot (a new card was drawn).
-  final List<double> _drawAnim = [0, 0, 0];
-  final List<PlayCard?> _shown = [null, null, null];
+  final List<double> _drawAnim = List.filled(DeckRules.handSize, 0);
+  final List<PlayCard?> _shown = List.filled(DeckRules.handSize, null);
 
   static final _typeText = TextPaint(
     style: const TextStyle(
@@ -65,7 +65,10 @@ class CardHand extends PositionComponent with TapCallbacks {
   /// Text layouts, cached by card and width.
   final Map<String, TextPainter> _layouts = {};
 
-  double get _cardWidth => (size.x - gap * 2) / 3;
+  /// Four cards across since 0.27.0 (was three).
+  static const slots = DeckRules.handSize;
+
+  double get _cardWidth => (size.x - gap * (slots - 1)) / slots;
 
   @override
   void onTapDown(TapDownEvent event) {
@@ -73,7 +76,7 @@ class CardHand extends PositionComponent with TapCallbacks {
     if (run == null) return;
     final p = event.localPosition;
     if (p.y < topHeight - 4) return;
-    final slot = (p.x / (_cardWidth + gap)).floor().clamp(0, 2);
+    final slot = (p.x / (_cardWidth + gap)).floor().clamp(0, slots - 1);
     if (run.canPlay(slot)) onPlay(slot);
   }
 
@@ -250,7 +253,7 @@ class CardHand extends PositionComponent with TapCallbacks {
       card.name,
       rect.width - 8,
       const TextStyle(
-        fontSize: 13.5,
+        fontSize: 12,
         fontFamily: Fonts.display,
         color: Color(0xFFFFFFFF),
         height: 1.0,
@@ -281,7 +284,7 @@ class CardHand extends PositionComponent with TapCallbacks {
       card.text,
       panel.width - 8,
       const TextStyle(
-        fontSize: 10.5,
+        fontSize: 9.5,
         fontFamily: Fonts.body,
         fontWeight: FontWeight.w700,
         color: Palette.ink,

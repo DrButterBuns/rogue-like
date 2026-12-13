@@ -14,7 +14,7 @@ enum CompanionRole {
   attacker('Attacker'),
   healer('Healer'),
   crit('Crits'),
-  gold('Gold');
+  gold('Greed');
 
   const CompanionRole(this.label);
   final String label;
@@ -237,7 +237,7 @@ class CompanionCatalog {
     attackSharePerLevel: 0.06,
     describe: (l) {
       final s = goldMagpie.statsAt(l);
-      return '+${_pct(s.goldBonus)} gold from kills. Pecks for '
+      return 'Kills pay +${_pct(s.goldBonus)} Shards. Pecks for '
           '${_pct(s.attackShare)} of your Power every 2 seconds';
     },
   );

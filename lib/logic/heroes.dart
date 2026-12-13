@@ -103,7 +103,7 @@ class HeroCatalog {
     ),
     signature: DeckCatalog.volley,
     color: 0xFF9CCC65,
-    unlockStage: 10,
+    unlockStage: 20,
     tinted: true,
   );
 
@@ -128,7 +128,7 @@ class HeroCatalog {
     ),
     signature: DeckCatalog.rampage,
     color: 0xFFE53935,
-    unlockStage: 20,
+    unlockStage: 100,
     tinted: true,
   );
 
@@ -152,7 +152,7 @@ class HeroCatalog {
     ),
     signature: DeckCatalog.wildCall,
     color: 0xFF4DB6AC,
-    unlockStage: 30,
+    unlockStage: 400,
     tinted: true,
   );
 

@@ -26,7 +26,6 @@ Balance shopEveryStage({double gold = 1000000, double hpGrowth = 1}) => Balance(
   damageSpread: 0,
   critChance: 0,
   baseGold: gold,
-  shopEvery: 1,
 );
 
 void main() {
@@ -38,21 +37,7 @@ void main() {
         expect(buyCard(run, CardCatalog.whetstone), isTrue);
       }
       expect(run.upgrades, hasLength(10));
-      expect(run.tapDamage, closeTo(10 * 1.8, 1e-9));
-    });
-
-    test('each upgrade costs more than the last', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      final prices = <int>[];
-      for (var i = 0; i < 6; i++) {
-        prices.add(run.upgradePrice);
-        final before = run.gold;
-        buyCard(run, CardCatalog.keenEye);
-        // Rerolls cost gold too, so only check the price was paid.
-        expect(run.gold, lessThanOrEqualTo(before - prices.last));
-      }
-      expect(prices, [12, 14, 16, 19, 22, 25]);
+      expect(run.tapDamage, closeTo(10 * 3.4, 1e-9));
     });
   });
 
@@ -76,13 +61,12 @@ void main() {
           damageSpread: 0,
           critChance: 0,
           baseGold: 100,
-          shopEvery: 1,
         ),
         random: Random(2),
       );
       poor.tap();
       expect(buyCard(poor, Legacy.hoardersBlade), isTrue);
-      expect(poor.comboDamageBonus, closeTo(0.03 * (poor.gold ~/ 10), 1e-9));
+      expect(poor.comboDamageBonus, closeTo(0.03 * (poor.dust ~/ 10), 1e-9));
     });
 
     test('Collector\'s Charm: +5% per different card, dupes count once', () {
@@ -140,7 +124,6 @@ void main() {
           damageSpread: 0,
           critChance: 1,
           baseGold: 10000,
-          shopEvery: 1,
           baseMonsterDamage: 50,
           monsterDamageGrowthPerStage: 1,
           monsterAttackSeconds: 1,
@@ -164,16 +147,6 @@ void main() {
       expect(run.playerMaxHp, 60);
       expect(run.hp, 60);
       expect(run.tapDamage, closeTo(16, 1e-9));
-    });
-
-    test('Piggy Bank doubles savings at the next shop', () {
-      final run = Run(balance: shopEveryStage(), random: Random(2));
-      run.tap();
-      expect(run.lastSavings, 10);
-      buyCard(run, Legacy.piggyBank);
-      run.leaveShop();
-      run.tap();
-      expect(run.lastSavings, 20);
     });
   });
 }

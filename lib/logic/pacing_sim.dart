@@ -57,6 +57,10 @@ class SimPlayer {
   /// Taps now and then (once a second), plays cards by hand.
   static const casual = SimPlayer(tapsPerSecond: 1);
 
+  /// The player the Worlds are paced for (0.27.0): casual, 20 minutes a
+  /// day.
+  static const casual20 = SimPlayer(tapsPerSecond: 1, minutesPerDay: 20);
+
   /// Taps hard (4 a second), plays cards by hand.
   static const active = SimPlayer(tapsPerSecond: 4);
 
@@ -120,7 +124,15 @@ class SimRun {
     required this.found,
     this.cardsFound = const [],
     this.split = const [],
+    this.bossStages = const [],
+    this.runShards = 0,
   });
+
+  /// Boss stages beaten (Endless checkpoints).
+  final List<int> bossStages;
+
+  /// Shards the run pays before the skill tree bonus.
+  final int runShards;
 
   /// Where the run's damage came from ([Run.damageSplit]).
   final List<({String label, double share})> split;
@@ -158,7 +170,6 @@ SimRun simulateRun(
     if (run.inShop) {
       shops++;
       _shop(run);
-      run.leaveShop();
       continue;
     }
     // A tapping player taps a spotlight event about a second after it
@@ -200,7 +211,9 @@ SimRun simulateRun(
     shops: shops,
     won: run.won,
     hpShare: run.hp / run.playerMaxHp,
-    goldEarned: run.goldEarned,
+    goldEarned: run.dustEarned,
+    bossStages: run.bossStagesBeaten,
+    runShards: run.bonusShards,
     tapDamageAtEnd: run.power,
     split: run.damageSplit,
     bonusShards: run.bonusShards,
@@ -218,16 +231,19 @@ void _playCards(Run run) {
   if (best >= 0) run.playCard(best);
 }
 
+/// Takes picks the way the model player does (0.27.0): the first offer
+/// that fits the deck, else the first, until no pick is owed.
 void _shop(Run run) {
-  final shop = run.shop!;
-  final order = [for (var i = 0; i < shop.offers.length; i++) i]
-    ..sort((a, b) {
-      final fa = shop.fitsDeck(shop.offers[a].card) ? 0 : 1;
-      final fb = shop.fitsDeck(shop.offers[b].card) ? 0 : 1;
-      return fa.compareTo(fb);
-    });
-  for (final i in order) {
-    run.buy(i);
+  while (run.inShop) {
+    final shop = run.shop!;
+    var pick = 0;
+    for (var i = 0; i < shop.offers.length; i++) {
+      if (shop.fitsDeck(shop.offers[i].card)) {
+        pick = i;
+        break;
+      }
+    }
+    run.buy(pick);
   }
 }
 
@@ -247,6 +263,9 @@ class SimCareer {
   int endlessRuns = 0;
   int challengeAttempts = 0;
   int shardsEarned = 0;
+
+  /// Boss drops collected (checkpoints reached).
+  int bossRewards = 0;
   int shardsSpent = 0;
 
   /// Longest run fight so far, in seconds.
@@ -331,6 +350,8 @@ class SimCareer {
         meta: meta.bonuses,
         hero: meta.hero,
         deck: meta.deckForRun,
+        firstStage: meta.startStage,
+        draft: true,
         findableCards: meta.lockedCards,
         companions: meta.partyForRun,
         autoPlayCards: meta.autoPlayCards,
@@ -341,13 +362,21 @@ class SimCareer {
     );
     _account(r);
     lastSplit = r.split;
-    for (var s = meta.bestStage + 1; s <= r.stage; s++) {
+    for (var s = meta.bestStage + 1; s < r.stage; s++) {
       stageDay.putIfAbsent(s, () => days);
     }
+    for (final b in r.bossStages) {
+      final before = meta.shards;
+      final reward = meta.reachCheckpoint(b, random);
+      if (reward != null) {
+        shardsEarned += meta.shards - before;
+        bossRewards++;
+      }
+    }
+    _buildDeck();
     shardsEarned += meta.finishRun(
       stageReached: r.stage,
-      bossesKilled: r.bosses,
-      bonusShards: r.bonusShards,
+      runShards: r.runShards,
     );
   }
 
@@ -363,6 +392,7 @@ class SimCareer {
         autoPlayCards: meta.autoPlayCards,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
+        draft: true,
         random: random,
       ),
       player: player,
@@ -583,7 +613,6 @@ List<(int, double)> powerCurve(
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
       _shop(run);
-      run.leaveShop();
       continue;
     }
     if (run.stage != lastStage) {
