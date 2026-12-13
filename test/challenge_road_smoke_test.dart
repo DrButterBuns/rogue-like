@@ -28,7 +28,7 @@ void main() {
 
     // The Road is a mode on the Play tab, not a tab of its own.
     expect(find.text('Road'), findsNothing);
-    await tester.tap(find.text('Challenge Road'));
+    await tester.tap(find.text('Challenge Road').first);
     await tester.pump();
     await tester.pump();
     expect(game.homeTab.value, HomeTab.road);

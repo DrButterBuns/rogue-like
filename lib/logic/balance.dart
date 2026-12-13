@@ -52,31 +52,18 @@ class Balance {
     this.enemyTraits = true,
     this.stageGrowthScale = 1,
     this.tapShare = 0.12,
-    this.rallyTaps = 60,
-    this.rallySeconds = 8,
-    this.rallyHaste = 1.3,
     this.spotlightEvery = 40,
     this.spotlightSeconds = 4,
   });
 
-  // ---- Build engines and Rally (0.25.0, lib/logic/engines.dart) ----
+  // ---- Build engines (0.25.0, lib/logic/engines.dart) ----
 
   /// A tap hits for this share of Power (before tap bonuses). Builds do
   /// the real fighting; taps are a topping.
   final double tapShare;
 
-  /// Taps to fill the Rally meter from empty (before Rally fill bonuses).
-  final double rallyTaps;
-
-  /// Seconds a Rally lasts (before bonuses).
-  final double rallySeconds;
-
-  /// During a Rally every engine runs this many times as fast (auto
-  /// attacks, companions, Coin Barrage, the card timer).
-  final double rallyHaste;
-
-  /// Average seconds between spotlight events (a treasure goblin, a rally
-  /// star or a power orb to tap). 0 turns them off (rule tests).
+  /// Average seconds between spotlight events (a treasure goblin or a
+  /// power orb to tap). 0 turns them off (rule tests).
   final double spotlightEvery;
 
   /// Seconds a spotlight event stays before it runs away.
@@ -325,9 +312,6 @@ class Balance {
     double? stageGrowthScale,
     bool? enemyTraits,
     double? tapShare,
-    double? rallyTaps,
-    double? rallySeconds,
-    double? rallyHaste,
     double? spotlightEvery,
     double? spotlightSeconds,
   }) => Balance(
@@ -380,9 +364,6 @@ class Balance {
     enemyTraits: enemyTraits ?? this.enemyTraits,
     stageGrowthScale: stageGrowthScale ?? this.stageGrowthScale,
     tapShare: tapShare ?? this.tapShare,
-    rallyTaps: rallyTaps ?? this.rallyTaps,
-    rallySeconds: rallySeconds ?? this.rallySeconds,
-    rallyHaste: rallyHaste ?? this.rallyHaste,
     spotlightEvery: spotlightEvery ?? this.spotlightEvery,
     spotlightSeconds: spotlightSeconds ?? this.spotlightSeconds,
   );

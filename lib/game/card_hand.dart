@@ -22,7 +22,7 @@ class CardHand extends PositionComponent with TapCallbacks {
   final void Function(int slot) onPlay;
 
   /// Height of the status line, the card timer bar and the gap under it.
-  static const topHeight = 16.0 + 14 + 8;
+  static const topHeight = 16.0 + 8 + 8;
   static const cardHeight = 104.0;
   static const totalHeight = topHeight + cardHeight;
   static const gap = 8.0;
@@ -33,25 +33,6 @@ class CardHand extends PositionComponent with TapCallbacks {
   final List<double> _drawAnim = List.filled(DeckRules.handSize, 0);
   final List<PlayCard?> _shown = List.filled(DeckRules.handSize, null);
 
-  static final _typeText = TextPaint(
-    style: const TextStyle(
-      fontSize: 9.5,
-      fontFamily: Fonts.display,
-      color: Color(0xFFFFFFFF),
-      letterSpacing: 0.6,
-    ),
-  );
-  static final _barText = TextPaint(
-    style: const TextStyle(
-      fontSize: 11,
-      fontFamily: Fonts.display,
-      color: Color(0xFFFFFFFF),
-      shadows: [
-        Shadow(color: Palette.ink, offset: Offset(1, 1)),
-        Shadow(color: Palette.ink, offset: Offset(-1, -1)),
-      ],
-    ),
-  );
   static final _statusText = TextPaint(
     style: const TextStyle(
       fontSize: 12,
@@ -138,26 +119,17 @@ class CardHand extends PositionComponent with TapCallbacks {
         anchor: Anchor.bottomLeft,
       );
     }
-    final next = run.nextCard;
-    if (next != null) {
-      _statusText.render(
-        canvas,
-        'Next: ${next.name}',
-        Vector2(size.x, 12),
-        anchor: Anchor.bottomRight,
-      );
-    }
   }
 
   void _renderBar(Canvas canvas, Run run) {
-    final rect = Rect.fromLTWH(0, 16, size.x, 14);
+    final rect = Rect.fromLTWH(0, 16, size.x, 8);
     final outer = RRect.fromRectAndRadius(
       rect.inflate(2),
-      const Radius.circular(9),
+      const Radius.circular(6),
     );
     canvas.drawRRect(outer, Paint()..color = Palette.ink);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(7)),
+      RRect.fromRectAndRadius(rect, const Radius.circular(4)),
       Paint()..color = Palette.panelBorder,
     );
     final frac = run.cardReadyProgress;
@@ -169,7 +141,7 @@ class CardHand extends PositionComponent with TapCallbacks {
         rect.height,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(fill, const Radius.circular(7)),
+        RRect.fromRectAndRadius(fill, const Radius.circular(4)),
         Paint()
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
@@ -178,14 +150,6 @@ class CardHand extends PositionComponent with TapCallbacks {
           ).createShader(fill),
       );
     }
-    _barText.render(
-      canvas,
-      run.cardReady
-          ? 'PLAY A CARD'
-          : 'NEXT CARD ${run.cardWait.toStringAsFixed(1)}s',
-      Vector2(rect.left + 8, rect.center.dy),
-      anchor: Anchor.centerLeft,
-    );
   }
 
   void _renderCard(
@@ -227,26 +191,6 @@ class CardHand extends PositionComponent with TapCallbacks {
     );
     canvas.restore();
 
-    // Rarity gem, top left (lit when the card can be played).
-    final gem = Offset(rect.left + 12, rect.top + 11);
-    canvas.drawCircle(gem, 7.5, Paint()..color = Palette.ink);
-    canvas.drawCircle(
-      gem,
-      5.5,
-      Paint()
-        ..color = ready
-            ? Color(card.rarity.color)
-            : Color(card.rarity.color).withValues(alpha: 0.5),
-    );
-    // Type tag, top right.
-    final tag = card.isHeroCard ? 'HERO' : card.type.label.toUpperCase();
-    _typeText.render(
-      canvas,
-      tag,
-      Vector2(rect.right - 7, rect.top + 8),
-      anchor: Anchor.topRight,
-    );
-
     // Name and effect.
     final name = _layout(
       'n${card.id}',
@@ -265,13 +209,13 @@ class CardHand extends PositionComponent with TapCallbacks {
       ),
       maxLines: 1,
     );
-    name.paint(canvas, Offset(rect.center.dx - name.width / 2, rect.top + 30));
+    name.paint(canvas, Offset(rect.center.dx - name.width / 2, rect.top + 12));
     final panel = RRect.fromRectAndRadius(
       Rect.fromLTWH(
         rect.left + 5,
-        rect.top + 48,
+        rect.top + 30,
         rect.width - 10,
-        rect.height - 58,
+        rect.height - 40,
       ),
       const Radius.circular(8),
     );

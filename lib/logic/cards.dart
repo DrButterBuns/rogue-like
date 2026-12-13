@@ -246,7 +246,7 @@ class CardDef {
   final double runShardBonus;
 
   /// "Attack cards +15%", or null.
-  /// Engine and Rally stats (0.25.0).
+  /// Engine stats (0.25.0).
   final EngineBonus engine;
 
   String? get boostText => boostType == null
@@ -289,7 +289,7 @@ class CardCatalog {
   static const quickHands = CardDef(
     id: 'quick_hands',
     name: 'Quick Hands',
-    description: 'Auto attacks 24% faster (caps at twice as fast).',
+    description: 'Auto attacks 24% faster.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
@@ -301,7 +301,7 @@ class CardCatalog {
   static const hourglass = CardDef(
     id: 'hourglass',
     name: 'Hourglass',
-    description: 'Monsters attack 15% slower (all slow caps at 50%).',
+    description: 'Monsters attack 15% slower.',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
@@ -400,7 +400,7 @@ class CardCatalog {
   static const fleetFeet = CardDef(
     id: 'fleet_feet',
     name: 'Fleet Feet',
-    description: 'Monsters attack 9% slower, and auto attacks 12% faster.',
+    description: 'Monsters 9% slower, autos 12% faster.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
@@ -413,7 +413,7 @@ class CardCatalog {
   static const herbalPouch = CardDef(
     id: 'herbal_pouch',
     name: 'Herbal Pouch',
-    description: '+18 max HP, and heal 3% of max HP after every kill.',
+    description: '+18 max HP. Heal 3% per kill.',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
@@ -515,7 +515,7 @@ class CardCatalog {
   static const packTreats = CardDef(
     id: 'pack_treats',
     name: 'Pack Treats',
-    description: 'Every companion fights 3 levels higher this run.',
+    description: 'Companions +3 levels.',
     type: CardType.trinket,
     engine: EngineBonus(companionLevels: 3),
     boostType: DeckType.summon,
@@ -525,7 +525,7 @@ class CardCatalog {
   static const coinSack = CardDef(
     id: 'coin_sack',
     name: 'Coin Sack',
-    description: 'Coin Barrage +45% (no Barrage yet: starts a small one).',
+    description: 'Coin Barrage +45%.',
     type: CardType.trinket,
     engine: EngineBonus(coinBarrage: 0.45),
     boostType: DeckType.gold,
@@ -545,19 +545,19 @@ class CardCatalog {
   static const whetBlade = CardDef(
     id: 'whet_blade',
     name: 'Honed Rhythm',
-    description: 'Momentum: each auto hit on a monster is 3% faster.',
+    description: 'Each auto hit on a monster is 3% faster.',
     type: CardType.trinket,
     engine: EngineBonus(momentum: 0.03),
     boostType: DeckType.attack,
     boost: 0.3,
   );
 
-  static const rallyHorn = CardDef(
-    id: 'rally_horn',
-    name: 'Rally Horn',
-    description: 'Rally fills 45% faster and lasts 3s longer.',
+  static const warHorn = CardDef(
+    id: 'war_horn',
+    name: 'War Horn',
+    description: 'Taps hit 40% harder.',
     type: CardType.trinket,
-    engine: EngineBonus(rallyFill: 0.45, rallySeconds: 3),
+    engine: EngineBonus(tapBonus: 0.4),
     boostType: DeckType.buff,
     boost: 0.3,
   );
@@ -588,7 +588,7 @@ class CardCatalog {
     coinSack,
     cardSleeve,
     whetBlade,
-    rallyHorn,
+    warHorn,
   ];
 
   static const all = <CardDef>[...basics];
@@ -797,7 +797,7 @@ class CardStats {
   final double allCardPower;
   final double runShardBonus;
 
-  /// Engine and Rally stats from upgrades and buffs (0.25.0).
+  /// Engine stats from upgrades and buffs (0.25.0).
   final EngineBonus engine;
 
   /// Power bonus for [t] (0 if none).

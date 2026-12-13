@@ -68,7 +68,6 @@ void main() {
     await tester.pump();
     expect(find.text('Equipped'), findsOneWidget);
     expect(find.text('Energy Potion'), findsOneWidget);
-    expect(find.text('None yet'), findsOneWidget);
     expect(find.text('1 / 50 found'), findsOneWidget);
     await tester.ensureVisible(find.text('Take off'));
     await tester.tap(find.text('Take off'));

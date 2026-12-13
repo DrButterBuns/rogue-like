@@ -78,14 +78,6 @@ class Hud extends PositionComponent {
       shadows: _thinOutline,
     ),
   );
-  static final _cardsText = TextPaint(
-    style: const TextStyle(
-      fontSize: 15,
-      fontFamily: Fonts.display,
-      color: Palette.textSoft,
-      shadows: _thinOutline,
-    ),
-  );
 
   static final _smallText = TextPaint(
     style: const TextStyle(
@@ -151,11 +143,9 @@ class Hud extends PositionComponent {
       // Where in the World the run is, and the next checkpoint (0.27.0).
       final b = run.balance;
       final inWorld = run.stage - b.worldStart(run.stage) + 1;
-      final nextBoss = ((run.stage - 1) ~/ b.bossEvery + 1) * b.bossEvery;
       _smallText.render(
         canvas,
-        'World ${b.worldOf(run.stage) + 1}  ·  $inWorld / ${b.worldLength}'
-        '${run.isBoss ? '  ·  checkpoint boss' : '  ·  checkpoint at $nextBoss'}',
+        'World ${b.worldOf(run.stage) + 1}  ·  $inWorld / ${b.worldLength}',
         Vector2(w / 2, below),
         anchor: Anchor.topCenter,
       );
@@ -166,8 +156,7 @@ class Hud extends PositionComponent {
       final par = secs <= ChallengeDef.parSeconds;
       (par ? _smallText : _overParText).render(
         canvas,
-        'Challenge ${challenge.number}  ·  ${_clock(secs)} '
-        '(par ${_clock(ChallengeDef.parSeconds)})',
+        '${_clock(secs)} / ${_clock(ChallengeDef.parSeconds)}',
         Vector2(w / 2, below),
         anchor: Anchor.topCenter,
       );
@@ -286,15 +275,6 @@ class Hud extends PositionComponent {
       Vector2(coin.dx + 18, coin.dy),
       anchor: Anchor.centerLeft,
     );
-    // Attack, crit and auto attack under the pill, so upgrades show.
-    _cardsText.render(
-      canvas,
-      'PWR ${run.power.toStringAsFixed(1)}  ·  '
-      'DPS ${run.dps.round()}  ·  '
-      'CRIT ${_pct(run.critChance)}%',
-      Vector2(coin.dx - 11, coin.dy + 32),
-      anchor: Anchor.centerLeft,
-    );
 
     final barW = w * 0.8;
     final left = (w - barW) / 2;
@@ -329,7 +309,6 @@ class Hud extends PositionComponent {
       autoFrac,
       const Color(0xFF80DEEA),
     );
-    _rallyBar(canvas, run, left + barW * 0.45, heroY - 16, barW * 0.55);
     if (run.revivesLeft > 0) {
       _smallText.render(
         canvas,
@@ -338,39 +317,6 @@ class Hud extends PositionComponent {
         anchor: Anchor.bottomLeft,
       );
     }
-  }
-
-  static final _rallyText = TextPaint(
-    style: const TextStyle(
-      fontSize: 13,
-      fontFamily: Fonts.display,
-      color: Color(0xFFFFE082),
-      shadows: _thinOutline,
-    ),
-  );
-
-  /// The Rally meter (0.25.0): taps fill it; a full one makes the whole
-  /// build run faster for a while.
-  void _rallyBar(Canvas canvas, Run run, double x, double y, double width) {
-    final active = run.rallyActive;
-    final frac = active
-        ? run.rallyLeft / max(0.1, run.rallySeconds)
-        : run.rallyMeter;
-    _bar(
-      canvas,
-      Rect.fromLTWH(x, y + 6, width, 8),
-      frac,
-      active ? const Color(0xFFFF7043) : const Color(0xFFFFCA28),
-    );
-    _rallyText.render(
-      canvas,
-      active
-          ? 'RALLY! build x${run.balance.rallyHaste.toStringAsFixed(1)} '
-                'speed'
-          : 'RALLY ${(run.rallyMeter * 100).floor()}%  ·  tap to fill',
-      Vector2(x + width, y + 3),
-      anchor: Anchor.bottomRight,
-    );
   }
 
   static final _overParText = TextPaint(
@@ -383,11 +329,6 @@ class Hud extends PositionComponent {
 
   static String _clock(int seconds) =>
       '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-
-  static String _pct(double v) {
-    final p = v * 100;
-    return p == p.roundToDouble() ? p.toStringAsFixed(0) : p.toStringAsFixed(1);
-  }
 
   /// The monster's HP bar, attack wind-up and the line of facts under it.
   void _monsterBars(Canvas canvas, Run run, double left, double barW) {
@@ -435,7 +376,6 @@ class Hud extends PositionComponent {
     _smallText.render(
       canvas,
       [
-        'Hits for ${run.monsterDamage}',
         if (run.armorLeft > 0) 'Shell ${run.armorLeft}',
         if (run.stolenGold > 0) 'Holding ${shardText(run.stolenGold)} Shards',
         if (run.blocksLeft > 0) 'Block ready',

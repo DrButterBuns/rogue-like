@@ -872,7 +872,6 @@ class TapperGame extends FlameGame {
     _showAutoAttacks(run);
     _showCoinThrows(run);
     _showCardHits(run);
-    _showRally(run);
     _syncSpotlight(run);
     _showEnemyEvents(run);
     _syncMonster(run);
@@ -978,28 +977,6 @@ class TapperGame extends FlameGame {
     }
   }
 
-  /// A Rally just fired: a big shout and a flash.
-  void _showRally(Run run) {
-    if (!run.takeRallyStarted()) return;
-    HapticFeedback.heavyImpact();
-    add(
-      AbilityFlash(
-        position: _monster.position.clone(),
-        radius: _monster.size.x * 0.6,
-        color: const Color(0xFFFF7043),
-      ),
-    );
-    add(
-      HurtNumber(
-        text: 'RALLY!',
-        position: Vector2(size.x / 2, size.y * 0.3),
-        color: const Color(0xFFFF7043),
-        fontSize: 40,
-        lifetime: 1.4,
-      ),
-    );
-  }
-
   /// Moves the spotlight event (if any) next to the monster.
   void _syncSpotlight(Run run) {
     final spot = run.spotlight;
@@ -1029,8 +1006,6 @@ class TapperGame extends FlameGame {
             lifetime: 1.2,
           ),
         );
-      case SpotlightKind.star:
-        _showRally(run);
       case SpotlightKind.orb:
         add(
           DamageNumber(
@@ -1076,7 +1051,6 @@ class TapperGame extends FlameGame {
               _monster.position +
               Vector2(_monster.size.x * 0.25, _monster.size.y * 0.15),
           drift: 20,
-          label: 'AUTO',
         ),
       );
       if (a.killed) {

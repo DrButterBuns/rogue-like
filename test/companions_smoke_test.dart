@@ -34,7 +34,7 @@ void main() {
     final fox = CompanionCatalog.emberFox;
     await tester.tap(find.text('Unlock ${fox.unlockCost}'));
     await tester.pump();
-    expect(find.text('Level 1 / ${fox.maxLevel}'), findsOneWidget);
+    expect(find.text('Lv 1 / ${fox.maxLevel}'), findsOneWidget);
     expect(find.text('Leading'), findsOneWidget);
     expect(shardsChip(45 - fox.unlockCost), findsOneWidget);
 

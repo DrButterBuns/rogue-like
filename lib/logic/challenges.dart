@@ -169,7 +169,7 @@ class StarMilestone {
 }
 
 class ChallengeCatalog {
-  /// Stage offset of each challenge (refitted in 0.27.0 for Worlds). Fitted with the pacing
+  /// Stage offset of each challenge (refitted in 0.28.0 after Rally was removed). Fitted with the pacing
   /// simulator (tool/fit_road.dart) so a model player who plays 45 minutes
   /// a day first beats challenge n around day [targetDays][n - 1]: three
   /// on day 1, ten in the first week and a half, the last one after about
@@ -177,25 +177,25 @@ class ChallengeCatalog {
   /// challenge with harsh twists (No Rest, Alone).
   static const offsets = [
     0,
-    6,
-    5,
     4,
+    3,
+    5,
+    6,
     9,
-    16,
-    17,
-    20,
-    29,
+    12,
+    14,
+    18,
+    18,
+    24,
     23,
-    27,
-    33,
-    31,
-    29,
-    31,
-    32,
-    30,
-    29,
-    30,
-    29,
+    22,
+    25,
+    25,
+    26,
+    26,
+    24,
+    28,
+    23,
   ];
 
   /// The day a 45-minute-a-day model player should first beat each

@@ -4,7 +4,6 @@ import 'dart:math' show max;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/companion_view.dart';
-import '../game/gold_popup.dart';
 import '../game/tapper_game.dart';
 import '../logic/armor.dart';
 import '../logic/balance.dart';
@@ -53,14 +52,6 @@ class RunOverOverlay extends StatelessWidget {
             shadows: kOutline,
           ),
         ),
-        const Text(
-          'You were defeated',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFFFF8A80),
-          ),
-        ),
         const SizedBox(height: 8),
         Text(
           'You reached stage ${run.stage}',
@@ -100,7 +91,6 @@ class RunOverOverlay extends StatelessWidget {
         const SizedBox(height: 12),
         _Stat('Monsters killed', '${run.kills}'),
         _Stat('Bosses killed', '${run.bossesKilled}'),
-        _Stat('Taps', '${run.taps}'),
         for (final c in game.lastRunFound)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -114,23 +104,6 @@ class RunOverOverlay extends StatelessWidget {
               ),
             ),
           ),
-        _Stat('Damage dealt', '${run.totalDamage}'),
-        // Where the damage came from (0.25.0): the build, not the taps.
-        for (final part in run.damageSplit)
-          _Stat('  ${part.label}', '${(part.share * 100).round()}%'),
-        _Stat('Rallies', '${run.rallies}'),
-        if (run.spotlightsTapped + run.spotlightsMissed > 0)
-          _Stat(
-            'Spotlights tapped',
-            '${run.spotlightsTapped} / '
-                '${run.spotlightsTapped + run.spotlightsMissed}',
-          ),
-        _Stat('Damage taken', '${run.damageTaken}'),
-        _Stat('Shards banked', shardText(run.dust)),
-        _Stat('Cards played', '${run.cardsPlayed}'),
-        _Stat('Upgrades picked', '${run.upgrades.length}'),
-        _Stat('Best stage', '${game.bestStage}'),
-        _Stat('Shards', '${game.meta.shards}'),
         const SizedBox(height: 24),
         ChunkyButton(
           label: 'Try again',
@@ -186,13 +159,9 @@ class ShopOverlay extends StatelessWidget {
   String _subtitle(Run run, Shop shop) {
     final word = game.challenge == null ? 'stage' : 'level';
     return switch (shop.reason) {
-      PickReason.draft =>
-        'You start on $word ${run.stage}. Rebuild the upgrades the bosses '
-            'behind you gave.',
-      PickReason.worldStart when run.worldsCleared > 0 =>
-        'Your upgrades reset for the new World. Pick your first one.',
-      PickReason.worldStart => 'Pick 1 upgrade to start with.',
-      PickReason.boss => 'Pick 1 upgrade. It lasts until this World ends.',
+      PickReason.draft => 'Start on $word ${run.stage}',
+      PickReason.worldStart when run.worldsCleared > 0 => 'Upgrades reset',
+      _ => '',
     };
   }
 
@@ -231,12 +200,15 @@ class ShopOverlay extends StatelessWidget {
                         color: Color(0xFFFFD54F),
                       ),
                     ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _subtitle(run, shop),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
-                  ),
+                  if (_subtitle(run, shop) case final sub
+                      when sub.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      sub,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: Palette.textSoft),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
@@ -251,7 +223,7 @@ class ShopOverlay extends StatelessWidget {
                     const SizedBox(height: 8),
                     ChunkyButton(
                       key: const Key('autoPick'),
-                      label: 'Auto-pick for my deck',
+                      label: 'Auto-pick',
                       icon: Icons.auto_awesome_rounded,
                       color: ChunkyColor.blue,
                       onPressed: game.autoPick,
@@ -261,11 +233,6 @@ class ShopOverlay extends StatelessWidget {
                   ],
                   if (run.upgrades.isNotEmpty) ...[
                     const SizedBox(height: 20),
-                    Text(
-                      'Your upgrades (${run.upgrades.length})',
-                      style: TextStyle(fontSize: 14, color: Palette.textSoft),
-                    ),
-                    const SizedBox(height: 4),
                     Text(
                       [
                         for (final g in groupCards(run.upgrades))
@@ -297,8 +264,9 @@ class _CardPowerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final types = [
       for (final t in DeckType.values)
-        if (run.deckTypes.contains(t)) t,
+        if (run.deckTypes.contains(t) && run.powerOf(t) > 0) t,
     ];
+    if (types.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Wrap(
@@ -423,9 +391,7 @@ class _SkillsTabState extends State<SkillsTab> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: Text(
-                  spent > 0
-                      ? 'Respec ${hero.name} (get $spent Shards back)'
-                      : 'Respec',
+                  spent > 0 ? 'Respec (+$spent Shards)' : 'Respec',
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
@@ -555,14 +521,14 @@ class _HeroCard extends StatelessWidget {
           for (final p in hero.perks)
             Text('• $p', style: const TextStyle(fontSize: 14)),
           Text(
-            '• Hero card ${sig.name}, always in the deck: ${sig.text}',
+            '• Hero card: ${sig.name}',
             style: const TextStyle(fontSize: 14),
           ),
           if (!unlocked)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Reach stage ${hero.unlockStage} to unlock.',
+                'Unlocks at stage ${hero.unlockStage}',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -618,10 +584,6 @@ class _BranchCard extends StatelessWidget {
                         fontFamily: Fonts.display,
                         shadows: kOutline,
                       ),
-                    ),
-                    Text(
-                      branch.theme,
-                      style: TextStyle(fontSize: 12, color: color),
                     ),
                   ],
                 ),
@@ -727,7 +689,7 @@ class _SkillNodeRow extends StatelessWidget {
                     ),
                     if (state == SkillState.needsStage)
                       Text(
-                        'Reach stage ${node.stageNeeded} to unlock',
+                        'Stage ${node.stageNeeded}',
                         style: TextStyle(fontSize: 12, color: Palette.textSoft),
                       ),
                   ],
@@ -793,14 +755,11 @@ class CompanionsTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TabIntro(
-              game.meta.companionSlots == 1
-                  ? 'Bring one on each run. Skill trees open more slots '
-                        '(up to 3).'
-                  : 'Your party: ${game.meta.party.length} / '
-                        '${game.meta.companionSlots} slots. The first one '
-                        'leads.',
-            ),
+            if (game.meta.companionSlots > 1)
+              _TabIntro(
+                'Party ${game.meta.party.length} / '
+                '${game.meta.companionSlots}',
+              ),
             for (final c in CompanionCatalog.all)
               _CompanionTile(
                 companion: c,
@@ -869,28 +828,16 @@ class _CompanionTile extends StatelessWidget {
                 ),
               ),
               Text(
-                owned ? 'Level $level / ${c.maxLevel}' : 'Locked',
+                owned ? 'Lv $level / ${c.maxLevel}' : 'Locked',
                 style: TextStyle(fontSize: 12, color: owned ? color : null),
               ),
             ],
-          ),
-          Text(
-            '${c.role.label} · ${c.flavor}',
-            style: TextStyle(fontSize: 12, color: Palette.textSoft),
           ),
           const SizedBox(height: 4),
           Text(
             c.describe(owned ? level : 1),
             style: const TextStyle(fontSize: 15),
           ),
-          if (owned && cost != null)
-            Text(
-              CompanionDef.milestoneLevels.contains(level + 1)
-                  ? 'Next (milestone, everything +20%): '
-                        '${c.describe(level + 1)}'
-                  : 'Next: ${c.describe(level + 1)}',
-              style: TextStyle(fontSize: 13, color: Palette.textSoft),
-            ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -988,7 +935,6 @@ class _ArmoryTabState extends State<ArmoryTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro('Open chests for random armor.'),
               if (meta.upgradeRefund > 0) ...[
                 _RefundNote(meta.upgradeRefund),
                 const SizedBox(height: 12),
@@ -1107,7 +1053,7 @@ class _ArmorOfferTile extends StatelessWidget {
             width: 92,
             height: 40,
             child: owned
-                ? const OutlinedButton(onPressed: null, child: Text('Owned'))
+                ? const Center(child: Text('Owned'))
                 : FilledButton(
                     onPressed: canAfford ? onBuy : null,
                     style: FilledButton.styleFrom(padding: EdgeInsets.zero),
@@ -1205,20 +1151,6 @@ class _ChestTile extends StatelessWidget {
                   ' · up to ${chest.bestRarity.label}',
                   style: TextStyle(fontSize: 13, color: best),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    for (final e in chest.odds.entries)
-                      '${e.key.label} ${(e.value * 100).round()}%',
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: Palette.textSoft),
-                ),
-                if (chest.potionChance > 0)
-                  Text(
-                    '${(chest.potionChance * 100).round()}% chance of an '
-                    'Energy Potion',
-                    style: TextStyle(fontSize: 12, color: _potionColor),
-                  ),
               ],
             ),
           ),
@@ -1471,34 +1403,15 @@ class _OfferTile extends StatelessWidget {
                       style: displayStyle(19, outline: 1.6, drop: 2),
                     ),
                   ),
+                  // Boosts a card type in the deck.
                   if (fits)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFE766),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Palette.ink, width: 1.5),
-                      ),
-                      child: const Text(
-                        'Fits your deck',
-                        style: TextStyle(
-                          fontFamily: Fonts.display,
-                          fontSize: 11,
-                          color: Palette.ink,
-                        ),
-                      ),
-                    )
-                  else
-                    Text(
-                      card.label,
-                      style: const TextStyle(
-                        fontFamily: Fonts.display,
-                        fontSize: 12,
-                        color: Palette.ink,
-                      ),
+                    const Icon(
+                      Icons.star_rounded,
+                      key: Key('fitsDeck'),
+                      color: Color(0xFFFFE766),
+                      size: 24,
+                      shadows: kOutline,
+                      semanticLabel: 'Fits your deck',
                     ),
                 ],
               ),

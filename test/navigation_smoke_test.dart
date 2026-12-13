@@ -50,7 +50,7 @@ void main() {
     // The Road is the second mode on Play; the bar keeps Play selected.
     await tester.tap(find.text('Play').last);
     await tester.pump();
-    await tester.tap(find.text('Challenge Road'));
+    await tester.tap(find.text('Challenge Road').first);
     await tester.pump();
     await tester.pump();
     expect(game.homeTab.value, HomeTab.road);

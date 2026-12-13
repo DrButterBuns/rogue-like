@@ -1,4 +1,4 @@
-/// Build engines and Rally (0.25.0, the build-driven combat overhaul).
+/// Build engines (0.25.0, the build-driven combat overhaul).
 ///
 /// The hero's build does the fighting; tapping is a bonus. Four engines
 /// deal damage with no finger on the screen, each scaling on its own
@@ -12,8 +12,7 @@
 ///   cards trade fight power for a bigger Shard payout.
 /// - Deck: cards. A faster card timer and echoes.
 ///
-/// Taps deal a small hit and fill the Rally meter. A full meter fires a
-/// Rally: for a few seconds every engine runs faster.
+/// Taps deal a small direct hit (Rally was removed in 0.28.0).
 ///
 /// Plain Dart. Skill nodes, heroes and upgrades carry an [EngineBonus];
 /// [Run] reads the total.
@@ -31,13 +30,11 @@ enum Engine {
   final String theme;
 }
 
-/// Engine and Rally stats from one source (a skill node, a hero, an
+/// Engine stats from one source (a skill node, a hero, an
 /// upgrade). Everything adds up.
 class EngineBonus {
   const EngineBonus({
     this.tapBonus = 0,
-    this.rallyFill = 0,
-    this.rallySeconds = 0,
     this.momentum = 0,
     this.companionSlots = 0,
     this.companionLevels = 0,
@@ -51,12 +48,6 @@ class EngineBonus {
 
   /// +0.25 means taps hit 25% harder (taps only).
   final double tapBonus;
-
-  /// +0.5 means each tap fills the Rally meter 50% more.
-  final double rallyFill;
-
-  /// Extra seconds every Rally lasts.
-  final double rallySeconds;
 
   /// Blades: each auto attack on the same monster makes the next ones this
   /// much faster (0.03 = 3%), up to [EngineRules.momentumStacks] times.
@@ -85,8 +76,6 @@ class EngineBonus {
 
   EngineBonus operator +(EngineBonus o) => EngineBonus(
     tapBonus: tapBonus + o.tapBonus,
-    rallyFill: rallyFill + o.rallyFill,
-    rallySeconds: rallySeconds + o.rallySeconds,
     momentum: momentum + o.momentum,
     companionSlots: companionSlots + o.companionSlots,
     companionLevels: companionLevels + o.companionLevels,
@@ -99,8 +88,6 @@ class EngineBonus {
   /// Short lines saying what this adds (skill and upgrade tiles).
   List<String> get lines => [
     if (tapBonus != 0) 'Taps ${_signed(tapBonus)}',
-    if (rallyFill != 0) 'Rally fills ${_pct(rallyFill)} faster',
-    if (rallySeconds != 0) 'Rally +${rallySeconds.round()}s',
     if (momentum != 0) 'Momentum +${_pct(momentum)} per hit',
     if (companionSlots != 0) '+$companionSlots companion slot',
     if (companionLevels != 0) 'Companions +$companionLevels levels',

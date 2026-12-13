@@ -72,10 +72,7 @@ class HeroCatalog {
     id: 'knight',
     name: 'Knight',
     title: 'Sturdy all-rounder',
-    perks: [
-      'Biggest skill tree: 6 branches.',
-      'Can lean into any engine: Blades, Pack, Hoard or Deck.',
-    ],
+    perks: ['Biggest skill tree.'],
     innate: null,
     signature: DeckCatalog.shieldBash,
     color: 0xFF90CAF9,
@@ -86,9 +83,9 @@ class HeroCatalog {
     name: 'Ranger',
     title: 'Auto attack expert',
     perks: [
-      'Blades: auto attacks 30% faster and 40% harder.',
-      'Momentum: each auto hit on a monster is 3% faster.',
-      '10% less max HP.',
+      'Auto attacks 30% faster, 40% harder.',
+      'Each auto hit on a monster is 3% faster.',
+      '-10% max HP.',
     ],
     innate: SkillNode(
       id: 'ranger_innate',
@@ -112,9 +109,9 @@ class HeroCatalog {
     name: 'Berserker',
     title: 'Taps and rage',
     perks: [
-      'Rally fills 50% faster, and taps hit 50% harder.',
-      'Rage: +4% damage for every hit taken from a monster.',
-      '+20% max HP, but takes 20% more damage.',
+      'Taps hit twice as hard.',
+      '+4% damage per hit taken.',
+      '+20% max HP, +20% damage taken.',
     ],
     innate: SkillNode(
       id: 'berserker_innate',
@@ -124,7 +121,7 @@ class HeroCatalog {
       tier: 0,
       maxHpBonus: 0.20,
       damageReduction: -0.20,
-      engine: EngineBonus(rallyFill: 0.5, tapBonus: 0.5, rage: 0.04),
+      engine: EngineBonus(tapBonus: 1.0, rage: 0.04),
     ),
     signature: DeckCatalog.rampage,
     color: 0xFFE53935,
@@ -136,10 +133,7 @@ class HeroCatalog {
     id: 'beastcaller',
     name: 'Beastcaller',
     title: 'Fights with companions',
-    perks: [
-      'Pack: companions 30% stronger and 20% faster.',
-      'Taps 30% weaker.',
-    ],
+    perks: ['Companions 30% stronger, 20% faster.', 'Taps 30% weaker.'],
     innate: SkillNode(
       id: 'beastcaller_innate',
       name: 'Beastcaller',

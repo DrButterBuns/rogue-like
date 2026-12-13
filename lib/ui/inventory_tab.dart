@@ -43,7 +43,6 @@ class _InventoryTabState extends State<InventoryTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro('Tap a slot, then pick what to wear.'),
               _heading('Your build'),
               _BuildStats(meta: meta),
               const SizedBox(height: 20),
@@ -255,10 +254,6 @@ class _ItemTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      owned ? 'You have $count' : 'None yet',
-                      style: TextStyle(fontSize: 12, color: color),
-                    ),
-                    Text(
                       item.description,
                       style: const TextStyle(fontSize: 13),
                     ),
@@ -277,11 +272,6 @@ class _ItemTile extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            [?item.lockedReason, item.whereFound].join(' '),
-            style: TextStyle(fontSize: 12, color: Palette.textSoft),
           ),
         ],
       ),
@@ -377,7 +367,7 @@ class _BuildStats extends StatelessWidget {
         (
           Icons.fast_forward,
           'Momentum',
-          '+${_pct(run.engine.momentum)} speed per auto hit',
+          '+${_pct(run.engine.momentum)} per hit',
         ),
       for (final m in run.party)
         (
@@ -385,24 +375,15 @@ class _BuildStats extends StatelessWidget {
           'Companion',
           '${m.companion.def.name} L${m.companion.level}',
         ),
-      (Icons.groups, 'Companion slots', '${run.companionSlots}'),
+      if (run.companionSlots > 1)
+        (Icons.groups, 'Companion slots', '${run.companionSlots}'),
       if (run.hasBarrage)
-        (
-          Icons.paid,
-          'Coin Barrage',
-          '${_pct(run.engine.coinBarrage)} Power x banked Shards, every 2s',
-        ),
+        (Icons.paid, 'Coin Barrage', '+${_pct(run.engine.coinBarrage)}'),
       (
         Icons.style,
         'Card timer',
         '${run.cardCooldown.toStringAsFixed(1)}s'
             '${run.cardEcho > 0 ? ', ${_pct(run.cardEcho)} echo' : ''}',
-      ),
-      (
-        Icons.campaign,
-        'Rally',
-        '${(1 / run.rallyPerTap).round()} taps, '
-            '${run.rallySeconds.toStringAsFixed(0)}s',
       ),
       if (run.engine.rage > 0)
         (Icons.whatshot, 'Rage', '+${_pct(run.engine.rage)} per hit taken'),
