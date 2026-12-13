@@ -10,6 +10,7 @@ import 'package:rogue_like/logic/cards.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
+import 'package:rogue_like/logic/shop.dart';
 import 'package:rogue_like/logic/skills.dart';
 import 'package:rogue_like/logic/surprise.dart';
 
@@ -29,7 +30,6 @@ const idle = Balance(
   damageSpread: 0,
   critChance: 0,
   monsterAttackSeconds: 1000,
-  shopEvery: 0,
 );
 
 void main() {
@@ -61,7 +61,6 @@ void main() {
           damageSpread: 0,
           critChance: 0,
           monsterAttackSeconds: 1000,
-          shopEvery: 0,
         ),
       );
       run.tick(3.01);
@@ -97,10 +96,10 @@ void main() {
         CardCatalog.quickHands,
         CardCatalog.quickHands,
       ]);
-      expect(s.autoAttackSpeed, closeTo(0.16, 1e-9));
+      expect(s.autoAttackSpeed, closeTo(0.48, 1e-9));
     });
 
-    test('auto attacks pause in the shop', () {
+    test('auto attacks pause during an upgrade pick', () {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
@@ -112,10 +111,9 @@ void main() {
           baseTapDamage: 10,
           damageSpread: 0,
           critChance: 0,
-          shopEvery: 1,
         ),
+        draft: true,
       );
-      run.tap();
       expect(run.inShop, isTrue);
       run.tick(30);
       expect(run.takeAutoAttacks(), isEmpty);
@@ -138,7 +136,7 @@ void main() {
           damageSpread: 0,
           critChance: 0,
           baseGold: 1000000,
-          shopEvery: 1,
+          goldGrowthPerStage: 1,
           monsterAttackSeconds: 1000,
           // Plain monsters, so every tap is one kill whatever the dice.
           enemyTraits: false,
@@ -184,7 +182,6 @@ void main() {
           damageSpread: 0,
           critChance: 1,
           baseGold: 1000000,
-          shopEvery: 1,
         ),
         companion: ActiveCompanion(CompanionCatalog.emberFox, 1),
         random: Random(4),
@@ -201,120 +198,98 @@ void main() {
   });
 
   group('rest stops', () {
-    /// Kills go fast; stage 5 is the first rest stop and opens a shop.
+    const plain = Balance(
+      tapShare: 1,
+      spotlightEvery: 0,
+      autoAttackSeconds: 0,
+      baseMonsterHp: 10,
+      hpGrowthPerStage: 1,
+      baseTapDamage: 10,
+      damageSpread: 0,
+      critChance: 0,
+    );
+
+    /// Kills go fast; stage 10 is the first rest stop (0.27.0).
     Run toFirstSurprise(int seed) {
-      final run = Run(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          autoAttackSeconds: 0,
-          baseMonsterHp: 10,
-          hpGrowthPerStage: 1,
-          baseTapDamage: 10,
-          damageSpread: 0,
-          critChance: 0,
-        ),
-        random: Random(seed),
-      );
-      while (run.stage <= 5) {
-        run.leaveShop();
+      final run = Run(balance: plain, random: Random(seed));
+      while (run.restStops == 0) {
         run.tap();
       }
       return run;
     }
 
-    test('stage 5 has no monster: clearing 4 walks through it to the shop', () {
+    test('stage 10 has no monster: clearing 9 walks through it', () {
       final run = toFirstSurprise(1);
-      expect(run.kills, 4);
-      expect(run.stage, 6);
-      expect(run.stagesCleared, 5);
+      expect(run.kills, 9);
+      expect(run.stage, 11);
+      expect(run.stagesCleared, 10);
       expect(run.restStops, 1);
-      expect(run.inShop, isTrue);
-      expect(run.shop!.restStop, isNotNull);
-      expect(run.shop!.restStop!.stage, 5);
-      expect(run.shop!.restStop!.rewards, hasLength(1));
+      expect(run.inShop, isFalse);
+      final rest = run.takeRestStop()!;
+      expect(rest.stage, 10);
+      expect(rest.rewards, hasLength(1));
+      expect(run.takeRestStop(), isNull);
       expect(run.surprises, hasLength(1));
     });
 
-    test('no shop after a boss (0.26.0): the hero heals and fights on', () {
-      final run = toFirstSurprise(1);
-      while (run.stage < 10) {
-        run.leaveShop();
-        run.tap();
-      }
+    test('a boss heals the hero and opens a free upgrade pick', () {
+      final run = Run(balance: plain, random: Random(1), firstStage: 20);
       expect(run.balance.isBossStage(run.stage), isTrue);
       // Let the boss land a hit before it dies.
       run.tick(run.balance.bossAttackSeconds + 0.1);
       final hurt = run.hp;
       expect(hurt, lessThan(run.playerMaxHp));
-      while (run.stage == 10) {
+      while (run.stage == 20) {
         run.tap();
       }
-      expect(run.inShop, isFalse);
-      expect(run.stage, 11);
-      expect(run.hp, greaterThan(hurt));
-      // The next shop is the rest stop at 15.
-      while (!run.inShop) {
-        run.tap();
-      }
-      expect(run.shop!.restStop!.stage, 15);
-      expect(run.surprises, hasLength(2));
+      expect(run.inShop, isTrue);
+      expect(run.shop!.reason, PickReason.boss);
+      expect(run.shop!.offers, hasLength(plain.pickOffers));
+      expect(run.stage, 21);
+      expect(run.hp, run.playerMaxHp);
     });
 
-    test('the Next button after a boss leads on, with a heal, not a shop', () {
+    test('the Next button after a boss leads to a pick, with a heal', () {
       final run = Run(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          autoAttackSeconds: 0,
-          baseMonsterHp: 10,
-          hpGrowthPerStage: 1,
-          baseTapDamage: 10,
-          damageSpread: 0,
-          critChance: 0,
-        ),
+        balance: plain,
         random: Random(1),
-        firstStage: 10,
+        firstStage: 20,
         autoAdvance: false,
       );
       while (!run.awaitingNext) {
         run.tap();
       }
-      expect(run.nextOpensShop, isFalse);
+      expect(run.nextOpensShop, isTrue);
       expect(run.nextHealsAfterBoss, isTrue);
-      expect(run.nextStage(), isFalse);
-      expect(run.stage, 11);
-      // Before the rest stop at 15 the button still goes to the shop.
-      while (!(run.awaitingNext && run.stage == 14)) {
+      expect(run.nextStage(), isTrue);
+      expect(run.inShop, isTrue);
+      expect(run.stage, 21);
+      run.buy(0);
+      expect(run.inShop, isFalse);
+      expect(run.upgrades, hasLength(1));
+      // Before the rest stop at 30 the button says so, and opens no pick.
+      while (!(run.awaitingNext && run.stage == 29)) {
         if (run.awaitingNext) run.nextStage();
         run.tap();
       }
-      expect(run.nextOpensShop, isTrue);
+      expect(run.nextIsRestStop, isTrue);
+      expect(run.nextOpensShop, isFalse);
       expect(run.nextHealsAfterBoss, isFalse);
     });
 
     test('every kind of surprise shows up, and each one helps', () {
       final seen = <Surprise>{};
       for (var seed = 0; seed < 200; seed++) {
-        final base = Run(
-          balance: const Balance(
-            tapShare: 1,
-            spotlightEvery: 0,
-            autoAttackSeconds: 0,
-            baseMonsterHp: 10,
-            hpGrowthPerStage: 1,
-            baseTapDamage: 10,
-            damageSpread: 0,
-            critChance: 0,
-          ),
-          random: Random(seed),
-        );
+        final base = Run(balance: plain, random: Random(seed));
         final run = toFirstSurprise(seed);
-        final s = run.shop!.restStop!.rewards.single;
+        final s = run.takeRestStop()!.rewards.single;
         seen.add(s.kind);
         switch (s.kind) {
           case Surprise.treasure:
-            expect(run.goldEarned, greaterThanOrEqualTo(80));
+            expect(
+              run.dustEarned,
+              greaterThanOrEqualTo(SurpriseTuning.treasureGold),
+            );
           case Surprise.smith:
             expect(run.upgrades, hasLength(1));
           case Surprise.tinker:
@@ -327,7 +302,7 @@ void main() {
           case Surprise.hasteShrine:
             expect(run.autoAttackSpeed, closeTo(0.25, 1e-9));
           case Surprise.shardCache:
-            expect(run.bonusShards, SurpriseTuning.shardCache);
+            expect(run.bonusShards - run.cardShards, SurpriseTuning.shardCache);
         }
       }
       expect(seen, Surprise.values.toSet());

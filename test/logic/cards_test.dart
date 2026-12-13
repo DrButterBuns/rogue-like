@@ -17,8 +17,6 @@ const flat = Balance(
   tapShare: 1,
   spotlightEvery: 0,
   autoAttackSeconds: 0,
-  rerollBaseCost: 0,
-  rerollCostStep: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 100,
@@ -28,13 +26,12 @@ const flat = Balance(
   critChance: 0,
   baseGold: 10000,
   goldGrowthPerStage: 1,
-  shopEvery: 1,
 );
 
-/// A run sitting in its first shop with [card] (and only it) bought.
+/// A run on stage 1 with [cards] (and only them) taken in its opening
+/// pick.
 Run runWith(List<CardDef> cards, {Balance balance = flat}) {
-  final run = Run(balance: balance, random: Random(7));
-  run.tap(); // kill stage 1, shop opens
+  final run = Run(balance: balance, random: Random(7), draft: true);
   for (final card in cards) {
     expect(buyCard(run, card), isTrue);
   }
@@ -65,17 +62,17 @@ void main() {
       CardCatalog.hourglass,
       Legacy.greedyGauntlet,
     ]);
-    expect(s.damageBonus, closeTo(0.76, 1e-9));
-    expect(s.attackSlow, closeTo(0.05, 1e-9));
+    expect(s.damageBonus, closeTo(1.08, 1e-9));
+    expect(s.attackSlow, closeTo(0.15, 1e-9));
     expect(s.goldBonus, 0.5);
     expect(s.damageTakenBonus, 0.15);
   });
 
-  test('Whetstone: +8% tap damage, and it stacks', () {
+  test('Whetstone: +24% tap damage, and it stacks', () {
     final run = runWith(const [CardCatalog.whetstone]);
-    expect(run.tapDamage, closeTo(10.8, 1e-9));
+    expect(run.tapDamage, closeTo(12.4, 1e-9));
     final two = runWith(const [CardCatalog.whetstone, CardCatalog.whetstone]);
-    expect(two.tapDamage, closeTo(11.6, 1e-9));
+    expect(two.tapDamage, closeTo(14.8, 1e-9));
   });
 
   test('Glass Cannon: +60% tap damage, 40% less max HP', () {
@@ -84,12 +81,12 @@ void main() {
     expect(run.playerMaxHp, 60);
   });
 
-  test('Keen Eye: +2% crit chance', () {
+  test('Keen Eye: +6% crit chance', () {
     final run = runWith(const [CardCatalog.keenEye]);
-    expect(run.critChance, closeTo(0.02, 1e-9));
+    expect(run.critChance, closeTo(0.06, 1e-9));
   });
 
-  test('Brutal Edge: crits deal x2.2', () {
+  test('Brutal Edge: crits deal x2.6', () {
     const alwaysCrit = Balance(
       tapShare: 1,
       spotlightEvery: 0,
@@ -103,15 +100,14 @@ void main() {
       critChance: 1,
       baseGold: 10000,
       goldGrowthPerStage: 1,
-      shopEvery: 1,
     );
     final run = runWith(const [CardCatalog.brutalEdge], balance: alwaysCrit);
     final r = run.tap();
     expect(r.isCrit, isTrue);
-    expect(r.damage, 22);
+    expect(r.damage, 26);
   });
 
-  test('Giant Slayer: +15% damage, bosses only', () {
+  test('Giant Slayer: +45% damage, bosses only', () {
     const bossy = Balance(
       tapShare: 1,
       spotlightEvery: 0,
@@ -125,10 +121,9 @@ void main() {
       critChance: 0,
       baseGold: 10000,
       goldGrowthPerStage: 1,
-      shopEvery: 1,
     );
     final run = runWith(const [CardCatalog.giantSlayer], balance: bossy);
-    expect(run.stage, 2);
+    expect(run.stage, 1);
     expect(run.tap().damage, 10);
     expect(run.tapDamage, 10);
     while (run.stage < 3) {
@@ -136,16 +131,16 @@ void main() {
     }
     run.leaveShop();
     expect(run.isBoss, isTrue);
-    expect(run.tap().damage, 12); // 11.5 rounds up
+    expect(run.tap().damage, 15); // 14.5 rounds up
   });
 
   test(
-    'Hourglass: monsters attack 5% slower, from the fight after the shop',
+    'Hourglass: monsters attack 15% slower, from the fight after the pick',
     () {
       final run = runWith(const [CardCatalog.hourglass]);
       final base = run.balance.monsterAttackSeconds;
-      expect(run.attackSeconds, closeTo(base * 1.05, 1e-9));
-      expect(run.attackTimer, closeTo(base * 1.05, 1e-9));
+      expect(run.attackSeconds, closeTo(base * 1.15, 1e-9));
+      expect(run.attackTimer, closeTo(base * 1.15, 1e-9));
     },
   );
 
@@ -184,10 +179,10 @@ void main() {
   test('Echo Strike: every 10th tap hits twice', () {
     final run = runWith(const [Legacy.echoStrike]);
     final results = [for (var i = 0; i < 20; i++) run.tap()];
-    // 1 tap was spent killing stage 1, so taps 10 and 20 are results 8, 18.
+    // Taps 10 and 20 are results 9 and 19.
     for (var i = 0; i < 20; i++) {
-      final echo = i == 8 || i == 18;
-      expect(results[i].isEcho, echo, reason: 'tap ${i + 2}');
+      final echo = i == 9 || i == 19;
+      expect(results[i].isEcho, echo, reason: 'tap ${i + 1}');
       expect(results[i].damage, echo ? 20 : 10);
     }
   });

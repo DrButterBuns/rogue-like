@@ -370,8 +370,7 @@ class _BuildStats extends StatelessWidget {
       if (run.revivesLeft > 0)
         (Icons.local_fire_department, 'Revives', '${run.revivesLeft}'),
       if (run.goldBonus != 0)
-        (Icons.monetization_on, 'Gold from kills', '+${_pct(run.goldBonus)}'),
-      if (run.gold > 0) (Icons.savings, 'Starting gold', '${run.gold}'),
+        (Icons.diamond, 'Shards from kills', '+${_pct(run.goldBonus)}'),
       if (shardBonus > 0)
         (Icons.diamond, 'Shards per run', '+${_pct(shardBonus)}'),
       if (run.engine.momentum > 0)
@@ -391,7 +390,7 @@ class _BuildStats extends StatelessWidget {
         (
           Icons.paid,
           'Coin Barrage',
-          '${_pct(run.engine.coinBarrage)} Power x gold, every 2s',
+          '${_pct(run.engine.coinBarrage)} Power x banked Shards, every 2s',
         ),
       (
         Icons.style,

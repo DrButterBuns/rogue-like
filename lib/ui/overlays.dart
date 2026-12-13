@@ -4,8 +4,10 @@ import 'dart:math' show max;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/companion_view.dart';
+import '../game/gold_popup.dart';
 import '../game/tapper_game.dart';
 import '../logic/armor.dart';
+import '../logic/balance.dart';
 import '../logic/cards.dart';
 import '../logic/deck.dart';
 import '../logic/challenges.dart';
@@ -16,7 +18,6 @@ import '../logic/meta.dart';
 import '../logic/run.dart';
 import '../logic/shop.dart';
 import '../logic/skills.dart';
-import '../logic/surprise.dart';
 import '../version.dart';
 import 'style.dart';
 
@@ -64,6 +65,15 @@ class RunOverOverlay extends StatelessWidget {
         Text(
           'You reached stage ${run.stage}',
           style: const TextStyle(fontSize: 20),
+        ),
+        Text(
+          'Next run starts at stage ${game.meta.startStage}',
+          key: const Key('nextStart'),
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF81D4FA),
+          ),
         ),
         if (newBest && run.stage > 1)
           const Padding(
@@ -116,10 +126,9 @@ class RunOverOverlay extends StatelessWidget {
                 '${run.spotlightsTapped + run.spotlightsMissed}',
           ),
         _Stat('Damage taken', '${run.damageTaken}'),
-        _Stat('Gold earned', '${run.goldEarned}'),
+        _Stat('Shards banked', shardText(run.dust)),
         _Stat('Cards played', '${run.cardsPlayed}'),
-        _Stat('Upgrades bought', '${run.upgrades.length}'),
-        if (run.bonusShards > 0) _Stat('Shard Cache', '+${run.bonusShards}'),
+        _Stat('Upgrades picked', '${run.upgrades.length}'),
         _Stat('Best stage', '${game.bestStage}'),
         _Stat('Shards', '${game.meta.shards}'),
         const SizedBox(height: 24),
@@ -137,35 +146,60 @@ class RunOverOverlay extends StatelessWidget {
   }
 }
 
-/// The between-stages shop: buy cards with gold, reroll, then fight on.
-class ShopOverlay extends StatefulWidget {
+/// The upgrade pick (0.27.0, replaced the gold shop): take 1 of 3
+/// upgrades at the start of a World, after every boss, and in the restart
+/// draft (several picks in a row).
+class ShopOverlay extends StatelessWidget {
   const ShopOverlay({super.key, required this.game});
 
   final TapperGame game;
 
   @override
-  State<ShopOverlay> createState() => _ShopOverlayState();
-}
-
-class _ShopOverlayState extends State<ShopOverlay> {
-  static const _gold = Color(0xFFFFCA28);
-
-  @override
   Widget build(BuildContext context) {
-    final run = widget.game.run!;
-    final shop = run.shop;
-    if (shop == null) return const SizedBox.shrink();
-    return TapGuard(
-      delay: const Duration(milliseconds: 400),
-      child: _shopPage(run, shop),
+    return ValueListenableBuilder<int>(
+      valueListenable: game.shopChanged,
+      builder: (context, _, _) {
+        final run = game.run;
+        final shop = run?.shop;
+        if (run == null || shop == null) return const SizedBox.shrink();
+        return TapGuard(
+          key: ValueKey(shop.number),
+          delay: const Duration(milliseconds: 400),
+          child: _pickPage(run, shop),
+        );
+      },
     );
   }
 
-  Widget _shopPage(Run run, Shop shop) {
+  String _title(Run run, Shop shop) {
+    if (game.challenge != null) {
+      return shop.reason == PickReason.boss ? 'Boss reward' : 'Pick an upgrade';
+    }
+    final world = run.balance.worldOf(run.stage) + 1;
+    return switch (shop.reason) {
+      PickReason.draft => 'Restart draft',
+      PickReason.worldStart => 'World $world begins',
+      PickReason.boss => 'Boss reward',
+    };
+  }
+
+  String _subtitle(Run run, Shop shop) {
+    final word = game.challenge == null ? 'stage' : 'level';
+    return switch (shop.reason) {
+      PickReason.draft =>
+        'You start on $word ${run.stage}. Rebuild the upgrades the bosses '
+            'behind you gave.',
+      PickReason.worldStart when run.worldsCleared > 0 =>
+        'Your upgrades reset for the new World. Pick your first one.',
+      PickReason.worldStart => 'Pick 1 upgrade to start with.',
+      PickReason.boss => 'Pick 1 upgrade. It lasts until this World ends.',
+    };
+  }
+
+  Widget _pickPage(Run run, Shop shop) {
+    final many = shop.picksTotal > 1;
     return GameBackground(
       child: SafeArea(
-        // Pinned to the top so buying (which adds "Your cards" at the
-        // bottom) never moves the buttons under the player's thumb.
         child: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
@@ -176,85 +210,55 @@ class _ShopOverlayState extends State<ShopOverlay> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Shop',
+                  Text(
+                    _title(run, shop),
+                    key: const Key('pickTitle'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 34,
                       fontFamily: Fonts.display,
                       shadows: kOutline,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${run.gold} gold',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontFamily: Fonts.display,
-                      shadows: kOutline,
-                      color: _gold,
+                  if (many)
+                    Text(
+                      'Pick ${shop.pickNumber} of ${shop.picksTotal}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontFamily: Fonts.display,
+                        shadows: kOutline,
+                        color: Color(0xFFFFD54F),
+                      ),
                     ),
-                  ),
+                  const SizedBox(height: 6),
                   Text(
-                    'HP ${run.hp} / ${run.playerMaxHp}',
+                    _subtitle(run, shop),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontFamily: Fonts.display,
-                      color: Color(0xFFEF5350),
-                    ),
+                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
                   ),
-                  Text(
-                    'Healed ${(run.balance.shopHealFraction * 100).round()}%'
-                    ' · Savings +${run.lastSavings} gold',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Palette.textSoft),
-                  ),
-                  if (shop.restStop case final rest?)
-                    _RestStopBanner(
-                      rest: rest,
-                      word: widget.game.challenge == null ? 'Stage' : 'Level',
-                    ),
                   const SizedBox(height: 16),
-                  _SectionTitle(
-                    'Upgrades',
-                    'Stats plus a card-type boost. Price rises.',
-                  ),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
                       offer: offer,
-                      price: run.upgradePrice,
                       fits:
                           offer.card.boostType != null &&
                           run.deckTypes.contains(offer.card.boostType),
-                      canAfford: run.upgradePrice <= run.gold,
-                      onBuy: () => setState(() => run.buy(i)),
+                      onPick: () => game.pickUpgrade(i),
                     ),
                   _CardPowerRow(run: run),
-                  const SizedBox(height: 8),
-                  ChunkyButton(
-                    label: shop.rerollCost == 0
-                        ? 'Reroll upgrades (free)'
-                        : 'Reroll upgrades (${shop.rerollCost} gold)',
-                    icon: Icons.refresh_rounded,
-                    color: ChunkyColor.blue,
-                    onPressed: shop.rerollCost <= run.gold
-                        ? () => setState(run.reroll)
-                        : null,
-                    height: 50,
-                    fontSize: 18,
-                  ),
-                  const SizedBox(height: 12),
-                  ChunkyButton(
-                    label:
-                        'Fight ${widget.game.challenge == null ? 'stage' : 'level'} '
-                        '${run.stage}${run.isBoss ? ' (boss)' : ''}',
-                    color: ChunkyColor.green,
-                    onPressed: widget.game.leaveShop,
-                    height: 60,
-                    fontSize: 24,
-                  ),
+                  if (many) ...[
+                    const SizedBox(height: 8),
+                    ChunkyButton(
+                      key: const Key('autoPick'),
+                      label: 'Auto-pick for my deck',
+                      icon: Icons.auto_awesome_rounded,
+                      color: ChunkyColor.blue,
+                      onPressed: game.autoPick,
+                      height: 50,
+                      fontSize: 18,
+                    ),
+                  ],
                   if (run.upgrades.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     Text(
@@ -1417,123 +1421,18 @@ class _ArmorTile extends StatelessWidget {
   }
 }
 
-/// A card the hero owns, with a button to sell it for gold.
-class _RestStopBanner extends StatelessWidget {
-  const _RestStopBanner({required this.rest, this.word = 'Stage'});
-
-  final RestStop rest;
-
-  /// "Stage" in the endless run, "Level" in a challenge.
-  final String word;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF4E342E),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFFD54F), width: 2),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '$word ${rest.stage}: Rest stop',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 20,
-              fontFamily: Fonts.display,
-              shadows: kOutline,
-              color: Color(0xFFFFD54F),
-            ),
-          ),
-          Text(
-            'No monster here. Catch your breath.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey[300]),
-          ),
-          for (final surprise in rest.rewards) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Surprise: ${surprise.title}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 17,
-                fontFamily: Fonts.display,
-                color: Color(0xFFFFD54F),
-              ),
-            ),
-            Text(
-              surprise.detail,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15),
-            ),
-          ],
-          if (rest.healed > 0 || rest.gold > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              [
-                if (rest.healed > 0) 'Rested: +${rest.healed} HP',
-                if (rest.gold > 0) 'Picked up ${rest.gold} gold on the road',
-              ].join('. '),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, this.subtitle);
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 18,
-              fontFamily: Fonts.display,
-              shadows: kOutline,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: TextStyle(fontSize: 12, color: Palette.textSoft),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _OfferTile extends StatelessWidget {
   const _OfferTile({
     required this.offer,
-    required this.price,
     required this.fits,
-    required this.canAfford,
-    required this.onBuy,
+    required this.onPick,
   });
 
   final ShopOffer offer;
-  final int price;
 
   /// The upgrade boosts a card type in the deck.
   final bool fits;
-  final bool canAfford;
-  final VoidCallback onBuy;
+  final VoidCallback onPick;
 
   @override
   Widget build(BuildContext context) {
@@ -1541,7 +1440,7 @@ class _OfferTile extends StatelessWidget {
     final type = card.boostType;
     final color = type == null ? const Color(0xFF90A4AE) : Color(type.color);
     return Opacity(
-      opacity: offer.sold ? 0.45 : 1,
+      opacity: 1,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: cardDecoration(color: Colors.white),
@@ -1636,8 +1535,8 @@ class _OfferTile extends StatelessWidget {
                   SizedBox(
                     width: 96,
                     child: ChunkyButton(
-                      label: offer.sold ? 'Bought' : 'Buy $price',
-                      onPressed: !offer.sold && canAfford ? onBuy : null,
+                      label: 'Take',
+                      onPressed: onPick,
                       height: 44,
                       fontSize: 16,
                       radius: 14,

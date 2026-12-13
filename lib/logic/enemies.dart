@@ -193,7 +193,7 @@ abstract final class EnemyCatalog {
         'companion count too.',
     tag: 'Shell: first hits cut 60%',
     trait: EnemyTrait.armored,
-    minStage: 3,
+    minStage: 10,
     hpScale: 0.95,
   );
 
@@ -206,7 +206,7 @@ abstract final class EnemyCatalog {
     counter: 'Kill it fast. Blocks and attack slow help less; armor helps.',
     tag: 'Fast, weak stings',
     trait: EnemyTrait.swift,
-    minStage: 6,
+    minStage: 25,
     hpScale: 0.9,
     damageScale: 0.6,
     attackScale: 0.6,
@@ -221,7 +221,7 @@ abstract final class EnemyCatalog {
     counter: 'Burst it down; slow damage lets it heal back.',
     tag: 'Heals over time',
     trait: EnemyTrait.regen,
-    minStage: 11,
+    minStage: 40,
     hpScale: 0.9,
   );
 
@@ -234,7 +234,7 @@ abstract final class EnemyCatalog {
     counter: 'Save something for the second half. Overkill carries over.',
     tag: 'Splits once',
     trait: EnemyTrait.split,
-    minStage: 16,
+    minStage: 55,
     hpScale: 0.7,
   );
 
@@ -244,12 +244,12 @@ abstract final class EnemyCatalog {
     color: 0xFF9E8170,
     looks: 'A rat with a bulging coin sack.',
     mechanic:
-        'Steals ${EnemyTuning.stealGold} gold with every hit. Kill it to '
+        'Steals banked Shards with every hit. Kill it to '
         'get it all back.',
     counter: 'Kill it before it empties your purse. Blocks stop thefts.',
-    tag: 'Steals gold',
+    tag: 'Steals Shards',
     trait: EnemyTrait.thief,
-    minStage: 21,
+    minStage: 70,
     hpScale: 1.0,
   );
 
@@ -323,7 +323,7 @@ abstract final class EnemyCatalog {
 
   static const all = [...normals, ...bosses];
 
-  /// The boss of the [number]th boss stage (1 = stage 10).
+  /// The boss of the [number]th boss stage (1 = the first boss of a World: stage 20, 120...).
   static EnemyDef bossNumber(int number) =>
       bosses[(max(1, number) - 1) % bosses.length];
 

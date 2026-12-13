@@ -23,7 +23,7 @@ enum DeckType {
   guard('Guard', 0xFF42A5F5, 'healing and shield time'),
   buff('Buff', 0xFFFF9800, 'buff time'),
   summon('Summon', 0xFF43A047, 'summon damage and healing'),
-  gold('Gold', 0xFFFFB300, 'gold');
+  gold('Greed', 0xFFFFB300, 'gold');
 
   const DeckType(this.label, this.color, this.powerMeans);
 
@@ -213,10 +213,11 @@ class PlayCard {
   /// Auto attacks fired at once (Volley).
   final int autoShots;
 
-  /// Gold gained.
+  /// Shard dust banked (gold until 0.27.0; 10 dust = 1 Shard).
   final int gold;
 
-  /// Gold gained as a share of the gold carried, up to [goldShareCap].
+  /// Dust banked as a share of the dust already banked, up to
+  /// [goldShareCap].
   final double goldShare;
 
   /// Shards paid when the run ends, times the card's power (0.23.0).
@@ -224,7 +225,7 @@ class PlayCard {
   final int shards;
   final int goldShareCap;
 
-  /// The current monster pays this much more gold (2 = triple).
+  /// The current monster pays this much more dust (2 = triple).
   final double bounty;
 
   /// The hero this card belongs to (hero cards only).
@@ -238,8 +239,8 @@ class PlayCard {
 
 /// Deck and hand sizes and the card timer.
 class DeckRules {
-  static const deckSize = 10;
-  static const handSize = 3;
+  static const deckSize = 8;
+  static const handSize = 4;
 
   /// Cards have no cost (0.24.0): after playing one, the next can be
   /// played this many seconds later.
@@ -850,31 +851,32 @@ class DeckCatalog {
     ),
   );
 
-  // ---- Gold: more gold for the run shop. ----
+  // ---- Greed (was Gold): bank Shards during the run (0.27.0: gold left
+  // the game; amounts are Shard dust, 10 dust = 1 Shard). ----
 
   static const coinToss = PlayCard(
     id: 'coin_toss',
     name: 'Coin Toss',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    text: '+4 gold.',
-    gold: 4,
+    text: '+1 Shard.',
+    gold: 10,
   );
   static const pickpocket = PlayCard(
     id: 'pickpocket',
     name: 'Pickpocket',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    text: '1.5x damage and +3 gold.',
+    text: '1.5x damage and +0.5 Shard.',
     damage: 1.5,
-    gold: 3,
+    gold: 5,
   );
   static const luckyStreak = PlayCard(
     id: 'lucky_streak',
     name: 'Lucky Streak',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    text: '8s: +50% gold from kills.',
+    text: '8s: kills pay +50% Shards.',
     buff: BuffDef(
       seconds: 8,
       bonus: CardDef(id: 'lucky_streak', goldBonus: 0.5),
@@ -885,7 +887,7 @@ class DeckCatalog {
     name: 'Bounty Mark',
     type: DeckType.gold,
     rarity: DeckRarity.uncommon,
-    text: 'This monster pays 50% more gold.',
+    text: 'This monster pays 50% more Shards.',
     bounty: 0.5,
   );
   static const midasTouch = PlayCard(
@@ -893,7 +895,7 @@ class DeckCatalog {
     name: 'Midas Touch',
     type: DeckType.gold,
     rarity: DeckRarity.uncommon,
-    text: '4s: every crit pays 2 gold.',
+    text: '4s: every crit banks 0.2 Shards.',
     buff: BuffDef(seconds: 4, bonus: CardDef(id: 'midas_touch', critGold: 2)),
   );
   static const treasureMap = PlayCard(
@@ -901,24 +903,24 @@ class DeckCatalog {
     name: 'Treasure Map',
     type: DeckType.gold,
     rarity: DeckRarity.rare,
-    text: '+6 gold.',
-    gold: 6,
+    text: '+3 Shards.',
+    gold: 30,
   );
   static const investment = PlayCard(
     id: 'investment',
     name: 'Investment',
     type: DeckType.gold,
     rarity: DeckRarity.rare,
-    text: 'Gain 6% of the gold you carry (up to 10).',
+    text: 'Bank 6% of the Shards banked so far (up to 3).',
     goldShare: 0.06,
-    goldShareCap: 10,
+    goldShareCap: 30,
   );
   static const goldenStrike = PlayCard(
     id: 'golden_strike',
     name: 'Golden Strike',
     type: DeckType.gold,
     rarity: DeckRarity.epic,
-    text: '2.5x damage. This monster pays double gold.',
+    text: '2.5x damage. This monster pays double Shards.',
     damage: 2.5,
     bounty: 1,
   );
@@ -927,7 +929,7 @@ class DeckCatalog {
     name: "Philosopher's Stone",
     type: DeckType.gold,
     rarity: DeckRarity.legendary,
-    text: '6s: +100% gold from kills, and crits pay 2 gold.',
+    text: '6s: kills pay +100% Shards, and crits bank 0.2 Shards.',
     buff: BuffDef(
       seconds: 6,
       bonus: CardDef(id: 'philosophers_stone', goldBonus: 1, critGold: 2),
@@ -1068,19 +1070,23 @@ class DeckCatalog {
   static const starterDeck = <PlayCard>[
     quickJab,
     heavyBlow,
-    twinDaggers,
     spark,
     ember,
     bandage,
     shieldUp,
     battleCry,
     wolfPup,
-    coinToss,
   ];
 
   /// Owned from the start but not in the starter deck, so there is a
-  /// choice to make on day one.
-  static const starterExtras = <PlayCard>[frostBite, focus];
+  /// choice to make on day one. Twin Daggers and Coin Toss left the deck
+  /// when decks went to 8 cards (0.27.0).
+  static const starterExtras = <PlayCard>[
+    twinDaggers,
+    coinToss,
+    frostBite,
+    focus,
+  ];
 
   /// Saves from before 0.22 also get the five ability cards they used to
   /// buy in the run shop.

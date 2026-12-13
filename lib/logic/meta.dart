@@ -8,6 +8,7 @@ library;
 import 'dart:math';
 
 import 'armor.dart';
+import 'balance.dart';
 import 'challenges.dart';
 import 'companions.dart';
 import 'deck.dart';
@@ -15,18 +16,6 @@ import 'heroes.dart';
 import 'items.dart';
 import 'engines.dart';
 import 'skills.dart';
-
-/// Shards paid out when a run ends.
-///
-/// Vault formula: floor(stage_reached^1.3 / 4) + 5 x bosses_killed, and
-/// always at least 1 so a bad run still buys something small. Bosses come
-/// every 10 stages since 0.10.0 (was 5), so each one pays 10. 0.23.0:
-/// /2.5 and 15 a boss, since Road replays no longer pay Shards and
-/// endless runs are now the steady income.
-int shardsForRun({required int stageReached, required int bossesKilled}) {
-  final base = (pow(max(stageReached, 1), 1.3) / 2.5).floor();
-  return max(1, base + 15 * bossesKilled);
-}
 
 /// What the worn armor and the skill tree add to a run.
 class MetaBonuses {
@@ -90,7 +79,9 @@ class MetaProgress {
   MetaProgress({
     this.shards = 0,
     this.bestStage = 0,
+    this.checkpoint = 0,
     this.runs = 0,
+    Iterable<String> heroUnlocks = const [],
     Iterable<ArmorDef> armor = const [],
     Iterable<ArmorDef> equipped = const [],
     Map<String, int>? companionLevels,
@@ -113,7 +104,8 @@ class MetaProgress {
        _items = {...?items},
        _armor = {...armor},
        _skills = {...skills},
-       _companionLevels = {...?companionLevels} {
+       _companionLevels = {...?companionLevels},
+       _heroUnlocks = {...heroUnlocks} {
     for (final a in equipped) {
       equip(a);
     }
@@ -201,7 +193,21 @@ class MetaProgress {
         ...DeckCatalog.legacyAbilities,
       ];
     }
+    // 0.27.0 (100-stage Worlds): everyone starts over on stage 1, keeping
+    // everything else. Heroes unlocked by the old best stage stay unlocked.
+    final worlds = json['worlds'] == 1;
+    final oldBest = max(0, intOf('bestStage'));
+    final rawUnlocks = json['heroUnlocks'];
+    final heroUnlocks = <String>{
+      if (rawUnlocks is List)
+        for (final id in rawUnlocks) '$id',
+      if (!worlds)
+        for (final h in HeroCatalog.all)
+          if (h.unlockStage > 0 && oldBest >= _legacyUnlockStage(h)) h.id,
+    };
     return MetaProgress(
+      heroUnlocks: heroUnlocks,
+      checkpoint: worlds ? max(0, intOf('checkpoint')) : 0,
       shards: max(0, intOf('shards')) + refund + engineRefund,
       engineRefund: engineRefund,
       autoPlayCards: json['autoPlayCards'] == true,
@@ -209,7 +215,7 @@ class MetaProgress {
         if (rawParty is List)
           for (final id in rawParty) '$id',
       ],
-      bestStage: max(0, intOf('bestStage')),
+      bestStage: worlds ? oldBest : 0,
       runs: max(0, intOf('runs')),
       armor: armorList('armor'),
       equipped: [
@@ -318,6 +324,28 @@ class MetaProgress {
   }
 
   int shards;
+
+  /// The last boss beaten in Endless (0.27.0): runs start on the stage
+  /// after it. 0 = start on stage 1.
+  int checkpoint;
+
+  /// Ids of heroes unlocked for good (0.27.0: saved, so starting over on
+  /// stage 1 doesn't lock them again).
+  final Set<String> _heroUnlocks;
+
+  /// The stage the next Endless run starts on.
+  int get startStage => checkpoint + 1;
+
+  /// The World the next Endless run is in (1 = World 1).
+  int get world => Balance.standard.worldOf(startStage) + 1;
+
+  /// Before 0.27.0, heroes unlocked at these best stages.
+  static int _legacyUnlockStage(HeroDef h) => switch (h.unlockStage) {
+    20 => 10,
+    100 => 20,
+    400 => 30,
+    final s => s,
+  };
 
   /// Highest stage ever reached.
   int bestStage;
@@ -584,7 +612,16 @@ class MetaProgress {
   HeroDef get hero => _hero;
 
   /// True once [h] can be played.
-  bool heroUnlocked(HeroDef h) => bestStage >= h.unlockStage;
+  bool heroUnlocked(HeroDef h) =>
+      bestStage >= h.unlockStage || _heroUnlocks.contains(h.id);
+
+  void _unlockHeroes() {
+    for (final h in HeroCatalog.all) {
+      if (h.unlockStage > 0 && bestStage >= h.unlockStage) {
+        _heroUnlocks.add(h.id);
+      }
+    }
+  }
 
   /// Picks [h] for the next runs. False if it is still locked.
   bool selectHero(HeroDef h) {
@@ -732,22 +769,52 @@ class MetaProgress {
     );
   }
 
-  /// Records a finished run and pays out its Shards. Returns the payout.
-  /// [bonusShards] (Shard Cache) are added after the skill tree bonus.
+  /// Records a finished Endless run and pays out its Shards: [runShards]
+  /// (banked dust and Shard cards, [Run.cardShards]) with the skill tree
+  /// bonus, plus [bonusShards] (Shard Cache). Returns the payout.
   int finishRun({
     required int stageReached,
-    required int bossesKilled,
+    int runShards = 0,
     int bonusShards = 0,
   }) {
-    final base = shardsForRun(
-      stageReached: stageReached,
-      bossesKilled: bossesKilled,
-    );
-    final earned = (base * (1 + skillBonuses.shardBonus)).round() + bonusShards;
+    final earned =
+        (runShards * (1 + skillBonuses.shardBonus)).round() + bonusShards;
     shards += earned;
     runs++;
-    if (stageReached > bestStage) bestStage = stageReached;
+    // The stage the run died on was reached, not cleared.
+    final cleared = max(0, stageReached - 1);
+    if (cleared > bestStage) bestStage = cleared;
+    _unlockHeroes();
     return earned;
+  }
+
+  /// A boss on [stage] was just beaten in Endless (0.27.0): saves the
+  /// checkpoint and pays its drop once. Null if [stage] isn't a boss past
+  /// the checkpoint (nothing happens).
+  BossReward? reachCheckpoint(int stage, Random random) {
+    const b = Balance.standard;
+    if (!b.isBossStage(stage) || stage <= checkpoint) return null;
+    checkpoint = stage;
+    if (stage > bestStage) bestStage = stage;
+    _unlockHeroes();
+    final drop = BossDrop.forStage(stage);
+    shards += drop.shards;
+    final chest = drop.chest;
+    final packs = [
+      for (var i = 0; i < drop.packCount; i++)
+        if (drop.pack case final p?) _openPackFree(p, random),
+    ];
+    return BossReward(
+      drop: drop,
+      chest: chest == null ? null : _openFree(chest, random),
+      packs: packs,
+    );
+  }
+
+  /// Opens [pack] without paying (boss drops).
+  PackOpening _openPackFree(CardPack pack, Random random) {
+    shards += pack.cost;
+    return openPack(pack, random)!;
   }
 
   /// The picked hero's built-in stats plus the nodes owned in their tree.
@@ -798,6 +865,9 @@ class MetaProgress {
   Map<String, dynamic> toJson() => {
     'shards': shards,
     'bestStage': bestStage,
+    'worlds': 1,
+    'checkpoint': checkpoint,
+    'heroUnlocks': [..._heroUnlocks],
     'runs': runs,
     'armor': [for (final a in armor) a.id],
     'equipped': {for (final e in _equipped.entries) e.key.name: e.value.id},
@@ -815,6 +885,97 @@ class MetaProgress {
     },
     if (_items.isNotEmpty) 'items': {..._items},
   };
+}
+
+/// What a boss pays the first time it is beaten (0.27.0). Odd Worlds drop
+/// armor chests, even Worlds card packs; every boss pays Shards that grow
+/// with each World.
+class BossDrop {
+  const BossDrop({
+    required this.stage,
+    required this.shards,
+    this.chest,
+    this.pack,
+    this.packCount = 0,
+  });
+
+  final int stage;
+  final int shards;
+  final ChestDef? chest;
+  final CardPack? pack;
+  final int packCount;
+
+  /// Shards for bosses 20, 40, 60, 80 and 100 of World 1.
+  static const baseShards = [10, 15, 25, 35, 50];
+
+  /// Boss Shards grow this much with every World.
+  static const worldGrowth = 1.3;
+
+  static BossDrop forStage(int stage) {
+    const b = Balance.standard;
+    final world = b.worldOf(stage);
+    final k = ((stage - b.worldStart(stage)) ~/ b.bossEvery).clamp(0, 4);
+    final shards = (baseShards[k] * pow(worldGrowth, world)).round();
+    final armorWorld = world.isEven; // World 1, 3, 5...
+    if (armorWorld) {
+      return BossDrop(
+        stage: stage,
+        shards: shards,
+        chest: switch (k) {
+          1 => ChestCatalog.wooden,
+          2 => ChestCatalog.iron,
+          3 => ChestCatalog.golden,
+          4 => ChestCatalog.royal,
+          _ => null,
+        },
+      );
+    }
+    return switch (k) {
+      1 => BossDrop(
+        stage: stage,
+        shards: shards,
+        pack: CardPack.basic,
+        packCount: 1,
+      ),
+      2 => BossDrop(
+        stage: stage,
+        shards: shards,
+        pack: CardPack.big,
+        packCount: 1,
+      ),
+      3 => BossDrop(
+        stage: stage,
+        shards: shards,
+        pack: CardPack.big,
+        packCount: 2,
+      ),
+      4 => BossDrop(
+        stage: stage,
+        shards: shards,
+        pack: CardPack.royal,
+        packCount: 1,
+      ),
+      _ => BossDrop(stage: stage, shards: shards),
+    };
+  }
+
+  /// "Iron Chest", "2 Big Packs", or null for Shards only.
+  String? get prizeName {
+    if (chest case final c?) return c.name;
+    if (pack case final p?) {
+      return packCount > 1 ? '$packCount ${p.name}s' : p.name;
+    }
+    return null;
+  }
+}
+
+/// What reaching a checkpoint paid: the drop, and what came out of it.
+class BossReward {
+  const BossReward({required this.drop, this.chest, this.packs = const []});
+
+  final BossDrop drop;
+  final ChestOpening? chest;
+  final List<PackOpening> packs;
 }
 
 /// What a finished challenge attempt paid out.

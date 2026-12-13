@@ -258,115 +258,116 @@ class CardDef {
 }
 
 class CardCatalog {
-  // Basic cards: flat stats, no slot limit, price rises with each one.
+  // Run upgrades: flat stats plus a deck card type boost. 0.27.0: picked
+  // free after bosses (5 a World at most), so every value is 3x 0.26's.
 
   /// Vault card: 03 Content/Cards/Whetstone.
   static const whetstone = CardDef(
     id: 'whetstone',
     name: 'Whetstone',
-    description: '+8% damage.',
+    description: '+24% damage.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
     boostType: DeckType.attack,
-    boost: 0.15,
-    damageBonus: 0.08,
+    boost: 0.45,
+    damageBonus: 0.24,
   );
 
   static const keenEye = CardDef(
     id: 'keen_eye',
     name: 'Keen Eye',
-    description: '+2% crit chance.',
+    description: '+6% crit chance.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
     boostType: DeckType.spell,
-    boost: 0.15,
-    critChanceBonus: 0.02,
+    boost: 0.45,
+    critChanceBonus: 0.06,
   );
 
   static const quickHands = CardDef(
     id: 'quick_hands',
     name: 'Quick Hands',
-    description: 'Auto attacks 8% faster (caps at twice as fast).',
+    description: 'Auto attacks 24% faster (caps at twice as fast).',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
     boostType: DeckType.summon,
-    boost: 0.1,
-    autoAttackSpeed: 0.08,
+    boost: 0.3,
+    autoAttackSpeed: 0.24,
   );
 
   static const hourglass = CardDef(
     id: 'hourglass',
     name: 'Hourglass',
-    description: 'Monsters attack 5% slower (all slow caps at 50%).',
+    description: 'Monsters attack 15% slower (all slow caps at 50%).',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
     boostType: DeckType.buff,
-    boost: 0.15,
-    attackSlow: 0.05,
+    boost: 0.45,
+    attackSlow: 0.15,
   );
 
   static const brutalEdge = CardDef(
     id: 'brutal_edge',
     name: 'Brutal Edge',
-    description: 'Crits deal +0.2x more damage.',
+    description: 'Crits deal +0.6x more damage.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
     boostType: DeckType.attack,
-    boost: 0.1,
-    critMultiplierBonus: 0.2,
+    boost: 0.3,
+    critMultiplierBonus: 0.6,
   );
 
   static const giantSlayer = CardDef(
     id: 'giant_slayer',
     name: 'Giant Slayer',
-    description: '+15% damage against bosses.',
+    description: '+45% damage against bosses.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
     boostType: DeckType.attack,
-    boost: 0.15,
-    bossDamageBonus: 0.15,
+    boost: 0.45,
+    bossDamageBonus: 0.45,
   );
 
   static const ironSkin = CardDef(
     id: 'iron_skin',
     name: 'Iron Skin',
-    description: 'Take 5% less damage (caps at 50%).',
+    description: 'Take 15% less damage (caps at 50%).',
     rarity: Rarity.common,
     type: CardType.armor,
     kind: CardKind.basic,
     boostType: DeckType.guard,
-    boost: 0.15,
-    damageReduction: 0.05,
+    boost: 0.45,
+    damageReduction: 0.15,
   );
 
   static const trollBlood = CardDef(
     id: 'troll_blood',
     name: 'Troll Blood',
-    description: 'Heal 3% of max HP after every kill.',
+    description: 'Heal 9% of max HP after every kill.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
     boostType: DeckType.guard,
-    boost: 0.1,
-    healOnKill: 0.03,
+    boost: 0.3,
+    healOnKill: 0.09,
   );
 
   static const vitalCharm = CardDef(
     id: 'vital_charm',
     name: 'Vital Charm',
-    description: '+12 max HP.',
+    description: '+36 max HP.',
     rarity: Rarity.common,
     type: CardType.armor,
     kind: CardKind.basic,
     boostType: DeckType.guard,
-    boost: 0.15,
-    bonusMaxHp: 12,
+    boost: 0.45,
+    bonusMaxHp: 36,
   );
 
   // 0.11.0 basic cards.
@@ -374,77 +375,77 @@ class CardCatalog {
   static const luckyCoin = CardDef(
     id: 'lucky_coin',
     name: 'Lucky Coin',
-    description: '+6% gold from kills.',
+    description: 'Kills pay +18% Shards.',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
     boostType: DeckType.gold,
-    boost: 0.2,
-    goldBonus: 0.06,
+    boost: 0.6,
+    goldBonus: 0.18,
   );
 
   static const battleCry = CardDef(
     id: 'battle_cry',
     name: 'Battle Cry',
-    description: '+5% damage and +1% crit chance.',
+    description: '+15% damage and +3% crit chance.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
     boostType: DeckType.buff,
-    boost: 0.15,
-    damageBonus: 0.05,
-    critChanceBonus: 0.01,
+    boost: 0.45,
+    damageBonus: 0.15,
+    critChanceBonus: 0.03,
   );
 
   static const fleetFeet = CardDef(
     id: 'fleet_feet',
     name: 'Fleet Feet',
-    description: 'Monsters attack 3% slower, and auto attacks 4% faster.',
+    description: 'Monsters attack 9% slower, and auto attacks 12% faster.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
     boostType: DeckType.summon,
-    boost: 0.1,
-    attackSlow: 0.03,
-    autoAttackSpeed: 0.04,
+    boost: 0.3,
+    attackSlow: 0.09,
+    autoAttackSpeed: 0.12,
   );
 
   static const herbalPouch = CardDef(
     id: 'herbal_pouch',
     name: 'Herbal Pouch',
-    description: '+6 max HP, and heal 1% of max HP after every kill.',
+    description: '+18 max HP, and heal 3% of max HP after every kill.',
     rarity: Rarity.common,
     type: CardType.trinket,
     kind: CardKind.basic,
     boostType: DeckType.guard,
-    boost: 0.1,
-    bonusMaxHp: 6,
-    healOnKill: 0.01,
+    boost: 0.3,
+    bonusMaxHp: 18,
+    healOnKill: 0.03,
   );
 
   static const heavySwing = CardDef(
     id: 'heavy_swing',
     name: 'Heavy Swing',
-    description: 'Auto attacks hit 12% harder.',
+    description: 'Auto attacks hit 36% harder.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
     boostType: DeckType.summon,
-    boost: 0.15,
-    autoDamageBonus: 0.12,
+    boost: 0.45,
+    autoDamageBonus: 0.36,
   );
 
   static const temperedSteel = CardDef(
     id: 'tempered_steel',
     name: 'Tempered Steel',
-    description: '+4% damage, and crits deal +0.1x more.',
+    description: '+12% damage, and crits deal +0.3x more.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
     boostType: DeckType.buff,
-    boost: 0.1,
-    damageBonus: 0.04,
-    critMultiplierBonus: 0.1,
+    boost: 0.3,
+    damageBonus: 0.12,
+    critMultiplierBonus: 0.3,
   );
 
   // 0.22.0 upgrades: more ways to boost each deck card type.
@@ -452,60 +453,60 @@ class CardCatalog {
   static const arcaneInk = CardDef(
     id: 'arcane_ink',
     name: 'Arcane Ink',
-    description: '+5% damage.',
+    description: '+15% damage.',
     type: CardType.trinket,
-    damageBonus: 0.05,
+    damageBonus: 0.15,
     boostType: DeckType.spell,
-    boost: 0.15,
+    boost: 0.45,
   );
 
   static const runeStone = CardDef(
     id: 'rune_stone',
     name: 'Rune Stone',
-    description: '+1% crit chance.',
+    description: '+3% crit chance.',
     type: CardType.trinket,
-    critChanceBonus: 0.01,
+    critChanceBonus: 0.03,
     boostType: DeckType.spell,
-    boost: 0.25,
+    boost: 0.75,
   );
 
   static const beastTreats = CardDef(
     id: 'beast_treats',
     name: 'Beast Treats',
-    description: 'Your companion acts 8% more often.',
+    description: 'Your companion acts 24% more often.',
     type: CardType.trinket,
-    companionSpeed: 0.08,
+    companionSpeed: 0.24,
     boostType: DeckType.summon,
-    boost: 0.20,
+    boost: 0.6,
   );
 
   static const coinPouch = CardDef(
     id: 'coin_pouch',
     name: 'Coin Pouch',
-    description: '+4% gold from kills.',
+    description: 'Kills pay +12% Shards.',
     type: CardType.trinket,
-    goldBonus: 0.04,
+    goldBonus: 0.12,
     boostType: DeckType.gold,
-    boost: 0.15,
+    boost: 0.45,
   );
 
   static const shardDust = CardDef(
     id: 'shard_dust',
     name: 'Shard Dust',
-    description: 'The run pays +6% Shards (endless runs).',
+    description: 'Banked Shards pay +18% (endless runs).',
     type: CardType.trinket,
-    runShardBonus: 0.06,
+    runShardBonus: 0.18,
     boostType: DeckType.gold,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const focusCrystal = CardDef(
     id: 'focus_crystal',
     name: 'Focus Crystal',
-    description: '+3% damage. All cards +10% power.',
+    description: '+9% damage. All cards +30% power.',
     type: CardType.trinket,
-    damageBonus: 0.03,
-    allCardPower: 0.10,
+    damageBonus: 0.09,
+    allCardPower: 0.3,
   );
 
   /// Flat stats, no limit, rising price.
@@ -514,51 +515,51 @@ class CardCatalog {
   static const packTreats = CardDef(
     id: 'pack_treats',
     name: 'Pack Treats',
-    description: 'Every companion fights 1 level higher this run.',
+    description: 'Every companion fights 3 levels higher this run.',
     type: CardType.trinket,
-    engine: EngineBonus(companionLevels: 1),
+    engine: EngineBonus(companionLevels: 3),
     boostType: DeckType.summon,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const coinSack = CardDef(
     id: 'coin_sack',
     name: 'Coin Sack',
-    description: 'Coin Barrage +15% (no Barrage yet: starts a small one).',
+    description: 'Coin Barrage +45% (no Barrage yet: starts a small one).',
     type: CardType.trinket,
-    engine: EngineBonus(coinBarrage: 0.15),
+    engine: EngineBonus(coinBarrage: 0.45),
     boostType: DeckType.gold,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const cardSleeve = CardDef(
     id: 'card_sleeve',
     name: 'Card Sleeve',
-    description: 'The card timer runs 8% faster.',
+    description: 'The card timer runs 24% faster.',
     type: CardType.trinket,
-    engine: EngineBonus(cardSpeed: 0.08),
+    engine: EngineBonus(cardSpeed: 0.24),
     boostType: DeckType.spell,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const whetBlade = CardDef(
     id: 'whet_blade',
     name: 'Honed Rhythm',
-    description: 'Momentum: each auto hit on a monster is 1% faster.',
+    description: 'Momentum: each auto hit on a monster is 3% faster.',
     type: CardType.trinket,
-    engine: EngineBonus(momentum: 0.01),
+    engine: EngineBonus(momentum: 0.03),
     boostType: DeckType.attack,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const rallyHorn = CardDef(
     id: 'rally_horn',
     name: 'Rally Horn',
-    description: 'Rally fills 15% faster and lasts 1s longer.',
+    description: 'Rally fills 45% faster and lasts 3s longer.',
     type: CardType.trinket,
-    engine: EngineBonus(rallyFill: 0.15, rallySeconds: 1),
+    engine: EngineBonus(rallyFill: 0.45, rallySeconds: 3),
     boostType: DeckType.buff,
-    boost: 0.10,
+    boost: 0.3,
   );
 
   static const basics = <CardDef>[

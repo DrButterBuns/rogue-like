@@ -67,6 +67,7 @@ void main() {
     // The loadout tile on Play jumps to the Companions tab.
     await tester.tap(find.text('Play').last);
     await tester.pump();
+    await tester.ensureVisible(find.text('No companion'));
     await tester.tap(find.text('No companion'));
     await tester.pump();
     expect(game.homeTab.value, HomeTab.companions);
@@ -74,7 +75,12 @@ void main() {
     // Start a run: the menu goes, the pause button comes.
     await tester.tap(find.text('Play').last);
     await tester.pump();
+    await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));
+    await tester.pump();
+    // Every run opens with a free upgrade pick (0.27.0).
+    expect(game.run!.inShop, isTrue);
+    game.autoPick();
     await tester.pump();
     expect(game.overlays.isActive(TapperGame.homeOverlay), isFalse);
     expect(find.byTooltip('Pause'), findsOneWidget);

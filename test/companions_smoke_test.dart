@@ -57,6 +57,8 @@ void main() {
         .game;
     final run = game.run!;
     expect(run.companion?.def, fox);
+    game.autoPick(); // the free pick every run opens with (0.27.0)
+    await tester.pump();
     final hp = run.monsterHp;
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));

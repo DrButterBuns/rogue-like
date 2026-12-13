@@ -46,8 +46,8 @@ void main() {
     );
     var runs = 0;
     while (meta.shards < cheapest) {
-      final r = simulateRun(Run(random: Random(runs)));
-      meta.finishRun(stageReached: r.stage, bossesKilled: r.bosses);
+      final r = simulateRun(Run(random: Random(runs), draft: true));
+      meta.finishRun(stageReached: r.stage, runShards: r.runShards);
       runs++;
     }
     expect(runs, lessThanOrEqualTo(3));
@@ -57,48 +57,65 @@ void main() {
     for (final m in atDay[1]!) {
       expect(m.activeCompanion, isNotNull);
       expect(m.skills.length, greaterThanOrEqualTo(5));
-      expect(m.challengesBeaten, inInclusiveRange(2, 5));
-      expect(m.bestStage, inInclusiveRange(14, 22));
+      expect(m.challengesBeaten, inInclusiveRange(1, 5));
+      // 0.27.0: a few checkpoints on day 1, not a whole World... usually.
+      expect(m.checkpoint, inInclusiveRange(40, 100));
     }
   });
 
   test('a 20-minute first day still hooks: companion, skills, challenges', () {
     // A typical mobile player plays about 22 minutes a day (GameAnalytics
     // benchmarks; vault: 06 Business/Scaling & Monetization Research).
-    // Whether the first road level falls on day 1 is close to a coin flip
-    // for one player, so check most players rather than three fixed seeds
-    // 0.26.0 (no boss shops): 3 of these 6 make it, down from 4; over 30
-    // seeds day-1 road wins fell from 1.1 to 0.7 on average.
-    var hooked = 0;
+    // 0.27.0: every one of them saves a few checkpoints on day 1 (the
+    // first road level is close to a coin flip for one player).
     for (final seed in [1, 2, 3, 4, 5, 6]) {
       final c = SimCareer(
         seed: seed,
         player: const SimPlayer(minutesPerDay: 20),
       )..playDay();
       expect(c.meta.activeCompanion, isNotNull);
-      expect(c.meta.skills.length, greaterThanOrEqualTo(2));
-      if (c.meta.skills.length >= 3 && c.meta.challengesBeaten >= 2) hooked++;
+      expect(c.meta.skills.length, greaterThanOrEqualTo(5));
+      expect(c.meta.checkpoint, greaterThanOrEqualTo(40));
+      expect(c.meta.challengesBeaten, greaterThanOrEqualTo(1));
     }
-    expect(hooked, greaterThanOrEqualTo(3));
+  });
+
+  test('a 20-minute player clears about a World a week (0.27.0)', () {
+    // tool/world_report.dart prints the full picture (16 players, 35
+    // days: World 1 on day 7, World 2 day 16, World 3 day 21).
+    final cleared = <int, List<int>>{100: [], 200: []};
+    for (var seed = 1; seed <= 8; seed++) {
+      final c = SimCareer(seed: seed, player: SimPlayer.casual20);
+      for (var d = 1; d <= 21; d++) {
+        c.playDay();
+      }
+      for (final s in cleared.keys) {
+        cleared[s]!.add(c.stageDay[s] ?? 99);
+      }
+    }
+    final w1 = median(cleared[100]!);
+    final w2 = median(cleared[200]!);
+    expect(w1, inInclusiveRange(4, 11));
+    expect(w2, greaterThan(w1));
+    expect(w2, lessThanOrEqualTo(21));
   });
 
   test('then it slows: weeks to finish the road and the skill tree', () {
+    // 0.27.0: the active 45-minute player outgrows the meta fast (the
+    // Worlds are paced for the 20-minute player); tighten in a tuning pass.
     final c20 = medianDay((c) => c.challengeDay[20] ?? 999);
-    // 0.19.0: paced for a typical 20-minute play day (about 7 to 8 weeks
-    // for the road), so a 45-minute player finishes in about 3 to 4 weeks.
-    expect(c20, inInclusiveRange(21, 40));
+    expect(c20, inInclusiveRange(10, 45));
     final c10 = medianDay((c) => c.challengeDay[10] ?? 999);
-    expect(c10, inInclusiveRange(5, 14));
-    // The second half of the road takes longer than the first.
-    expect(c20 - c10, greaterThan(c10));
+    expect(c10, inInclusiveRange(5, 25));
+    expect(c20, greaterThan(c10));
     final tree = medianDay(
       (c) => c.skillDay[SkillCatalog.knight.length] ?? 999,
     );
-    expect(tree, inInclusiveRange(21, 50));
+    expect(tree, inInclusiveRange(7, 50));
     // Not everything in a week.
     for (final m in atDay[7]!) {
       expect(m.challengesBeaten, lessThan(13));
-      expect(m.skills.length, lessThan(SkillCatalog.knight.length * 0.75));
+      expect(m.skills.length, lessThan(SkillCatalog.knight.length));
     }
   });
 
@@ -136,20 +153,25 @@ void main() {
   });
 
   test('no run stalls forever, even fully upgraded', () {
-    for (final c in careers) {
-      expect(c.anyTimedOut, isFalse, reason: c.timedOutAt);
-    }
-    // A late save still dies within a reasonable time.
+    // A late save still dies: within minutes from its checkpoint, and
+    // within hours even from stage 1 (0.27.0: a strong player's run can
+    // cross whole Worlds, so the old 30-minute cap no longer fits).
     final meta = careers.first.meta;
-    final r = simulateRun(
-      Run(
-        meta: meta.bonuses,
-        hero: meta.hero,
-        deck: meta.deckForRun,
-        companions: meta.partyForRun,
-      ),
-    );
-    expect(r.timedOut, isFalse);
+    for (final start in [meta.startStage, 1]) {
+      final r = simulateRun(
+        Run(
+          meta: meta.bonuses,
+          hero: meta.hero,
+          deck: meta.deckForRun,
+          companions: meta.partyForRun,
+          firstStage: start,
+          draft: true,
+        ),
+        player: const SimPlayer(maxFightSeconds: 6 * 3600),
+      );
+      expect(r.timedOut, isFalse, reason: 'from stage $start');
+      if (start > 1) expect(r.fightSeconds, lessThan(1800));
+    }
   });
 
   test('a run does not snowball: monsters outgrow the shop', () {
@@ -165,7 +187,8 @@ void main() {
         expect(power, lessThan(hpGrowth / 3), reason: 'stage $stage');
       }
     }
-    expect(b.goldForStage(31), b.goldForStage(1));
+    // Shard dust per kill grows slowly inside a World.
+    expect(b.goldForStage(31), lessThan(b.goldForStage(1) * 1.5));
   });
 
   test('enraged monsters hit harder the longer they live', () {

@@ -315,6 +315,7 @@ class Run {
     Iterable<PlayCard> deck = const [],
     Iterable<PlayCard> findableCards = const [],
     int firstStage = 1,
+    bool draft = false,
     Random? random,
   }) : _random = random ?? Random(),
        _findable = [...findableCompanions],
@@ -330,11 +331,24 @@ class Run {
     }
     _autoTimer = autoAttackSeconds;
     _spotTimer = _nextSpotDelay();
-    _gold = meta.startingGold;
     _hp = playerMaxHp;
+    _firstStage = firstStage;
     _startStage(firstStage);
     _dealDeck(deck);
+    // 0.27.0: the World-start pick, plus one pick for every boss already
+    // behind a run that starts on a checkpoint (the restart draft).
+    if (draft) {
+      final behind = balance.bossesBefore(firstStage);
+      _openPicks(
+        balance.startPicks + behind,
+        behind > 0 ? PickReason.draft : PickReason.worldStart,
+      );
+    }
   }
+
+  /// The stage this run started on (after the checkpoint it began at).
+  int get firstStage => _firstStage;
+  int _firstStage = 1;
 
   /// The hero playing this run, or null (tests). The hero's stats and tree
   /// come in through [meta]; this only adds their hero card to the deck.
@@ -454,8 +468,8 @@ class Run {
   bool _firstHitPending = true;
   int _damageTaken = 0;
   int _healed = 0;
-  int _gold = 0;
-  int _goldEarned = 0;
+  int _dust = 0;
+  int _dustEarned = 0;
   int _shopsVisited = 0;
   Shop? _shop;
   final List<CardDef> _basics = [];
@@ -599,7 +613,6 @@ class Run {
 
   CardStats _stats = CardStats.none;
   int _streak = 0;
-  int _lastSavings = 0;
 
   int get stage => _stage;
 
@@ -696,37 +709,38 @@ class Run {
   );
   bool get isBoss => balance.isBossStage(_stage);
 
-  /// Rest stops passed this run (stages ending in 5: no monster, a
-  /// surprise reward, then the shop).
+  /// True on an Elite boss: the one ending a World (100, 200...), with
+  /// [Balance.eliteHpMultiplier] more HP.
+  bool get isElite => isEliteStage(_stage);
+  bool isEliteStage(int stage) => balance.isWorldBoss(stage);
+
+  /// Rest stops passed this run (no monster: a heal and a surprise).
   int get restStops => _restStops;
   int _restStops = 0;
 
-  /// Gold in the player's pocket right now.
-  int get gold => _gold;
+  /// Shard dust banked this run (0.27.0: what gold used to be). Every
+  /// [Balance.dustPerShard] dust pays 1 Shard when an endless run ends.
+  int get dust => _dust;
 
-  /// All gold picked up this run, spent or not.
-  int get goldEarned => _goldEarned;
+  /// All dust picked up this run, stolen or not.
+  int get dustEarned => _dustEarned;
 
-  /// Upgrades bought (or found) this run, in order.
+  /// Shards the banked dust is worth right now (before bonuses).
+  int get dustShards => _dust ~/ Balance.dustPerShard;
+
+  /// Upgrades picked (or found) this run, in order. Cleared when a new
+  /// World starts.
   List<CardDef> get upgrades => List.unmodifiable(_basics);
-
-  /// What the next upgrade costs. Rises with every upgrade owned.
-  int get upgradePrice =>
-      _shop?.upgradePrice(_basics.length) ?? balance.basicPrice(_basics.length);
 
   /// The share of max HP healed at every rest stop (Pilgrim's Map,
   /// Campfire).
   double get restHeal => _stats.restHeal + meta.skills.restHeal;
 
-  /// Gold found at every rest stop.
+  /// Dust found at every rest stop.
   int get restGold => _stats.restGold + meta.skills.restGold;
 
   /// Surprise rewards per rest stop (Treasure Sense, Pilgrimage).
   int get surprisesPerRest => 1 + meta.skills.extraSurprises;
-
-  /// Savings multiplier (Piggy Bank, Deep Pockets).
-  int get savingsMultiplier =>
-      1 + _stats.savingsBoost + meta.skills.savingsBoost;
 
   /// Surprise rewards this run, in order.
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
@@ -734,15 +748,12 @@ class Run {
   /// Extra Shards paid when this run ends (Shard Cache).
   int get bonusShards => _bonusShards + cardShards;
 
-  /// Shards from Shard cards and Shard Dust, paid when the run ends.
-  /// Challenge runs pay no run Shards (0.23.0).
+  /// Shards this run pays when it ends, before the skill tree bonus: the
+  /// banked dust (with Shard Dust upgrades) plus Shard cards. Challenge
+  /// runs pay no run Shards (0.23.0).
   int get cardShards {
     if (finalStage != null) return 0;
-    final base = shardsForRun(
-      stageReached: _stage,
-      bossesKilled: _bossesKilled,
-    );
-    return _playedShards + (base * _stats.runShardBonus).round();
+    return _playedShards + (dustShards * (1 + _stats.runShardBonus)).floor();
   }
 
   int _playedShards = 0;
@@ -794,14 +805,11 @@ class Run {
   /// Kills in a row without taking a hit (Momentum).
   int get streak => _streak;
 
-  /// Savings paid when the current (or last) shop opened.
-  int get lastSavings => _lastSavings;
-
   /// Extra tap damage from combo cards right now (Momentum, Hoarder's
   /// Blade, Collector's Charm). Adds to the other damage bonuses.
   double get comboDamageBonus =>
       _stats.momentumPerKill * min(_streak, CardStats.maxMomentumStacks) +
-      _stats.damagePerTenGold * min(_gold ~/ 10, CardStats.maxHoardSteps) +
+      _stats.damagePerTenGold * min(_dust ~/ 10, CardStats.maxHoardSteps) +
       _stats.damagePerCardKind * _stats.cardKinds +
       _stats.damagePerBoss * _bossesKilled +
       (bloodlustActive ? _stats.lowHpDamage + meta.skills.lowHpDamage : 0);
@@ -815,7 +823,7 @@ class Run {
   /// The combined effect of [cards].
   CardStats get stats => _stats;
 
-  /// The open shop, or null while fighting.
+  /// The open pick, or null while fighting (still called the shop).
   Shop? get shop => _shop;
   bool get inShop => _shop != null;
 
@@ -829,17 +837,19 @@ class Run {
   bool get awaitingNext => _cleared;
   bool _cleared = false;
 
-  /// What [nextStage] will lead to: the shop, or just the next monster.
-  bool get nextOpensShop =>
-      _cleared &&
-      (balance.isSurpriseStage(_stage + 1) || balance.shopAfterStage(_stage));
+  /// What [nextStage] will lead to: an upgrade pick (after a boss), or
+  /// just the next monster.
+  bool get nextOpensShop => _cleared && balance.isBossStage(_stage);
 
-  /// True if [nextStage] heals the hero after a boss (no shop there).
+  /// True if [nextStage] walks through a rest stop.
+  bool get nextIsRestStop => _cleared && balance.isSurpriseStage(_stage + 1);
+
+  /// True if [nextStage] heals the hero after a boss.
   bool get nextHealsAfterBoss =>
-      _cleared &&
-      !nextOpensShop &&
-      balance.isBossStage(_stage) &&
-      balance.bossHealFraction > 0;
+      _cleared && balance.isBossStage(_stage) && balance.bossHealFraction > 0;
+
+  /// True if the stage just cleared ended a World (upgrades reset next).
+  bool get clearedWorld => _cleared && balance.isWorldBoss(_stage);
 
   /// Shop open or stage cleared: nothing fights.
   bool get _idle => _shop != null || _cleared;
@@ -1035,7 +1045,10 @@ class Run {
     _enemy = _pickEnemy(stage);
     _monsterMaxHp = max(
       1,
-      (balance.monsterHpForStage(stage) * _enemy.hpScale).round(),
+      (balance.monsterHpForStage(stage) *
+              _enemy.hpScale *
+              (isEliteStage(stage) ? Balance.eliteHpMultiplier : 1))
+          .round(),
     );
     _monsterHp = _monsterMaxHp;
     _armorLeft = _enemy.trait == EnemyTrait.armored ? EnemyTuning.armorHits : 0;
@@ -1166,8 +1179,8 @@ class Run {
         Balance.maxCritGoldPerMonster - _critGoldThisMonster,
       );
       _critGoldThisMonster += gold;
-      _gold += gold;
-      _goldEarned += gold;
+      _dust += gold;
+      _dustEarned += gold;
     }
   }
 
@@ -1177,11 +1190,11 @@ class Run {
     _kills++;
     _streak++;
     if (_stolen > 0) {
-      _gold += _stolen;
+      _dust += _stolen;
       _enemyEvents.add(
         EnemyEvent(
           EnemyEventKind.refund,
-          '+$_stolen gold back!',
+          '+${_shardText(_stolen)} Shards back!',
           amount: _stolen,
         ),
       );
@@ -1191,6 +1204,7 @@ class Run {
     CompanionDef? found;
     if (isBoss) {
       _bossesKilled++;
+      _bossStages.add(_stage);
       if (_findable.isNotEmpty && _random.nextDouble() < companionFindChance) {
         found = _findable.removeAt(_random.nextInt(_findable.length));
         _found.add(found);
@@ -1201,8 +1215,8 @@ class Run {
     var gold = (goldForKill(cleared) * (1 + _bounty)).round();
     final every = _stats.doubleGoldEvery;
     if (every > 0 && _kills % every == 0) gold *= 2;
-    _gold += gold;
-    _goldEarned += gold;
+    _dust += gold;
+    _dustEarned += gold;
     final healOnKill = _stats.healOnKill + meta.healOnKill;
     if (healOnKill > 0) {
       _heal((playerMaxHp * healOnKill).round());
@@ -1221,37 +1235,85 @@ class Run {
   }
 
   /// Starts the stage after the one just cleared, walking through a rest
-  /// stop and opening the shop when one is due. True if the shop opened.
+  /// stop, and opens an upgrade pick after a boss. True if a pick opened.
   bool _advance() {
     final cleared = _stage;
     // A rest stop has no monster: walk straight through it to the stage
-    // after, collecting its surprise, and shop there.
+    // after, collecting its surprise and its heal.
     final restStage = cleared + 1;
     final isRest = balance.isSurpriseStage(restStage);
     _startStage(isRest ? restStage + 1 : restStage);
-    final restStop = isRest ? _restAt(restStage) : null;
-    final shopOpened = isRest || balance.shopAfterStage(cleared);
-    if (shopOpened) {
-      _shopsVisited++;
-      _lastSavings = balance.savingsFor(_gold, multiplier: savingsMultiplier);
-      _gold += _lastSavings;
-      _goldEarned += _lastSavings;
-      _shop = Shop(
-        number: _shopsVisited,
-        balance: balance,
-        random: _random,
-        deckTypes: deckTypes,
-        priceDiscount: meta.skills.cardDiscount,
-        freeRerolls: meta.skills.freeRerolls,
-        extraOffers: meta.skills.extraShopOffers + meta.skills.extraBasicOffers,
-        restStop: restStop,
-      );
-      _heal((playerMaxHp * balance.shopHealFraction).round());
-    } else if (balance.isBossStage(cleared)) {
-      // No shop after a boss any more (0.26.0), but the hero still rests.
-      _heal((playerMaxHp * balance.bossHealFraction).round());
+    if (isRest) _lastRest = _restAt(restStage);
+    if (!balance.isBossStage(cleared)) return false;
+    _heal((playerMaxHp * balance.bossHealFraction).round());
+    // A new World: the upgrades reset, then its start pick (0.27.0).
+    if (balance.isWorldBoss(cleared)) {
+      _basics.clear();
+      _restat();
+      _hp = min(_hp, playerMaxHp);
+      _worldsCleared++;
+      _openPicks(balance.startPicks, PickReason.worldStart);
+    } else {
+      _openPicks(1, PickReason.boss);
     }
-    return shopOpened;
+    return _shop != null;
+  }
+
+  final List<int> _bossStages = [];
+  int _bossesTaken = 0;
+
+  /// Boss stages beaten this run, in order (checkpoints in Endless).
+  List<int> get bossStagesBeaten => List.unmodifiable(_bossStages);
+
+  /// Boss stages beaten since the last call (the game saves each one as a
+  /// checkpoint right away).
+  List<int> takeBossesBeaten() {
+    final out = _bossStages.sublist(_bossesTaken);
+    _bossesTaken = _bossStages.length;
+    return out;
+  }
+
+  /// Worlds cleared this run.
+  int get worldsCleared => _worldsCleared;
+  int _worldsCleared = 0;
+
+  RestStop? _lastRest;
+
+  /// The rest stop the hero just walked through, once (for the screen).
+  RestStop? takeRestStop() {
+    final r = _lastRest;
+    _lastRest = null;
+    return r;
+  }
+
+  int _picksLeft = 0;
+  int _picksTotal = 0;
+  PickReason _pickReason = PickReason.boss;
+
+  /// Picks still owed after the open one (a draft has several).
+  int get picksLeft => _picksLeft;
+
+  /// Opens [count] upgrade picks in a row.
+  void _openPicks(int count, PickReason reason) {
+    if (count <= 0) return;
+    _picksLeft = count;
+    _picksTotal = count;
+    _pickReason = reason;
+    _nextPick();
+  }
+
+  void _nextPick() {
+    _shopsVisited++;
+    _shop = Shop(
+      number: _shopsVisited,
+      balance: balance,
+      random: _random,
+      reason: _pickReason,
+      pickNumber: _picksTotal - _picksLeft + 1,
+      picksTotal: _picksTotal,
+      deckTypes: deckTypes,
+      extraOffers: meta.skills.extraShopOffers + meta.skills.extraBasicOffers,
+    );
   }
 
   /// The hero walks through the rest stop on [stage]: surprise rewards,
@@ -1262,10 +1324,10 @@ class Run {
       for (var i = 0; i < surprisesPerRest; i++) _rollSurprise(),
     ];
     final before = _hp;
-    if (restHeal > 0) _heal((playerMaxHp * restHeal).round());
+    _heal((playerMaxHp * (balance.shopHealFraction + restHeal)).round());
     final gold = restGold;
-    _gold += gold;
-    _goldEarned += gold;
+    _dust += gold;
+    _dustEarned += gold;
     return RestStop(
       stage: stage,
       rewards: rewards,
@@ -1284,11 +1346,12 @@ class Run {
     final SurpriseReward reward;
     switch (kind) {
       case Surprise.treasure:
-        _gold += SurpriseTuning.treasureGold;
-        _goldEarned += SurpriseTuning.treasureGold;
+        _dust += SurpriseTuning.treasureGold;
+        _dustEarned += SurpriseTuning.treasureGold;
         reward = SurpriseReward(
           kind,
-          'Found ${SurpriseTuning.treasureGold} gold.',
+          'Found ${SurpriseTuning.treasureGold ~/ Balance.dustPerShard} '
+          'Shards for this run.',
         );
       case Surprise.smith:
         // An upgrade for a card type in the deck.
@@ -1352,6 +1415,12 @@ class Run {
 
   static String _pct(double v) => '${(v * 100).round()}%';
 
+  /// [dust] as Shards for the screen ("0.3", "2").
+  static String _shardText(int dust) {
+    final v = dust / Balance.dustPerShard;
+    return v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+  }
+
   /// Adds an upgrade and updates stats and HP.
   void _addCard(CardDef card, {required int paid}) {
     final oldMax = playerMaxHp;
@@ -1392,29 +1461,21 @@ class Run {
         .round(),
   );
 
-  /// Buys the upgrade offer at [index] for [upgradePrice]. Each offer
-  /// sells once per shop (rerolls bring new ones). Returns false if it
-  /// can't be bought.
+  /// Takes the upgrade offer at [index] (free). Opens the next pick if
+  /// more are owed, else closes the pick and the fight goes on. Returns
+  /// false if there is no such offer.
   bool buy(int index) {
     final shop = _shop;
     if (shop == null || index < 0 || index >= shop.offers.length) {
       return false;
     }
-    final offer = shop.offers[index];
-    final price = upgradePrice;
-    if (offer.sold || price > _gold) return false;
-    _gold -= price;
-    offer.sold = true;
-    _addCard(offer.card, paid: price);
-    return true;
-  }
-
-  /// Pays for new shop offers. Returns false if the player can't afford it.
-  bool reroll() {
-    final shop = _shop;
-    if (shop == null || shop.rerollCost > _gold) return false;
-    _gold -= shop.rerollCost;
-    shop.reroll();
+    _addCard(shop.offers[index].card, paid: 0);
+    _picksLeft--;
+    if (_picksLeft > 0) {
+      _nextPick();
+    } else {
+      leaveShop();
+    }
     return true;
   }
 
@@ -1556,11 +1617,13 @@ class Run {
     if (crit && _stats.critCallsCompanion) _companionAct(lead: true);
   }
 
-  /// Closes the shop and starts the next fight. The monster's attack timer
-  /// starts over (with any slow cards just bought).
+  /// Closes the pick (giving up any picks still owed) and starts the next
+  /// fight. The monster's attack timer starts over (with any slow
+  /// upgrades just picked).
   void leaveShop() {
     if (_shop == null) return;
     _shop = null;
+    _picksLeft = 0;
     _attackTimer = attackSeconds;
     _autoTimer = autoAttackSeconds;
     _blocksLeft = blocksPerStage;
@@ -1697,8 +1760,14 @@ class Run {
   EnemyDef _pickEnemy(int stage) {
     if (onlyEnemy case final e?) return e;
     if (!balance.enemyTraits) return EnemyCatalog.pebbleGrub;
+    if (balance.isWorldBoss(stage)) {
+      // The Elite boss ending a World (0.27.0) rotates by World.
+      final bosses = EnemyCatalog.bosses;
+      return bosses[balance.worldOf(stage) % bosses.length];
+    }
     if (balance.isBossStage(stage)) {
-      return EnemyCatalog.bossNumber(stage ~/ balance.bossEvery);
+      final inWorld = stage - balance.worldStart(stage) + 1;
+      return EnemyCatalog.bossNumber(inWorld ~/ balance.bossEvery);
     }
     // The first stages always teach plain tapping.
     if (stage <= 2) return EnemyCatalog.pebbleGrub;
@@ -1783,12 +1852,16 @@ class Run {
 
   /// A Pocket Rat's hit landed: it takes some gold.
   void _steal() {
-    if (_enemy.trait != EnemyTrait.thief || _gold <= 0 || _isOver) return;
-    final amount = min(_gold, EnemyTuning.stealGold);
-    _gold -= amount;
+    if (_enemy.trait != EnemyTrait.thief || _dust <= 0 || _isOver) return;
+    final amount = min(_dust, EnemyTuning.stealGold);
+    _dust -= amount;
     _stolen += amount;
     _enemyEvents.add(
-      EnemyEvent(EnemyEventKind.stole, '-$amount gold', amount: amount),
+      EnemyEvent(
+        EnemyEventKind.stole,
+        '-${_shardText(amount)} Shards',
+        amount: amount,
+      ),
     );
   }
 
@@ -2135,11 +2208,11 @@ class Run {
     var goldGained = 0;
     if (card.gold > 0) goldGained += (card.gold * power).round();
     if (card.goldShare > 0) {
-      goldGained += (min(card.goldShareCap, _gold * card.goldShare) * power)
+      goldGained += (min(card.goldShareCap, _dust * card.goldShare) * power)
           .round();
     }
-    _gold += goldGained;
-    _goldEarned += goldGained;
+    _dust += goldGained;
+    _dustEarned += goldGained;
     if (card.bounty > 0) _bounty = max(_bounty, card.bounty * power);
     if (card.shards > 0) _playedShards += (card.shards * power).round();
 
@@ -2349,9 +2422,10 @@ class Run {
   /// True if the hero throws coins (Hoard engine).
   bool get hasBarrage => engine.coinBarrage > 0;
 
-  /// Average damage of one coin throw right now (more gold, bigger hit).
+  /// Average damage of one coin throw right now (more dust banked, bigger
+  /// hit).
   double get barrageHit =>
-      power * engine.coinBarrage * EngineRules.barrageGoldMultiplier(_gold);
+      power * engine.coinBarrage * EngineRules.barrageGoldMultiplier(_dust);
 
   /// Seconds until the next coin throw.
   double get barrageTimer => _barrageTimer;
@@ -2439,7 +2513,7 @@ class Run {
     );
   }
 
-  /// Gold a treasure goblin pays.
+  /// Dust a treasure goblin pays.
   int get goblinGold => goldForKill(_stage);
 
   /// The player tapped the spotlight event. Null if there is none.
@@ -2451,8 +2525,8 @@ class Run {
     switch (spot.kind) {
       case SpotlightKind.goblin:
         final gold = goblinGold;
-        _gold += gold;
-        _goldEarned += gold;
+        _dust += gold;
+        _dustEarned += gold;
         return SpotlightResult(kind: spot.kind, gold: gold);
       case SpotlightKind.star:
         _rallyMeter = 0;

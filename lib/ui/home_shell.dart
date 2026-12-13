@@ -513,7 +513,7 @@ class PlayTab extends StatelessWidget {
                   meta.engineRefund,
                   text:
                       'Builds now do the fighting: auto attacks, companions, '
-                      'gold and cards are engines, and taps fill Rally. The '
+                      'Shards and cards are engines, and taps fill Rally. The '
                       'skill trees changed, so you got back '
                       '${meta.engineRefund} Shards for every node you had.',
                 ),
@@ -600,16 +600,19 @@ class _RunCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const OutlinedText(
-          'Endless run',
+        OutlinedText(
+          'World ${meta.world}',
+          key: const Key('worldTitle'),
           size: 30,
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Go as deep as you can.',
+        Text(
+          meta.checkpoint == 0
+              ? 'Beat the boss every 20 stages to save a checkpoint.'
+              : 'Checkpoint saved at stage ${meta.checkpoint}.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: Palette.textSoft),
+          style: const TextStyle(fontSize: 14, color: Palette.textSoft),
         ),
         const SizedBox(height: 6),
         // A smaller hero on short screens keeps Start run in view.
@@ -617,6 +620,8 @@ class _RunCard extends StatelessWidget {
           hero: meta.hero,
           height: MediaQuery.sizeOf(context).height < 720 ? 110 : 200,
         ),
+        const SizedBox(height: 10),
+        WorldTrack(meta: meta),
         const SizedBox(height: 10),
         Row(
           children: [
@@ -627,7 +632,12 @@ class _RunCard extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         ChunkyButton(
-          label: meta.deckReady ? 'Start run' : 'Build your deck',
+          key: const Key('startRun'),
+          label: !meta.deckReady
+              ? 'Build your deck'
+              : meta.startStage > 1
+              ? 'Start at stage ${meta.startStage}'
+              : 'Start run',
           icon: meta.deckReady ? Icons.play_arrow_rounded : Icons.style_rounded,
           onPressed: game.startRun,
           height: 70,
@@ -635,6 +645,100 @@ class _RunCard extends StatelessWidget {
           radius: 22,
         ),
       ],
+    );
+  }
+}
+
+/// The current World as a 100-stage bar: how far the checkpoint is, the
+/// five boss markers, and what the next boss drops (0.27.0).
+class WorldTrack extends StatelessWidget {
+  const WorldTrack({super.key, required this.meta});
+
+  final MetaProgress meta;
+
+  @override
+  Widget build(BuildContext context) {
+    const b = Balance.standard;
+    final start = b.worldStart(meta.startStage);
+    final length = b.worldLength;
+    final done = (meta.checkpoint - start + 1).clamp(0, length);
+    final nextBoss = start - 1 + ((done ~/ b.bossEvery) + 1) * b.bossEvery;
+    final drop = BossDrop.forStage(nextBoss);
+    final prize = drop.prizeName;
+    return Container(
+      key: const Key('worldTrack'),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Stages $start-${start + length - 1}',
+                style: const TextStyle(fontSize: 13, color: Palette.textSoft),
+              ),
+              const Spacer(),
+              Text(
+                '$done / $length',
+                style: const TextStyle(fontSize: 13, color: Palette.textSoft),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 22,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final w = box.maxWidth;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 7,
+                      height: 8,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: done / length,
+                          minHeight: 8,
+                          color: const Color(0xFF7FE3FF),
+                          backgroundColor: Colors.black26,
+                        ),
+                      ),
+                    ),
+                    for (var i = 1; i <= length ~/ b.bossEvery; i++)
+                      Positioned(
+                        left: w * i * b.bossEvery / length - 11,
+                        top: 0,
+                        child: Icon(
+                          i * b.bossEvery <= done
+                              ? Icons.flag_rounded
+                              : Icons.whatshot_rounded,
+                          size: 22,
+                          color: i * b.bossEvery <= done
+                              ? const Color(0xFF7FE3FF)
+                              : const Color(0xFFFF8A65),
+                          shadows: kOutline,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Next boss: stage $nextBoss drops ${drop.shards} Shards'
+            '${prize == null ? '' : ' + $prize'}',
+            key: const Key('nextDrop'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -865,9 +969,12 @@ class _HowToPlay extends StatelessWidget {
               'whole build for a few seconds.\n'
               '• Tap goblins, stars and orbs when they pop up.\n'
               '• Cards: tap a glowing one, or switch on AUTO.\n'
-              '• Rest stops (stages 5, 15, 25...) have a shop. Buy upgrades '
-              'that fit your build.\n'
-              '• Spend Shards on armor, allies and skills.',
+              '• A boss waits every 20 stages. Beat it to save a checkpoint: '
+              'your next run starts right after it.\n'
+              '• After each boss, pick 1 free upgrade. A World is 100 '
+              'stages; upgrades reset when a new World begins.\n'
+              '• Rest stops (stages 10, 30, 50...) heal you.\n'
+              '• Kills bank Shards. Spend them on armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
           ],
@@ -1073,8 +1180,11 @@ class StageClearOverlay extends StatelessWidget {
     final next = run.stage + 1;
     final shop = run.nextOpensShop;
     final bossNext = run.balance.isBossStage(next);
+    final reward = game.challenge == null ? game.lastBossReward : null;
     final label = shop
-        ? 'Go to shop'
+        ? 'Pick an upgrade'
+        : run.nextIsRestStop
+        ? 'Rest stop'
         : bossNext
         ? 'Fight the boss'
         : 'Next ${word.toLowerCase()}';
@@ -1097,6 +1207,17 @@ class StageClearOverlay extends StatelessWidget {
                     shadows: kOutline,
                   ),
                 ),
+                if (run.clearedWorld)
+                  Text(
+                    'World cleared! Upgrades reset for the next World.',
+                    key: const Key('worldCleared'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16, shadows: kOutline),
+                  ),
+                if (reward != null) ...[
+                  const SizedBox(height: 6),
+                  _BossRewardCard(reward),
+                ],
                 if (run.nextHealsAfterBoss)
                   Text(
                     'Boss down! You rest and heal '
@@ -1120,7 +1241,7 @@ class StageClearOverlay extends StatelessWidget {
                     key: const Key('nextStage'),
                     label: label,
                     icon: shop
-                        ? Icons.storefront_rounded
+                        ? Icons.auto_awesome_rounded
                         : Icons.arrow_forward_rounded,
                     color: bossNext && !shop
                         ? ChunkyColor.red
@@ -1133,6 +1254,56 @@ class StageClearOverlay extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Checkpoint saved!" and what the boss dropped, opened on the spot.
+class _BossRewardCard extends StatelessWidget {
+  const _BossRewardCard(this.reward);
+
+  final BossReward reward;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      for (final d in reward.chest?.drops ?? const <ChestDrop>[])
+        d.isNew ? d.armor.name : '${d.armor.name} (+${d.salvage} Shards)',
+      for (final p in reward.packs)
+        for (final d in p.drops)
+          d.isNew ? d.card.name : '${d.card.name} (+${d.salvage} Shards)',
+    ];
+    final prize = reward.drop.prizeName;
+    return Container(
+      key: const Key('bossReward'),
+      constraints: const BoxConstraints(maxWidth: 320),
+      padding: const EdgeInsets.all(12),
+      decoration: cardDecoration(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Checkpoint saved at stage ${reward.drop.stage}!',
+            textAlign: TextAlign.center,
+            style: displayStyle(18, outline: 1.4, drop: 1.5),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '+${reward.drop.shards} Shards'
+            '${prize == null ? '' : ' and a $prize'}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, color: Color(0xFF7FE3FF)),
+          ),
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              items.join(' · '),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Palette.textSoft),
+            ),
+          ],
         ],
       ),
     );

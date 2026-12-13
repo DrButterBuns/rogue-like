@@ -178,10 +178,10 @@ void main() {
       final action = run.takeCompanionActions().single;
       expect(action.killed, isTrue);
       expect(action.gold, greaterThan(0));
-      expect(run.gold, action.gold);
+      expect(run.dust, action.gold);
     });
 
-    test('a companion kill can open the shop, which pauses everything', () {
+    test('a companion boss kill opens a pick, which pauses everything', () {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
@@ -189,7 +189,8 @@ void main() {
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 1,
-          shopEvery: 1,
+          bossEvery: 1,
+          bossHpMultiplier: 1,
         ),
         companion: ActiveCompanion(fox, 1),
         random: _FixedRandom(0.5),
@@ -291,7 +292,6 @@ void main() {
           surpriseEvery: 0,
           bossEvery: 1,
           baseMonsterHp: 1,
-          shopEvery: 0,
         ),
         findableCompanions: findable,
         random: _FixedRandom(roll),
@@ -305,10 +305,13 @@ void main() {
       expect(result.killed, isTrue);
       expect(result.companionFound, owl);
       expect(run.companionsFound, [owl]);
-      // Each companion is only found once.
+      // Each companion is only found once. Every boss opens a pick.
+      run.leaveShop();
       run.tap();
+      run.leaveShop();
       run.tap();
       expect(run.companionsFound, [owl, magpie]);
+      run.leaveShop();
       expect(run.tap().companionFound, isNull);
     });
 

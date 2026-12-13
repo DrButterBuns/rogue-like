@@ -19,8 +19,6 @@ const flat = Balance(
   tapShare: 1,
   spotlightEvery: 0,
   autoAttackSeconds: 0,
-  rerollBaseCost: 0,
-  rerollCostStep: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 100,
@@ -30,7 +28,6 @@ const flat = Balance(
   critChance: 0,
   baseGold: 10000,
   goldGrowthPerStage: 1,
-  shopEvery: 1,
 );
 
 Run runWith(
@@ -61,7 +58,7 @@ const fast = Balance(
 
 Run toFirstRestStop(MetaBonuses meta, {int seed = 1}) {
   final run = Run(balance: fast, meta: meta, random: Random(seed));
-  while (!run.inShop) {
+  while (run.restStops == 0) {
     run.tap();
   }
   return run;
@@ -157,8 +154,6 @@ void main() {
         tapShare: 1,
         spotlightEvery: 0,
         autoAttackSeconds: 0,
-        rerollBaseCost: 0,
-        rerollCostStep: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
         hpGrowthPerStage: 100,
@@ -168,7 +163,6 @@ void main() {
         critChance: 0,
         baseGold: 10000,
         goldGrowthPerStage: 1,
-        shopEvery: 1,
       );
       final run = runWith(const [Legacy.bountyHunter], balance: withBosses);
       expect(run.goldForKill(10), (withBosses.goldForStage(10) * 2).round());
@@ -180,8 +174,6 @@ void main() {
         tapShare: 1,
         spotlightEvery: 0,
         autoAttackSeconds: 0,
-        rerollBaseCost: 0,
-        rerollCostStep: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
         hpGrowthPerStage: 100,
@@ -191,17 +183,16 @@ void main() {
         critChance: 1,
         baseGold: 10000,
         goldGrowthPerStage: 1,
-        shopEvery: 1,
       );
       final run = runWith(const [Legacy.goldenTouch], balance: alwaysCrit);
-      final gold = run.gold;
+      final gold = run.dust;
       run.tap();
-      expect(run.gold, gold + 2);
+      expect(run.dust, gold + 2);
     });
 
-    test('Heavy Swing: auto attacks hit 12% harder', () {
+    test('Heavy Swing: auto attacks hit 36% harder', () {
       final run = runWith(const [CardCatalog.heavySwing]);
-      expect(run.autoAttackPower, closeTo(2 * 1.12, 1e-9));
+      expect(run.autoAttackPower, closeTo(2 * 1.36, 1e-9));
     });
 
     test('Beast Whistle: companion acts 40% more often', () {
@@ -225,19 +216,19 @@ void main() {
       expect(stats.restGold, 25);
     });
 
-    test('Wanderer skills: more surprises, healing and gold', () {
-      final run = toFirstRestStop(
-        withSkills(const [
-          SkillCatalog.campfire,
-          SkillCatalog.scavenger,
-          SkillCatalog.wellTraveled,
-          SkillCatalog.treasureSense,
-        ]),
-      );
-      final rest = run.shop!.restStop!;
+    test('Wanderer skills: more surprises, healing and Shards', () {
+      final skills = withSkills(const [
+        SkillCatalog.campfire,
+        SkillCatalog.scavenger,
+        SkillCatalog.wellTraveled,
+        SkillCatalog.treasureSense,
+      ]);
+      final run = toFirstRestStop(skills);
+      final rest = run.takeRestStop()!;
       expect(rest.rewards, hasLength(2));
       expect(rest.gold, 20);
-      expect(run.shop!.offers, hasLength(5));
+      final picking = Run(balance: fast, meta: skills, draft: true);
+      expect(picking.shop!.offers, hasLength(fast.pickOffers + 1));
     });
   });
 
@@ -265,10 +256,10 @@ void main() {
       expect(run.revivesLeft, 1);
     });
 
-    test('tiers 5 and 6 need best stage 20 and 30', () {
+    test('tiers 5 and 6 need best stage 100 and 400', () {
       final meta = MetaProgress(
         shards: 100000,
-        bestStage: 19,
+        bestStage: 99,
         skills: SkillCatalog.branch(SkillBranch.striker)
             .where((n) => n.tier <= 4),
       );
@@ -276,10 +267,10 @@ void main() {
         meta.skillState(SkillCatalog.deadlyPrecision),
         SkillState.needsStage,
       );
-      meta.bestStage = 20;
+      meta.bestStage = 100;
       expect(meta.buySkill(SkillCatalog.deadlyPrecision), isTrue);
       expect(meta.skillState(SkillCatalog.warlord), SkillState.needsStage);
-      meta.bestStage = 30;
+      meta.bestStage = 400;
       expect(meta.buySkill(SkillCatalog.warlord), isTrue);
     });
   });

@@ -13,6 +13,7 @@ void main() {
     await tester.pump();
     expect(find.text('Start run'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Start run'));
     await tester.tap(find.text('Start run'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -22,6 +23,10 @@ void main() {
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
     expect(game.run!.stage, 1);
+    // The run opens with a free upgrade pick (0.27.0).
+    expect(game.run!.inShop, isTrue);
+    game.autoPick();
+    await tester.pump();
 
     // Tap the middle of the screen, where the monster stands.
     final hpBefore = game.run!.monsterHp;
@@ -35,7 +40,7 @@ void main() {
     for (var i = 0; i < 300 && !game.run!.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));
       await pressNextStage(tester);
-      // The build can carry the hero to a rest stop: skip the shop.
+      // The build can carry the hero past a boss: skip its pick.
       if (game.run!.inShop) {
         game.leaveShop();
         await tester.pump();

@@ -15,7 +15,7 @@ enum SkillBranch {
   // The Knight's tree (the original one, so old saves keep their nodes).
   striker('Striker', 'Power', 'knight'),
   survivor('Survivor', 'Survival', 'knight'),
-  merchant('Merchant', 'Hoard: gold', 'knight'),
+  merchant('Merchant', 'Hoard: Shards', 'knight'),
   beastmaster('Beastmaster', 'Pack: companions', 'knight'),
   tactician('Tactician', 'Blades: auto attacks', 'knight'),
   wanderer('Wanderer', 'Deck: cards and rests', 'knight'),
@@ -214,7 +214,7 @@ class SkillCatalog {
   static const tierCosts = [15, 40, 105, 275, 715, 1860];
 
   /// Best stage needed per tier.
-  static const tierStages = [0, 0, 10, 15, 20, 30];
+  static const tierStages = [0, 0, 20, 40, 100, 400];
 
   // Striker: damage.
   static const sharpEdge = SkillNode(
@@ -291,34 +291,34 @@ class SkillCatalog {
   static const nestEgg = SkillNode(
     id: 'nest_egg',
     name: 'Nest Egg',
-    description: 'Coin Barrage: every 2s throw coins that hit harder the more gold you carry. Start runs with 30 gold.',
+    description: 'Coin Barrage: every 2s throw coins that hit harder the more Shards the run has banked. Runs pay 10% more Shards.',
     branch: SkillBranch.merchant,
     tier: 1,
-    startingGold: 30,
+    shardBonus: 0.10,
     engine: EngineBonus(coinBarrage: 0.4),
   );
   static const haggler = SkillNode(
     id: 'haggler',
     name: 'Haggler',
-    description: 'Shop upgrades cost 15% less. Coin Barrage +20%.',
+    description: 'Runs pay 15% more Shards. Coin Barrage +20%.',
     branch: SkillBranch.merchant,
     tier: 2,
-    cardDiscount: 0.15,
+    shardBonus: 0.15,
     engine: EngineBonus(coinBarrage: 0.2),
   );
   static const freeReroll = SkillNode(
     id: 'free_reroll',
     name: 'Friendly Face',
-    description: 'The first reroll at every shop is free. Coin Barrage +30%.',
+    description: 'Bosses pay double Shards. Coin Barrage +30%.',
     branch: SkillBranch.merchant,
     tier: 3,
-    freeRerolls: 1,
+    bossGoldBonus: 1.0,
     engine: EngineBonus(coinBarrage: 0.3),
   );
   static const fortune = SkillNode(
     id: 'fortune',
     name: 'Fortune',
-    description: 'Shops sell an extra upgrade, and runs pay 20% more Shards. Coin Barrage +30%.',
+    description: 'Upgrade picks offer 1 more choice, and runs pay 20% more Shards. Coin Barrage +30%.',
     branch: SkillBranch.merchant,
     tier: 4,
     extraShopOffers: 1,
@@ -401,19 +401,19 @@ class SkillCatalog {
   static const deepPockets = SkillNode(
     id: 'deep_pockets_skill',
     name: 'Deep Pockets',
-    description: 'Savings pay double at every shop. Coin Barrage +40%.',
+    description: 'Runs pay 25% more Shards. Coin Barrage +40%.',
     branch: SkillBranch.merchant,
     tier: 5,
-    savingsBoost: 1,
+    shardBonus: 0.25,
     engine: EngineBonus(coinBarrage: 0.4),
   );
   static const tycoon = SkillNode(
     id: 'tycoon',
     name: 'Tycoon',
-    description: 'Bosses pay double gold, shops sell an extra upgrade. Coin Barrage +60%.',
+    description: 'Upgrade picks offer 1 more choice, and runs pay 30% more Shards. Coin Barrage +60%.',
     branch: SkillBranch.merchant,
     tier: 6,
-    bossGoldBonus: 1.0,
+    shardBonus: 0.30,
     extraBasicOffers: 1,
     engine: EngineBonus(coinBarrage: 0.6),
   );
@@ -506,7 +506,7 @@ class SkillCatalog {
   static const scavenger = SkillNode(
     id: 'scavenger',
     name: 'Scavenger',
-    description: 'Find 20 gold at every rest stop. Card timer 10% faster.',
+    description: 'Find 2 Shards at every rest stop. Card timer 10% faster.',
     branch: SkillBranch.wanderer,
     tier: 2,
     restGold: 20,
@@ -515,7 +515,7 @@ class SkillCatalog {
   static const wellTraveled = SkillNode(
     id: 'well_traveled',
     name: 'Well Traveled',
-    description: '+10% max HP, and shops sell an extra upgrade.',
+    description: '+10% max HP, and upgrade picks offer 1 more choice.',
     branch: SkillBranch.wanderer,
     tier: 3,
     maxHpBonus: 0.10,

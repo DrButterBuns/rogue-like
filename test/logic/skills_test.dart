@@ -24,7 +24,6 @@ const plain = Balance(
   baseMonsterDamage: 10,
   monsterDamageGrowthPerStage: 1,
   monsterAttackSeconds: 1,
-  shopEvery: 0,
 );
 
 MetaBonuses withSkills(List<SkillNode> nodes) {
@@ -65,14 +64,14 @@ void main() {
     test('deep nodes need a best stage', () {
       final meta = MetaProgress(
         shards: 1000,
-        bestStage: 9,
+        bestStage: 19,
         skills: [SkillCatalog.sharpEdge, SkillCatalog.keenInstinct],
       );
       expect(meta.skillState(SkillCatalog.executioner), SkillState.needsStage);
-      meta.bestStage = 10;
+      meta.bestStage = 20;
       expect(meta.buySkill(SkillCatalog.executioner), isTrue);
       expect(meta.skillState(SkillCatalog.overkill), SkillState.needsStage);
-      meta.bestStage = 15;
+      meta.bestStage = 40;
       expect(meta.buySkill(SkillCatalog.overkill), isTrue);
     });
 
@@ -105,11 +104,7 @@ void main() {
 
     test('Fortune pays 20% more Shards', () {
       final meta = MetaProgress(skills: [SkillCatalog.fortune]);
-      final base = shardsForRun(stageReached: 25, bossesKilled: 4);
-      expect(
-        meta.finishRun(stageReached: 25, bossesKilled: 4),
-        (base * 1.2).round(),
-      );
+      expect(meta.finishRun(stageReached: 25, runShards: 50), 60);
     });
   });
 
@@ -136,7 +131,6 @@ void main() {
           baseTapDamage: 10,
           damageSpread: 0,
           critChance: 0,
-          shopEvery: 0,
         ),
         meta: withSkills([SkillCatalog.executioner]),
         random: Random(1),
@@ -163,7 +157,6 @@ void main() {
           baseTapDamage: 10,
           damageSpread: 0,
           critChance: 0,
-          shopEvery: 0,
         ),
         meta: withSkills([SkillCatalog.overkill]),
         random: Random(1),
@@ -218,23 +211,10 @@ void main() {
       expect(run.hp, 93);
     });
 
-    test('Merchant skills: gold, discounts, free reroll, 4th card', () {
-      const shopping = Balance(
-        tapShare: 1,
-        spotlightEvery: 0,
-        autoAttackSeconds: 0,
-        surpriseEvery: 0,
-        baseMonsterHp: 10,
-        hpGrowthPerStage: 1,
-        bossEvery: 0,
-        baseTapDamage: 10,
-        damageSpread: 0,
-        critChance: 0,
-        shopEvery: 1,
-      );
-      final plainRun = Run(balance: shopping, random: Random(2))..tap();
+    test('Merchant skills: more Shards and more upgrade choices', () {
+      final plainRun = Run(balance: plain, random: Random(2), draft: true);
       final run = Run(
-        balance: shopping,
+        balance: plain,
         meta: withSkills([
           SkillCatalog.nestEgg,
           SkillCatalog.haggler,
@@ -242,19 +222,15 @@ void main() {
           SkillCatalog.fortune,
         ]),
         random: Random(2),
+        draft: true,
       );
-      expect(run.gold, 30);
-      run.tap();
-      final shop = run.shop!;
-      expect(shop.offers.length, plainRun.shop!.offers.length + 1);
-      final card = shop.offers.first.card;
-      expect(card, isNotNull);
-      expect(run.upgradePrice, (plainRun.upgradePrice * 0.85).round());
-      expect(shop.rerollCost, 0);
-      final gold = run.gold;
-      expect(run.reroll(), isTrue);
-      expect(run.gold, gold);
-      expect(shop.rerollCost, plain.rerollBaseCost);
+      expect(run.shop!.offers.length, plainRun.shop!.offers.length + 1);
+      final bonus = withSkills([
+        SkillCatalog.nestEgg,
+        SkillCatalog.haggler,
+        SkillCatalog.fortune,
+      ]);
+      expect(bonus.skills.shardBonus, closeTo(0.45, 1e-9));
     });
 
     test('Beastmaster skills make the companion stronger and faster', () {
