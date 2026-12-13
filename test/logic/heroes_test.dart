@@ -110,7 +110,7 @@ void main() {
       for (final h in HeroCatalog.all) {
         final run = runAs(h);
         expect(run.hand.first, h.signature);
-        expect(run.charge, 0);
+        expect(run.cardReady, isTrue);
       }
       // With a deck, the hero card is added on top of it.
       final run = Run(
@@ -131,38 +131,37 @@ void main() {
       expect(b.monsterDamage, 12);
     });
 
-    test('Shield Bash hits and blocks the next two hits', () {
-      final run = runAs(HeroCatalog.knight)..fillCharge();
+    test('Shield Bash hits and blocks the next hit', () {
+      final run = runAs(HeroCatalog.knight)..readyCard();
       final r = run.playCard(0)!;
-      expect(r.damage, 60);
+      expect(r.damage, 20);
       final hp = run.hp;
       run.tick(1.01);
-      run.tick(1.0);
       expect(run.hp, hp);
       run.tick(1.0);
       expect(run.hp, hp - 10);
     });
 
-    test('Volley fires five auto attacks at once', () {
-      final run = runAs(HeroCatalog.ranger)..fillCharge();
+    test('Volley fires two auto attacks at once', () {
+      final run = runAs(HeroCatalog.ranger)..readyCard();
       run.playCard(0);
       final shots = run.takeAutoAttacks();
-      expect(shots, hasLength(5));
-      expect(run.charge, DeckRules.chargeMax - DeckCatalog.volley.cost);
+      expect(shots, hasLength(2));
+      expect(run.cardWait, DeckRules.playCooldown);
     });
 
     test('Rampage doubles taps and heals on every tap', () {
       final run = runAs(HeroCatalog.berserker);
       run.tick(3.01);
       final hurt = run.hp;
-      run.fillCharge();
+      run.readyCard();
       run.playCard(0);
       expect(run.tap().damage, 24);
       expect(run.hp, greaterThan(hurt));
     });
 
-    test('Wild Call: companion acts 4 times, or a wolf bites', () {
-      final alone = runAs(HeroCatalog.beastcaller)..fillCharge();
+    test('Wild Call: companion acts twice, or a wolf bites', () {
+      final alone = runAs(HeroCatalog.beastcaller)..readyCard();
       expect(
         alone.playCard(0)!.damage,
         closeTo(alone.tapDamage * DeckCatalog.wildCall.spiritBite, 1),
@@ -174,24 +173,22 @@ void main() {
         hero: HeroCatalog.beastcaller,
         companion: ActiveCompanion(CompanionCatalog.emberFox, 1),
         random: Random(1),
-      )..fillCharge();
+      )..readyCard();
       run.takeCompanionActions();
       run.playCard(0);
-      expect(run.takeCompanionActions(), hasLength(4));
+      expect(run.takeCompanionActions(), hasLength(2));
     });
 
-    test('start charge and charge rate nodes', () {
-      final full = runAs(
+    test('card power nodes make every card stronger', () {
+      final strong = runAs(
         HeroCatalog.berserker,
         skills: SkillCatalog.branch(SkillBranch.juggernaut).take(4).toList(),
       );
-      expect(full.canPlay(0), isTrue);
-      expect(full.charge, DeckRules.chargeMax);
-      final fast = runAs(HeroCatalog.berserker, skills: [SkillCatalog.brawler]);
-      for (var i = 0; i < 20; i++) {
-        fast.tap();
-      }
-      expect(fast.charge, closeTo(23, 1e-9));
+      // Brawler (+15%) and Rage Builds (+20%).
+      expect(strong.powerOf(DeckType.attack), closeTo(0.35, 1e-9));
+      expect(strong.powerOf(DeckType.gold), closeTo(0.35, 1e-9));
+      final one = runAs(HeroCatalog.berserker, skills: [SkillCatalog.brawler]);
+      expect(one.powerOf(DeckType.spell), closeTo(0.15, 1e-9));
     });
   });
 }

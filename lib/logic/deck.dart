@@ -1,8 +1,9 @@
 /// Deck cards (0.22.0): the player collects cards outside runs and builds a
 /// deck of [DeckRules.deckSize] different ones. In a run the hero holds
-/// [DeckRules.handSize] of them. Taps and auto attacks fill one charge
-/// meter; a card in hand can be played once the meter holds its cost. A
-/// played card goes to the bottom of the deck and the next one is drawn.
+/// [DeckRules.handSize] of them. Cards cost nothing: one can be played
+/// every [DeckRules.playCooldown] seconds (0.24.0; they cost charge
+/// before). A played card goes to the bottom of the deck and the next one
+/// is drawn.
 ///
 /// Every card has a [DeckType]. Upgrades bought in the run shop add stats
 /// and raise the power of one type ("Spell cards +15%"), so shopping
@@ -122,7 +123,6 @@ class PlayCard {
     required this.name,
     required this.type,
     required this.rarity,
-    required this.cost,
     required this.text,
     this.damage = 0,
     this.hits = 1,
@@ -147,7 +147,6 @@ class PlayCard {
     this.goldShare = 0,
     this.goldShareCap = 0,
     this.bounty = 0,
-    this.chargeBack = 0,
     this.shards = 0,
     this.heroId,
   });
@@ -156,9 +155,6 @@ class PlayCard {
   final String name;
   final DeckType type;
   final DeckRarity rarity;
-
-  /// Charge needed to play it.
-  final int cost;
 
   /// What it does, short enough for a card in hand.
   final String text;
@@ -227,9 +223,6 @@ class PlayCard {
   /// The current monster pays this much more gold (2 = triple).
   final double bounty;
 
-  /// Charge given back right away.
-  final int chargeBack;
-
   /// The hero this card belongs to (hero cards only).
   final String? heroId;
 
@@ -239,17 +232,14 @@ class PlayCard {
   String toString() => 'PlayCard($id)';
 }
 
-/// Deck and hand sizes and the charge meter.
+/// Deck and hand sizes and the card timer.
 class DeckRules {
   static const deckSize = 10;
   static const handSize = 3;
 
-  /// The charge meter holds at most this much.
-  static const chargeMax = 100;
-
-  /// Charge from one tap and from one auto attack.
-  static const tapCharge = 1.0;
-  static const autoCharge = 2.0;
+  /// Cards have no cost (0.24.0): after playing one, the next can be
+  /// played this many seconds later.
+  static const playCooldown = 3.0;
 
   /// Burns tick this often.
   static const burnTick = 0.5;
@@ -357,27 +347,24 @@ class DeckCatalog {
     name: 'Quick Jab',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    cost: 25,
-    text: '4.5x damage.',
-    damage: 4.5,
+    text: '2.5x damage.',
+    damage: 2.5,
   );
   static const heavyBlow = PlayCard(
     id: 'heavy_blow',
     name: 'Heavy Blow',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    cost: 40,
-    text: '8x damage.',
-    damage: 8,
+    text: '3x damage.',
+    damage: 3,
   );
   static const twinDaggers = PlayCard(
     id: 'twin_daggers',
     name: 'Twin Daggers',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '2 hits of 3.5x.',
-    damage: 3.5,
+    text: '2 hits of 1.3x.',
+    damage: 1.3,
     hits: 2,
   );
   static const openingStrike = PlayCard(
@@ -385,19 +372,17 @@ class DeckCatalog {
     name: 'Opening Strike',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: '4x damage. 10x if the monster is unhurt.',
-    damage: 4,
-    freshMult: 1.5,
+    text: '2x damage. 4.5x if the monster is unhurt.',
+    damage: 2,
+    freshMult: 1.25,
   );
   static const execution = PlayCard(
     id: 'execution',
     name: 'Execution',
     type: DeckType.attack,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '6x damage. Triple under 30% HP.',
-    damage: 6,
+    text: '2x damage. Triple under 30% HP.',
+    damage: 2,
     executeMult: 2,
   );
   static const giantsBane = PlayCard(
@@ -405,9 +390,8 @@ class DeckCatalog {
     name: "Giant's Bane",
     type: DeckType.attack,
     rarity: DeckRarity.uncommon,
-    cost: 50,
-    text: '9x damage. Double on bosses.',
-    damage: 9,
+    text: '2.5x damage. Double on bosses.',
+    damage: 2.5,
     bossMult: 1,
   );
   static const shatter = PlayCard(
@@ -415,9 +399,8 @@ class DeckCatalog {
     name: 'Shatter',
     type: DeckType.attack,
     rarity: DeckRarity.uncommon,
-    cost: 55,
-    text: '12x damage. Breaks shells and shields, stops boss specials.',
-    damage: 12,
+    text: '3x damage. Breaks shells and shields, stops boss specials.',
+    damage: 3,
     breaks: true,
   );
   static const flurry = PlayCard(
@@ -425,28 +408,25 @@ class DeckCatalog {
     name: 'Flurry',
     type: DeckType.attack,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: '8 hits of 2x.',
-    damage: 2,
-    hits: 8,
+    text: '4 hits of 0.9x.',
+    damage: 0.9,
+    hits: 4,
   );
   static const meteor = PlayCard(
     id: 'meteor',
     name: 'Meteor',
     type: DeckType.attack,
     rarity: DeckRarity.rare,
-    cost: 85,
-    text: '24x damage.',
-    damage: 24,
+    text: '4x damage.',
+    damage: 4,
   );
   static const assassinate = PlayCard(
     id: 'assassinate',
     name: 'Assassinate',
     type: DeckType.attack,
     rarity: DeckRarity.epic,
-    cost: 70,
-    text: '10x damage. Always crits.',
-    damage: 10,
+    text: '2.5x damage. Always crits.',
+    damage: 2.5,
     alwaysCrit: true,
   );
   static const titanStrike = PlayCard(
@@ -454,9 +434,8 @@ class DeckCatalog {
     name: 'Titan Strike',
     type: DeckType.attack,
     rarity: DeckRarity.legendary,
-    cost: 95,
-    text: '34x damage. Stuns: its next attack starts over.',
-    damage: 34,
+    text: '5x damage. Stuns: its next attack starts over.',
+    damage: 5,
     stuns: true,
   );
 
@@ -467,31 +446,29 @@ class DeckCatalog {
     name: 'Spark',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    cost: 25,
-    text: '3x damage. Gives back 8 charge.',
-    damage: 3,
-    chargeBack: 8,
+    text: '2x damage, then burn 0.3x a second for 4s.',
+    damage: 2,
+    burn: 0.3,
+    burnSeconds: 4,
   );
   static const ember = PlayCard(
     id: 'ember',
     name: 'Ember',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: 'Burn: 0.9x damage a second for 6s.',
-    burn: 0.9,
-    burnSeconds: 6,
+    text: 'Burn: 0.45x damage a second for 5s.',
+    burn: 0.45,
+    burnSeconds: 5,
   );
   static const frostBite = PlayCard(
     id: 'frost_bite',
     name: 'Frost Bite',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '4x damage. Monsters attack 25% slower for 8s.',
-    damage: 4,
+    text: '1.5x damage. Monsters attack 25% slower for 4s.',
+    damage: 1.5,
     buff: BuffDef(
-      seconds: 8,
+      seconds: 4,
       bonus: CardDef(id: 'frost_bite', attackSlow: 0.25),
     ),
   );
@@ -500,28 +477,25 @@ class DeckCatalog {
     name: 'Frost Nova',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    cost: 55,
-    text: 'Freeze the monster for 5s. Stops boss specials.',
-    freezeSeconds: 5,
+    text: 'Freeze the monster for 2s. Stops boss specials.',
+    freezeSeconds: 2,
   );
   static const poisonCloud = PlayCard(
     id: 'poison_cloud',
     name: 'Poison Cloud',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: 'Burn: 1.1x damage a second for 10s.',
-    burn: 1.1,
-    burnSeconds: 10,
+    text: 'Burn: 0.4x damage a second for 8s.',
+    burn: 0.4,
+    burnSeconds: 8,
   );
   static const chainLightning = PlayCard(
     id: 'chain_lightning',
     name: 'Chain Lightning',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    cost: 50,
-    text: '3 bolts of 4x.',
-    damage: 4,
+    text: '3 bolts of 1x.',
+    damage: 1,
     hits: 3,
   );
   static const fireball = PlayCard(
@@ -529,44 +503,37 @@ class DeckCatalog {
     name: 'Fireball',
     type: DeckType.spell,
     rarity: DeckRarity.rare,
-    cost: 70,
-    text: '13x damage, then burn 1x a second for 5s.',
-    damage: 13,
-    burn: 1,
-    burnSeconds: 5,
+    text: '2.5x damage, then burn 0.3x a second for 4s.',
+    damage: 2.5,
+    burn: 0.3,
+    burnSeconds: 4,
   );
   static const timeWarp = PlayCard(
     id: 'time_warp',
     name: 'Time Warp',
     type: DeckType.spell,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: 'Monsters attack 40% slower for 12s.',
-    buff: BuffDef(
-      seconds: 12,
-      bonus: CardDef(id: 'time_warp', attackSlow: 0.4),
-    ),
+    text: 'Monsters attack 40% slower for 4s.',
+    buff: BuffDef(seconds: 4, bonus: CardDef(id: 'time_warp', attackSlow: 0.4)),
   );
   static const blizzard = PlayCard(
     id: 'blizzard',
     name: 'Blizzard',
     type: DeckType.spell,
     rarity: DeckRarity.epic,
-    cost: 85,
-    text: 'Freeze for 4s and burn 2x a second for 8s.',
-    freezeSeconds: 4,
-    burn: 2,
-    burnSeconds: 8,
+    text: 'Freeze for 1.5s and burn 0.5x a second for 6s.',
+    freezeSeconds: 1.5,
+    burn: 0.5,
+    burnSeconds: 6,
   );
   static const inferno = PlayCard(
     id: 'inferno',
     name: 'Inferno',
     type: DeckType.spell,
     rarity: DeckRarity.legendary,
-    cost: 95,
-    text: 'Burn: 3.4x damage a second for 10s.',
-    burn: 3.4,
-    burnSeconds: 10,
+    text: 'Burn: 0.75x damage a second for 6s.',
+    burn: 0.75,
+    burnSeconds: 6,
   );
 
   // ---- Guard: heal and block. ----
@@ -576,49 +543,45 @@ class DeckCatalog {
     name: 'Bandage',
     type: DeckType.guard,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: 'Heal 15% HP.',
-    heal: 0.15,
+    text: 'Heal 6% HP.',
+    heal: 0.06,
   );
   static const shieldUp = PlayCard(
     id: 'shield_up',
     name: 'Shield Up',
     type: DeckType.guard,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: 'Block the next 2 hits.',
-    blocks: 2,
+    text: 'Block the next hit and heal 2% HP.',
+    blocks: 1,
+    heal: 0.02,
   );
   static const parry = PlayCard(
     id: 'parry',
     name: 'Parry',
     type: DeckType.guard,
     rarity: DeckRarity.common,
-    cost: 25,
-    text: 'Block the next hit. It strikes back for 4x.',
+    text: 'Block the next hit. It strikes back for 2x.',
     blocks: 1,
-    blockCounter: 4,
+    blockCounter: 2,
   );
   static const aegis = PlayCard(
     id: 'aegis',
     name: 'Aegis',
     type: DeckType.guard,
     rarity: DeckRarity.uncommon,
-    cost: 55,
-    text: 'Heal 25% HP and block the next 3 hits.',
-    heal: 0.25,
-    blocks: 3,
+    text: 'Heal 6% HP and block the next 2 hits.',
+    heal: 0.06,
+    blocks: 2,
   );
   static const thornWall = PlayCard(
     id: 'thorn_wall',
     name: 'Thorn Wall',
     type: DeckType.guard,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '12s: take 10% less, and hits strike back for 3x.',
+    text: '4s: take 10% less, and hits strike back for 2x.',
     buff: BuffDef(
-      seconds: 12,
-      bonus: CardDef(id: 'thorn_wall', thorns: 3, damageReduction: 0.1),
+      seconds: 4,
+      bonus: CardDef(id: 'thorn_wall', thorns: 2, damageReduction: 0.1),
     ),
   );
   static const regrowth = PlayCard(
@@ -626,19 +589,17 @@ class DeckCatalog {
     name: 'Regrowth',
     type: DeckType.guard,
     rarity: DeckRarity.uncommon,
-    cost: 40,
-    text: 'Heal 2% HP a second for 10s.',
-    buff: BuffDef(seconds: 10, healPerSecond: 0.02),
+    text: 'Heal 1% HP a second for 6s.',
+    buff: BuffDef(seconds: 6, healPerSecond: 0.01),
   );
   static const stoneSkin = PlayCard(
     id: 'stone_skin',
     name: 'Stone Skin',
     type: DeckType.guard,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: '15s: take 40% less damage.',
+    text: '4s: take 40% less damage.',
     buff: BuffDef(
-      seconds: 15,
+      seconds: 4,
       bonus: CardDef(id: 'stone_skin', damageReduction: 0.4),
     ),
   );
@@ -647,30 +608,27 @@ class DeckCatalog {
     name: 'Bulwark',
     type: DeckType.guard,
     rarity: DeckRarity.rare,
-    cost: 70,
-    text: 'Block the next 4 hits. Each strikes back for 5x.',
-    blocks: 4,
-    blockCounter: 5,
+    text: 'Block the next 2 hits. Each strikes back for 2.5x.',
+    blocks: 2,
+    blockCounter: 2.5,
   );
   static const sanctuary = PlayCard(
     id: 'sanctuary',
     name: 'Sanctuary',
     type: DeckType.guard,
     rarity: DeckRarity.epic,
-    cost: 80,
-    text: 'Heal 50% HP and block the next 2 hits.',
-    heal: 0.5,
-    blocks: 2,
+    text: 'Heal 12% HP and block the next hit.',
+    heal: 0.12,
+    blocks: 1,
   );
   static const immortal = PlayCard(
     id: 'immortal',
     name: 'Immortal',
     type: DeckType.guard,
     rarity: DeckRarity.legendary,
-    cost: 95,
-    text: 'Heal 10% HP. Take no damage for 8s.',
-    heal: 0.1,
-    buff: BuffDef(seconds: 8, invulnerable: true),
+    text: 'Heal 5% HP. Take no damage for 3s.',
+    heal: 0.05,
+    buff: BuffDef(seconds: 3, invulnerable: true),
   );
 
   // ---- Buff: the hero gets stronger for a while. ----
@@ -680,11 +638,10 @@ class DeckCatalog {
     name: 'Battle Cry',
     type: DeckType.buff,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '8s: +35% damage.',
+    text: '4s: +25% damage.',
     buff: BuffDef(
-      seconds: 8,
-      bonus: CardDef(id: 'battle_cry', damageBonus: 0.35),
+      seconds: 4,
+      bonus: CardDef(id: 'battle_cry', damageBonus: 0.25),
     ),
   );
   static const focus = PlayCard(
@@ -692,10 +649,9 @@ class DeckCatalog {
     name: 'Focus',
     type: DeckType.buff,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: '8s: +15% crit chance.',
+    text: '4s: +15% crit chance.',
     buff: BuffDef(
-      seconds: 8,
+      seconds: 4,
       bonus: CardDef(id: 'focus', critChanceBonus: 0.15),
     ),
   );
@@ -704,20 +660,18 @@ class DeckCatalog {
     name: 'Haste',
     type: DeckType.buff,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '8s: auto attacks twice as fast.',
-    buff: BuffDef(seconds: 8, autoSpeedMult: 2),
+    text: '3s: auto attacks twice as fast.',
+    buff: BuffDef(seconds: 3, autoSpeedMult: 2),
   );
   static const berserk = PlayCard(
     id: 'berserk',
     name: 'Berserk',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '10s: +80% damage, but take 25% more.',
+    text: '4s: +60% damage, but take 25% more.',
     buff: BuffDef(
-      seconds: 10,
-      bonus: CardDef(id: 'berserk', damageBonus: 0.8, damageTakenBonus: 0.25),
+      seconds: 4,
+      bonus: CardDef(id: 'berserk', damageBonus: 0.6, damageTakenBonus: 0.25),
     ),
   );
   static const stormEdge = PlayCard(
@@ -725,10 +679,9 @@ class DeckCatalog {
     name: 'Storm Edge',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '12s: every 3rd tap hits twice and the 2nd hit crits.',
+    text: '4s: every 3rd tap hits twice and the 2nd hit crits.',
     buff: BuffDef(
-      seconds: 12,
+      seconds: 4,
       bonus: CardDef(id: 'storm_edge', echoEvery: 3, echoAlwaysCrits: true),
     ),
   );
@@ -737,10 +690,9 @@ class DeckCatalog {
     name: 'Bloodthirst',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '12s: +10% crit chance, and crits heal 2% HP.',
+    text: '4s: +10% crit chance, and crits heal 2% HP.',
     buff: BuffDef(
-      seconds: 12,
+      seconds: 4,
       bonus: CardDef(id: 'bloodthirst', critChanceBonus: 0.1, critHeal: 0.02),
     ),
   );
@@ -749,19 +701,17 @@ class DeckCatalog {
     name: 'Frenzy',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    cost: 70,
-    text: '8s: damage x2.5, auto attacks twice as fast.',
-    buff: BuffDef(seconds: 8, damageMult: 2.5, autoSpeedMult: 2),
+    text: '3s: damage x2, auto attacks twice as fast.',
+    buff: BuffDef(seconds: 3, damageMult: 2, autoSpeedMult: 2),
   );
   static const staticCharge = PlayCard(
     id: 'static_charge',
     name: 'Static Charge',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: '12s: every 5th tap deals 6x.',
+    text: '4s: every 5th tap deals 6x.',
     buff: BuffDef(
-      seconds: 12,
+      seconds: 4,
       bonus: CardDef(id: 'static_charge', burstEvery: 5, burstMultiplier: 6),
     ),
   );
@@ -770,10 +720,9 @@ class DeckCatalog {
     name: 'Killing Spree',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: '20s: +12% damage per kill in a row without getting hit.',
+    text: '6s: +12% damage per kill in a row without getting hit.',
     buff: BuffDef(
-      seconds: 20,
+      seconds: 6,
       bonus: CardDef(id: 'killing_spree', momentumPerKill: 0.12),
     ),
   );
@@ -782,11 +731,10 @@ class DeckCatalog {
     name: 'Avatar',
     type: DeckType.buff,
     rarity: DeckRarity.epic,
-    cost: 85,
-    text: '10s: damage x2.5 and +20% crit chance.',
+    text: '4s: damage x1.5 and +20% crit chance.',
     buff: BuffDef(
-      seconds: 10,
-      damageMult: 2.5,
+      seconds: 4,
+      damageMult: 1.5,
       bonus: CardDef(id: 'avatar', critChanceBonus: 0.2),
     ),
   );
@@ -795,11 +743,10 @@ class DeckCatalog {
     name: 'Ascension',
     type: DeckType.buff,
     rarity: DeckRarity.legendary,
-    cost: 95,
-    text: '12s: damage x2.5, autos twice as fast, crits heal 2%.',
+    text: '4s: damage x2, autos twice as fast, crits heal 2%.',
     buff: BuffDef(
-      seconds: 12,
-      damageMult: 2.5,
+      seconds: 4,
+      damageMult: 2,
       autoSpeedMult: 2,
       bonus: CardDef(id: 'ascension', critHeal: 0.02),
     ),
@@ -812,98 +759,88 @@ class DeckCatalog {
     name: 'Wolf Pup',
     type: DeckType.summon,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: 'A wolf bites for 1x every second for 7s.',
-    summon: SummonDef(name: 'Wolf', hit: 1, every: 1, seconds: 7),
+    text: 'A wolf bites for 0.6x every second for 4s.',
+    summon: SummonDef(name: 'Wolf', hit: 0.6, every: 1, seconds: 4),
   );
   static const skeleton = PlayCard(
     id: 'skeleton',
     name: 'Skeleton',
     type: DeckType.summon,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: 'A skeleton hits for 1.2x every 2s for 10s.',
-    summon: SummonDef(name: 'Skeleton', hit: 1.2, every: 2, seconds: 10),
+    text: 'A skeleton hits for 0.8x every 2s for 7s.',
+    summon: SummonDef(name: 'Skeleton', hit: 0.8, every: 2, seconds: 7),
   );
   static const whistle = PlayCard(
     id: 'whistle',
     name: 'Whistle',
     type: DeckType.summon,
     rarity: DeckRarity.common,
-    cost: 25,
-    text: 'Your companion acts twice now. None? A spirit bites for 4x.',
-    companionActions: 2,
-    spiritBite: 4,
+    text: 'Your companion acts now. None? A spirit bites for 2x.',
+    companionActions: 1,
+    spiritBite: 2,
   );
   static const archers = PlayCard(
     id: 'archers',
     name: 'Archers',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
-    cost: 50,
-    text: 'Archers shoot 0.6x every 0.5s for 10s.',
-    summon: SummonDef(name: 'Archers', hit: 0.6, every: 0.5, seconds: 10),
+    text: 'Archers shoot 0.4x every 0.5s for 4s.',
+    summon: SummonDef(name: 'Archers', hit: 0.4, every: 0.5, seconds: 4),
   );
   static const healingSprite = PlayCard(
     id: 'healing_sprite',
     name: 'Healing Sprite',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
-    cost: 40,
-    text: 'A sprite heals 3% HP every 2s for 12s.',
-    summon: SummonDef(name: 'Sprite', heal: 0.03, every: 2, seconds: 12),
+    text: 'A sprite heals 2% HP every 2s for 6s.',
+    summon: SummonDef(name: 'Sprite', heal: 0.02, every: 2, seconds: 6),
   );
   static const beastCall = PlayCard(
     id: 'beast_call',
     name: 'Beast Call',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
-    cost: 50,
-    text: 'Your companion acts 3 times now. None? A spirit bites for 7x.',
-    companionActions: 3,
-    spiritBite: 7,
+    text: 'Your companion acts twice now. None? A spirit bites for 3x.',
+    companionActions: 2,
+    spiritBite: 3,
   );
   static const golem = PlayCard(
     id: 'golem',
     name: 'Golem',
     type: DeckType.summon,
     rarity: DeckRarity.rare,
-    cost: 70,
-    text: 'Blocks the next hit, and smashes for 2.5x every 1.5s for 12s.',
+    text: 'Blocks the next hit, and smashes for 1.2x every 1.5s for 4.5s.',
     blocks: 1,
-    summon: SummonDef(name: 'Golem', hit: 2.5, every: 1.5, seconds: 12),
+    summon: SummonDef(name: 'Golem', hit: 1.2, every: 1.5, seconds: 4.5),
   );
   static const swarm = PlayCard(
     id: 'swarm',
     name: 'Swarm',
     type: DeckType.summon,
     rarity: DeckRarity.rare,
-    cost: 65,
-    text: 'Bees sting for 0.5x every 0.25s for 8s.',
-    summon: SummonDef(name: 'Bees', hit: 0.5, every: 0.25, seconds: 8),
+    text: 'Bees sting for 0.3x every 0.25s for 3s.',
+    summon: SummonDef(name: 'Bees', hit: 0.3, every: 0.25, seconds: 3),
   );
   static const dragonWhelp = PlayCard(
     id: 'dragon_whelp',
     name: 'Dragon Whelp',
     type: DeckType.summon,
     rarity: DeckRarity.epic,
-    cost: 85,
-    text: 'A whelp breathes 3x fire every 1.5s for 13s.',
-    summon: SummonDef(name: 'Whelp', hit: 3, every: 1.5, seconds: 13),
+    text: 'A whelp breathes 1.5x fire every second for 3s.',
+    summon: SummonDef(name: 'Whelp', hit: 1.5, every: 1, seconds: 3),
   );
   static const ancientTreant = PlayCard(
     id: 'ancient_treant',
     name: 'Ancient Treant',
     type: DeckType.summon,
     rarity: DeckRarity.legendary,
-    cost: 95,
-    text: 'Slams for 3.5x and heals 3% HP every 1.5s for 15s.',
+    text: 'Slams for 1.5x and heals 1% HP every second for 3s.',
     summon: SummonDef(
       name: 'Treant',
-      hit: 3.5,
-      heal: 0.03,
-      every: 1.5,
-      seconds: 15,
+      hit: 1.5,
+      heal: 0.01,
+      every: 1,
+      seconds: 3,
     ),
   );
 
@@ -914,29 +851,26 @@ class DeckCatalog {
     name: 'Coin Toss',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    cost: 25,
-    text: '+8 gold.',
-    gold: 8,
+    text: '+4 gold.',
+    gold: 4,
   );
   static const pickpocket = PlayCard(
     id: 'pickpocket',
     name: 'Pickpocket',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '4x damage and +6 gold.',
-    damage: 4,
-    gold: 6,
+    text: '1.5x damage and +3 gold.',
+    damage: 1.5,
+    gold: 3,
   );
   static const luckyStreak = PlayCard(
     id: 'lucky_streak',
     name: 'Lucky Streak',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    cost: 35,
-    text: '20s: +50% gold from kills.',
+    text: '8s: +50% gold from kills.',
     buff: BuffDef(
-      seconds: 20,
+      seconds: 8,
       bonus: CardDef(id: 'lucky_streak', goldBonus: 0.5),
     ),
   );
@@ -945,46 +879,41 @@ class DeckCatalog {
     name: 'Bounty Mark',
     type: DeckType.gold,
     rarity: DeckRarity.uncommon,
-    cost: 40,
-    text: 'This monster pays triple gold.',
-    bounty: 2,
+    text: 'This monster pays 50% more gold.',
+    bounty: 0.5,
   );
   static const midasTouch = PlayCard(
     id: 'midas_touch',
     name: 'Midas Touch',
     type: DeckType.gold,
     rarity: DeckRarity.uncommon,
-    cost: 45,
-    text: '15s: every crit pays 2 gold.',
-    buff: BuffDef(seconds: 15, bonus: CardDef(id: 'midas_touch', critGold: 2)),
+    text: '4s: every crit pays 2 gold.',
+    buff: BuffDef(seconds: 4, bonus: CardDef(id: 'midas_touch', critGold: 2)),
   );
   static const treasureMap = PlayCard(
     id: 'treasure_map',
     name: 'Treasure Map',
     type: DeckType.gold,
     rarity: DeckRarity.rare,
-    cost: 55,
-    text: '+25 gold.',
-    gold: 25,
+    text: '+6 gold.',
+    gold: 6,
   );
   static const investment = PlayCard(
     id: 'investment',
     name: 'Investment',
     type: DeckType.gold,
     rarity: DeckRarity.rare,
-    cost: 50,
-    text: 'Gain 25% of the gold you carry (up to 40).',
-    goldShare: 0.25,
-    goldShareCap: 40,
+    text: 'Gain 6% of the gold you carry (up to 10).',
+    goldShare: 0.06,
+    goldShareCap: 10,
   );
   static const goldenStrike = PlayCard(
     id: 'golden_strike',
     name: 'Golden Strike',
     type: DeckType.gold,
     rarity: DeckRarity.epic,
-    cost: 70,
-    text: '10x damage. This monster pays double gold.',
-    damage: 10,
+    text: '2.5x damage. This monster pays double gold.',
+    damage: 2.5,
     bounty: 1,
   );
   static const philosophersStone = PlayCard(
@@ -992,10 +921,9 @@ class DeckCatalog {
     name: "Philosopher's Stone",
     type: DeckType.gold,
     rarity: DeckRarity.legendary,
-    cost: 90,
-    text: '30s: +100% gold from kills, and crits pay 2 gold.',
+    text: '6s: +100% gold from kills, and crits pay 2 gold.',
     buff: BuffDef(
-      seconds: 30,
+      seconds: 6,
       bonus: CardDef(id: 'philosophers_stone', goldBonus: 1, critGold: 2),
     ),
   );
@@ -1006,18 +934,16 @@ class DeckCatalog {
     name: 'Shard Harvest',
     type: DeckType.gold,
     rarity: DeckRarity.common,
-    cost: 30,
-    text: '+2 Shards when the run ends.',
-    shards: 2,
+    text: '+1 Shard when the run ends.',
+    shards: 1,
   );
   static const soulLantern = PlayCard(
     id: 'soul_lantern',
     name: 'Soul Lantern',
     type: DeckType.gold,
     rarity: DeckRarity.rare,
-    cost: 60,
-    text: '+6 Shards when the run ends.',
-    shards: 6,
+    text: '+2 Shards when the run ends.',
+    shards: 2,
   );
 
   // ---- Hero cards: each hero's deck always has theirs. ----
@@ -1027,10 +953,9 @@ class DeckCatalog {
     name: 'Shield Bash',
     type: DeckType.attack,
     rarity: DeckRarity.hero,
-    cost: 45,
-    text: '6x damage, then block the next 2 hits.',
-    damage: 6,
-    blocks: 2,
+    text: '2x damage, then block the next hit.',
+    damage: 2,
+    blocks: 1,
     heroId: 'knight',
   );
   static const volley = PlayCard(
@@ -1038,9 +963,8 @@ class DeckCatalog {
     name: 'Volley',
     type: DeckType.attack,
     rarity: DeckRarity.hero,
-    cost: 55,
-    text: 'Fire 5 auto attacks at once.',
-    autoShots: 5,
+    text: 'Fire 2 auto attacks at once.',
+    autoShots: 2,
     heroId: 'ranger',
   );
   static const rampage = PlayCard(
@@ -1048,9 +972,8 @@ class DeckCatalog {
     name: 'Rampage',
     type: DeckType.buff,
     rarity: DeckRarity.hero,
-    cost: 60,
-    text: '8s: damage x2, and every tap heals 1% HP.',
-    buff: BuffDef(seconds: 8, damageMult: 2, healPerTap: 0.01),
+    text: '3s: damage x2, and every tap heals 1% HP.',
+    buff: BuffDef(seconds: 3, damageMult: 2, healPerTap: 0.01),
     heroId: 'berserker',
   );
   static const wildCall = PlayCard(
@@ -1058,10 +981,9 @@ class DeckCatalog {
     name: 'Wild Call',
     type: DeckType.summon,
     rarity: DeckRarity.hero,
-    cost: 55,
-    text: 'Your companion acts 4 times now. None? A spirit wolf bites 10x.',
-    companionActions: 4,
-    spiritBite: 10,
+    text: 'Your companion acts twice now. None? A spirit wolf bites 3x.',
+    companionActions: 2,
+    spiritBite: 3,
     heroId: 'beastcaller',
   );
 

@@ -159,6 +159,14 @@ What changed:
 - **Inventory:** a Your build panel shows what a new run starts with.
 - Shorter text on the shop, deck, allies, armory, road and how-to sections.
 
+## 0.24: Cards have no cost
+
+- **No charge bar any more.** Cards cost nothing: you can play one card every **3 seconds** (`DeckRules.playCooldown`). The bar above the hand shows the time to the next card, and the cards fill up and glow when it is done. Tapping no longer charges anything.
+- **Every card was rebalanced** for being played about 3 times as often: smaller hits, heals and gold per play, and shorter buffs, burns and summons. Spark and Volley lost their charge tricks.
+- **Damage and auto attack speed buffs don't stack:** only the strongest one counts (Frenzy, Avatar, Ascension, Rampage, Haste).
+- **Skills and Focus Crystal** that made cards charge faster now make every card stronger (+X% power for all card types). The "start with charge" skills give +10% / +20% card power.
+- **Monsters are a bit tougher** (stage 1 HP 60, was 50; HP growth 1.185 a stage, was 1.18) to keep the pacing: at 45 minutes a day challenge 10 comes on about day 12 and challenge 20 on day 32 (0.23: day 10 and 28).
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

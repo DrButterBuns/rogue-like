@@ -31,7 +31,7 @@ const plain = Balance(
 );
 
 Run runWith(List<PlayCard> deck, {Balance balance = plain, int seed = 1}) =>
-    Run(balance: balance, deck: deck, random: Random(seed))..fillCharge();
+    Run(balance: balance, deck: deck, random: Random(seed))..readyCard();
 
 void main() {
   group('catalog', () {
@@ -51,7 +51,6 @@ void main() {
         expect(DeckCatalog.ofRarity(r), isNotEmpty, reason: '$r');
       }
       for (final c in DeckCatalog.all) {
-        expect(c.cost, inInclusiveRange(1, DeckRules.chargeMax), reason: c.id);
         expect(c.text, isNotEmpty);
       }
       expect(DeckCatalog.heroCards, hasLength(HeroCatalog.all.length));
@@ -92,42 +91,45 @@ void main() {
       expect({...run.hand.nonNulls, ...run.drawPile}, deck.toSet());
     });
 
-    test('a card costs charge; taps and auto attacks fill it', () {
+    test('cards cost nothing: one can be played every 3 seconds', () {
       final run = Run(
         balance: plain,
-        deck: const [DeckCatalog.heavyBlow],
+        deck: const [DeckCatalog.heavyBlow, DeckCatalog.quickJab],
         random: Random(1),
       );
-      expect(run.charge, 0);
-      expect(run.canPlay(0), isFalse);
-      expect(run.playCard(0), isNull);
-      for (var i = 0; i < DeckCatalog.heavyBlow.cost; i++) {
-        run.tap();
-      }
+      // Ready from the first second of the run.
+      expect(run.cardReady, isTrue);
       expect(run.canPlay(0), isTrue);
       run.playCard(0);
-      expect(run.charge, 0);
-      // Charge stops at the top of the meter.
-      for (var i = 0; i < 500; i++) {
+      expect(run.cardReady, isFalse);
+      expect(run.cardWait, DeckRules.playCooldown);
+      expect(run.canPlay(0), isFalse);
+      expect(run.playCard(0), isNull);
+      // Tapping doesn't speed it up.
+      for (var i = 0; i < 200; i++) {
         run.tap();
       }
-      expect(run.charge, DeckRules.chargeMax);
+      expect(run.canPlay(0), isFalse);
+      run.tick(2.9);
+      expect(run.canPlay(0), isFalse);
+      expect(run.cardReadyProgress, closeTo(2.9 / 3, 1e-9));
+      run.tick(0.2);
+      expect(run.canPlay(0), isTrue);
     });
 
-    test('upgrades charge cards faster', () {
+    test('Focus Crystal powers every card type', () {
       final run = Run(balance: plain, deck: const [DeckCatalog.spark])
         ..grantCard(CardCatalog.focusCrystal);
-      for (var i = 0; i < 10; i++) {
-        run.tap();
+      for (final t in DeckType.values) {
+        expect(run.powerOf(t), closeTo(0.10, 1e-9), reason: '$t');
       }
-      expect(run.charge, closeTo(11, 1e-9));
     });
   });
 
   group('effects', () {
     test('attack cards hit for a multiple of tap damage', () {
       final run = runWith(const [DeckCatalog.heavyBlow]);
-      expect(run.playCard(0)!.damage, 80);
+      expect(run.playCard(0)!.damage, 30);
     });
 
     test('upgrades raise the power of their card type', () {
@@ -135,22 +137,22 @@ void main() {
         ..grantCard(CardCatalog.whetstone);
       expect(run.powerOf(DeckType.attack), closeTo(0.15, 1e-9));
       // Whetstone also adds 8% tap damage.
-      expect(run.playCard(0)!.damage, closeTo(10 * 1.08 * 8 * 1.15, 2));
+      expect(run.playCard(0)!.damage, closeTo(10 * 1.08 * 3 * 1.15, 2));
     });
 
     test('opening, execute and boss bonuses', () {
       final run = runWith(const [DeckCatalog.openingStrike]);
-      expect(run.playCard(0)!.damage, 100);
-      run.fillCharge();
-      expect(run.playCard(0)!.damage, 40);
+      expect(run.playCard(0)!.damage, 45);
+      run.readyCard();
+      expect(run.playCard(0)!.damage, 20);
     });
 
     test('buffs last a while, then end', () {
       final run = runWith(const [DeckCatalog.battleCry]);
       run.playCard(0);
-      expect(run.tapDamage, closeTo(13.5, 1e-9));
+      expect(run.tapDamage, closeTo(12.5, 1e-9));
       expect(run.buffs, hasLength(1));
-      run.tick(8.1);
+      run.tick(4.1);
       expect(run.buffs, isEmpty);
       expect(run.tapDamage, closeTo(10, 1e-9));
     });
@@ -159,7 +161,7 @@ void main() {
       final run = runWith(const [DeckCatalog.battleCry])
         ..grantCard(CardCatalog.hourglass);
       run.playCard(0);
-      expect(run.buffs.single.seconds, closeTo(8 * 1.15, 1e-9));
+      expect(run.buffs.single.seconds, closeTo(4 * 1.15, 1e-9));
     });
 
     test('burns tick on the monster and stop when it dies', () {
@@ -170,7 +172,7 @@ void main() {
       final hits = run.takeCardHits();
       expect(hits, hasLength(4));
       expect(hits.every((h) => h.isBurn), isTrue);
-      expect(run.monsterHp, hp - 4 * 5);
+      expect(run.monsterHp, hp - 4 * 2);
       run.tick(10);
       expect(run.burns, isEmpty);
 
@@ -192,7 +194,7 @@ void main() {
       run.tick(3.05);
       final hits = run.takeCardHits();
       expect(hits, hasLength(3));
-      expect(hits.first.damage, 10);
+      expect(hits.first.damage, 6);
       run.tick(10);
       expect(run.summons, isEmpty);
     });
@@ -217,21 +219,23 @@ void main() {
       final monster = run.monsterHp;
       final a = run.tick(3.01);
       expect(a.blocked, 1);
-      expect(a.counterDamage, 40);
+      expect(a.counterDamage, 20);
       expect(run.hp, hp);
-      expect(run.monsterHp, monster - 40);
+      expect(run.monsterHp, monster - 20);
       run.tick(3.0);
       expect(run.hp, hp - 10);
     });
 
     test('Immortal: no damage while it lasts', () {
       final run = runWith(const [DeckCatalog.immortal]);
+      run.tick(1.0);
       run.playCard(0);
       final hp = run.hp;
-      for (var i = 0; i < 7; i++) {
-        run.tick(1.0);
-      }
+      // The monster's attack at 3s lands while Immortal lasts.
+      run.tick(1.0);
+      final a = run.tick(1.01);
       expect(run.hp, hp);
+      expect(a, isNot(MonsterAttack.none));
     });
 
     test('heals scale with guard power', () {
@@ -239,25 +243,25 @@ void main() {
       run.tick(3.01);
       run.tick(3.0);
       expect(run.hp, 80);
-      expect(run.playCard(0)!.healed, 15);
+      expect(run.playCard(0)!.healed, 6);
     });
 
-    test('gold cards pay gold; Bounty Mark triples a kill', () {
+    test('gold cards pay gold; Bounty Mark pays 50% more for a kill', () {
       final run = runWith(const [DeckCatalog.coinToss]);
-      expect(run.playCard(0)!.goldGained, 8);
-      expect(run.gold, 8);
+      expect(run.playCard(0)!.goldGained, 4);
+      expect(run.gold, 4);
 
       final bounty = runWith(const [
         DeckCatalog.bountyMark,
       ], balance: plain.copyWith(baseMonsterHp: 10));
       bounty.playCard(0);
-      expect(bounty.tap().gold, 30);
+      expect(bounty.tap().gold, 15);
       expect(bounty.bounty, 0);
     });
 
     test('Whistle calls the companion, or a spirit bites', () {
       final run = runWith(const [DeckCatalog.whistle]);
-      expect(run.playCard(0)!.damage, 40);
+      expect(run.playCard(0)!.damage, 20);
     });
   });
 

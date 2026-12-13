@@ -155,13 +155,16 @@ void _playCards(Run run) {
   final hand = run.hand;
   final hurt = run.hp < run.playerMaxHp * 0.7;
   final allGuard = hand.nonNulls.every((c) => c.type == DeckType.guard);
+  // Cards cost nothing (0.24.0): when the timer allows, play the rarest
+  // card in hand (Guard only when hurt).
+  var best = -1;
   for (var i = 0; i < hand.length; i++) {
     final c = hand[i];
     if (c == null || !run.canPlay(i)) continue;
     if (c.type == DeckType.guard && !hurt && !allGuard) continue;
-    run.playCard(i);
-    return;
+    if (best < 0 || c.rarity.index > hand[best]!.rarity.index) best = i;
   }
+  if (best >= 0) run.playCard(best);
 }
 
 void _shop(Run run) {

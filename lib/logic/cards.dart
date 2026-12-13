@@ -96,7 +96,7 @@ class CardDef {
     this.damagePerBoss = 0,
     this.boostType,
     this.boost = 0,
-    this.chargeRate = 0,
+    this.allCardPower = 0,
     this.runShardBonus = 0,
   });
 
@@ -237,8 +237,8 @@ class CardDef {
   final DeckType? boostType;
   final double boost;
 
-  /// 0.10 means deck cards charge 10% faster.
-  final double chargeRate;
+  /// 0.10 means every deck card type gets +10% power.
+  final double allCardPower;
 
   /// +0.06 means the run pays 6% more Shards (endless runs only).
   final double runShardBonus;
@@ -497,10 +497,10 @@ class CardCatalog {
   static const focusCrystal = CardDef(
     id: 'focus_crystal',
     name: 'Focus Crystal',
-    description: '+3% tap damage. Deck cards charge 10% faster.',
+    description: '+3% tap damage. All cards +10% power.',
     type: CardType.trinket,
     damageBonus: 0.03,
-    chargeRate: 0.10,
+    allCardPower: 0.10,
   );
 
   /// Flat stats, no limit, rising price.
@@ -588,7 +588,7 @@ class CardStats {
     this.companionSpeed = 0,
     this.damagePerBoss = 0,
     this.power = const {},
-    this.chargeRate = 0,
+    this.allCardPower = 0,
     this.runShardBonus = 0,
   });
 
@@ -622,12 +622,12 @@ class CardStats {
     var companionSpeed = 0.0, perBoss = 0.0;
     final kinds = <String>{};
     final power = <DeckType, double>{};
-    var chargeRate = 0.0;
+    var allCardPower = 0.0;
     var shardBonus = 0.0;
     for (final c in cards) {
       kinds.add(c.id);
       if (c.boostType case final t?) power[t] = (power[t] ?? 0) + c.boost;
-      chargeRate += c.chargeRate;
+      allCardPower += c.allCardPower;
       shardBonus += c.runShardBonus;
       autoDmg += c.autoDamageBonus;
       firstHit += c.firstHitBonus;
@@ -716,7 +716,7 @@ class CardStats {
       companionSpeed: companionSpeed,
       damagePerBoss: perBoss,
       power: power,
-      chargeRate: chargeRate,
+      allCardPower: allCardPower,
       runShardBonus: shardBonus,
     );
   }
@@ -726,12 +726,12 @@ class CardStats {
   /// Extra power of each deck card type from upgrades (0.15 = +15%).
   final Map<DeckType, double> power;
 
-  /// 0.10 means deck cards charge 10% faster.
-  final double chargeRate;
+  /// 0.10 means every deck card type gets +10% power.
+  final double allCardPower;
   final double runShardBonus;
 
   /// Power bonus for [t] (0 if none).
-  double powerOf(DeckType t) => power[t] ?? 0;
+  double powerOf(DeckType t) => (power[t] ?? 0) + allCardPower;
 
   final double damageBonus;
   final double bossDamageBonus;

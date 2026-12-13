@@ -39,7 +39,7 @@ Run runWith(
   autoAdvance: autoAdvance,
   finalStage: finalStage,
   random: Random(1),
-)..fillCharge();
+)..readyCard();
 
 int slotOf(Run run, PlayCard card) => run.hand.indexOf(card);
 
@@ -48,11 +48,11 @@ void main() {
     test('each freeze on the same monster lasts half as long', () {
       final run = runWith(const [DeckCatalog.frostNova, DeckCatalog.blizzard]);
       run.playCard(slotOf(run, DeckCatalog.frostNova));
-      expect(run.frozenSeconds, closeTo(5, 1e-9));
-      run.tick(5.01);
-      run.fillCharge();
-      run.playCard(slotOf(run, DeckCatalog.blizzard));
       expect(run.frozenSeconds, closeTo(2, 1e-9));
+      run.tick(2.01);
+      run.readyCard();
+      run.playCard(slotOf(run, DeckCatalog.blizzard));
+      expect(run.frozenSeconds, closeTo(0.75, 1e-9));
     });
 
     test('a new monster can be frozen fully again', () {
@@ -63,16 +63,16 @@ void main() {
       run.playCard(slotOf(run, DeckCatalog.frostNova));
       run.tap();
       expect(run.stage, 2);
-      run.fillCharge();
+      run.readyCard();
       run.playCard(slotOf(run, DeckCatalog.blizzard));
-      expect(run.frozenSeconds, closeTo(4, 1e-9));
+      expect(run.frozenSeconds, closeTo(1.5, 1e-9));
     });
 
     test('shields do not stack', () {
       final run = runWith(const [DeckCatalog.bulwark, DeckCatalog.sanctuary]);
       final a = run.hand[0]!, b = run.hand[1]!;
       run.playCard(0);
-      run.fillCharge();
+      run.readyCard();
       run.playCard(run.hand.indexOf(b));
       expect(run.shieldLeft, max(a.blocks, b.blocks));
     });
@@ -152,10 +152,10 @@ void main() {
         DeckCatalog.soulLantern,
       ]);
       run.playCard(slotOf(run, DeckCatalog.shardHarvest));
-      run.fillCharge();
+      run.readyCard();
       run.playCard(slotOf(run, DeckCatalog.soulLantern));
-      expect(run.cardShards, 8);
-      expect(run.bonusShards, 8);
+      expect(run.cardShards, 3);
+      expect(run.bonusShards, 3);
     });
 
     test('they pay nothing on the Road', () {

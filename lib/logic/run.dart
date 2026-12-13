@@ -246,7 +246,6 @@ class Run {
     _hp = playerMaxHp;
     _startStage(firstStage);
     _dealDeck(deck);
-    _charge = DeckRules.chargeMax * min(1.0, meta.skills.startCharge);
   }
 
   /// The hero playing this run, or null (tests). The hero's stats and tree
@@ -355,7 +354,7 @@ class Run {
   final List<SurpriseReward> _surprises = [];
 
   // Deck cards (0.22.0).
-  double _charge = 0;
+  double _cardWait = 0;
   final List<PlayCard?> _hand = [];
   final List<PlayCard> _drawPile = [];
   final List<ActiveBuff> _buffs = [];
@@ -409,24 +408,28 @@ class Run {
   /// Card types in the deck (the shop favours upgrades for these).
   Set<DeckType> get deckTypes => {for (final c in deck) c.type};
 
-  /// Charge in the meter (0 to [DeckRules.chargeMax]).
-  double get charge => _charge;
+  /// Seconds until the next card can be played (0 = ready).
+  double get cardWait => _cardWait;
 
-  /// 0..1, how full the charge meter is.
-  double get chargeProgress => _charge / DeckRules.chargeMax;
+  /// True when a card can be played now (the card timer has run out).
+  bool get cardReady => _cardWait <= 0;
+
+  /// 0..1, how far the card timer has run (1 = ready).
+  double get cardReadyProgress =>
+      1 - (_cardWait / DeckRules.playCooldown).clamp(0.0, 1.0);
 
   /// True if the card in hand slot [i] can be played now.
   bool canPlay(int i) {
     if (i < 0 || i >= _hand.length || _isOver || _idle) return false;
     final c = _hand[i];
-    return c != null && _charge >= c.cost;
+    return c != null && _cardWait <= 0;
   }
 
-  /// How much faster cards charge (skills and upgrades).
-  double get chargeRate => meta.skills.chargeRate + _stats.chargeRate;
+  /// Extra power of every card type (skills and upgrades).
+  double get allCardPower => meta.skills.allCardPower + _stats.allCardPower;
 
-  /// Extra power of [t] cards from upgrades (0.15 = +15%).
-  double powerOf(DeckType t) => _stats.powerOf(t);
+  /// Extra power of [t] cards from upgrades and skills (0.15 = +15%).
+  double powerOf(DeckType t) => _stats.powerOf(t) + meta.skills.allCardPower;
 
   /// Cards played this run.
   int get cardsPlayed => _cardsPlayed;
@@ -454,21 +457,18 @@ class Run {
   bool get invulnerable => _buffs.any((b) => b.def.invulnerable);
 
   /// Tap and auto attack damage multiplier from buffs (Frenzy).
-  double get buffDamageMult => _buffs.fold(1.0, (m, b) => m * b.def.damageMult);
+  /// Only the strongest one counts (0.24.0): with a card every 3 seconds,
+  /// stacked multipliers ran away.
+  double get buffDamageMult =>
+      _buffs.fold(1.0, (m, b) => max(m, b.def.damageMult));
 
   /// Auto attack speed multiplier from buffs (Haste).
+  /// Only the strongest one counts (0.24.0).
   double get buffAutoSpeedMult =>
-      _buffs.fold(1.0, (m, b) => m * b.def.autoSpeedMult);
+      _buffs.fold(1.0, (m, b) => max(m, b.def.autoSpeedMult));
 
   /// The current monster pays this much more gold (Bounty Mark).
   double get bounty => _bounty;
-
-  void _addCharge(double amount) {
-    _charge = min(
-      DeckRules.chargeMax.toDouble(),
-      _charge + amount * (1 + chargeRate),
-    );
-  }
 
   CardStats _stats = CardStats.none;
   int _streak = 0;
@@ -813,7 +813,6 @@ class Run {
   TapResult tap() {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
-    _addCharge(DeckRules.tapCharge);
     _healPerTap();
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
@@ -1011,7 +1010,7 @@ class Run {
           'Found ${SurpriseTuning.treasureGold} gold.',
         );
       case Surprise.smith:
-        // An upgrade for a card type in the deck, and a full charge meter.
+        // An upgrade for a card type in the deck.
         final types = deckTypes;
         final fits = [
           for (final c in CardCatalog.basics)
@@ -1020,10 +1019,9 @@ class Run {
         final pool = fits.isEmpty ? CardCatalog.basics : fits;
         final card = pool[_random.nextInt(pool.length)];
         _addCard(card, paid: 0);
-        _charge = DeckRules.chargeMax.toDouble();
         reward = SurpriseReward(
           kind,
-          'Gave you ${card.name} for free, and filled your charge.',
+          'Gave you ${card.name} for free.',
           cards: [card],
         );
       case Surprise.tinker:
@@ -1216,8 +1214,7 @@ class Run {
 
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
   /// times tap damage. Crits count like tap crits.
-  void _autoAttack({bool charge = true}) {
-    if (charge) _addCharge(DeckRules.autoCharge);
+  void _autoAttack() {
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
@@ -1630,7 +1627,6 @@ class Run {
   TapResult tapWeakSpot() {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
-    _addCharge(DeckRules.tapCharge);
     _healPerTap();
     final roll = rollDamage(forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
@@ -1656,8 +1652,8 @@ class Run {
   /// Gives the hero upgrade [card] for free (tests and screenshot builds).
   void grantCard(CardDef card) => _addCard(card, paid: 0);
 
-  /// Fills the charge meter (tests and screenshot builds).
-  void fillCharge() => _charge = DeckRules.chargeMax.toDouble();
+  /// Makes a card playable now (tests and screenshot builds).
+  void readyCard() => _cardWait = 0;
 
   /// Burns and summons since the last call, for the screen. Clears the
   /// list.
@@ -1728,19 +1724,18 @@ class Run {
     DeckType.attack || DeckType.summon => 1,
   };
 
-  /// Plays the card in hand slot [i] if the charge meter holds its cost.
+  /// Plays the card in hand slot [i] if the card timer has run out.
   /// The card goes to the bottom of the deck and the top card takes its
   /// place. Null if it can't be played.
   CardPlay? playCard(int i) {
     if (!canPlay(i)) return null;
     final card = _hand[i]!;
-    _charge -= card.cost;
+    _cardWait = DeckRules.playCooldown;
     _cardsPlayed++;
     _drawPile.add(card);
     _hand[i] = _drawPile.removeAt(0);
 
     final power = cardPower(card);
-    if (card.chargeBack > 0) _addCharge(card.chargeBack.toDouble());
 
     var goldGained = 0;
     if (card.gold > 0) goldGained += (card.gold * power).round();
@@ -1824,7 +1819,7 @@ class Run {
       }
     }
     for (var n = 0; n < card.autoShots && !_isOver && !_idle; n++) {
-      _autoAttack(charge: false);
+      _autoAttack();
     }
     // Hits come last: a kill moves the run on (and may open the shop).
     if (card.damage > 0 && !_isOver && !_idle) {
@@ -1870,6 +1865,7 @@ class Run {
 
   /// Buffs run out, burns tick and summons act.
   void _tickCards(double dt) {
+    _cardWait = max(0, _cardWait - dt);
     var changed = false;
     for (final b in [..._buffs]) {
       if (b.def.healPerSecond > 0) {

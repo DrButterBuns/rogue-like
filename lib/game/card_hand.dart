@@ -9,9 +9,9 @@ import '../logic/run.dart';
 import '../ui/style.dart';
 
 /// The hand of deck cards along the bottom of the fight (0.22.0), with the
-/// charge meter above it. Taps and auto attacks fill the meter; a card
-/// whose cost is covered glows and a tap plays it. A card that can't be
-/// afforded yet fills up from the bottom as charge comes in.
+/// card timer above it. Cards cost nothing (0.24.0): after one is played
+/// the timer runs for [DeckRules.playCooldown] seconds, the cards fill up
+/// from the bottom, and when it is done they glow and a tap plays one.
 class CardHand extends PositionComponent with TapCallbacks {
   CardHand({required this.runProvider, required this.onPlay})
     : super(priority: 6);
@@ -21,7 +21,7 @@ class CardHand extends PositionComponent with TapCallbacks {
   /// Called with the hand slot the player tapped, when it can be played.
   final void Function(int slot) onPlay;
 
-  /// Height of the status line, the charge bar and the gap under it.
+  /// Height of the status line, the card timer bar and the gap under it.
   static const topHeight = 16.0 + 14 + 8;
   static const cardHeight = 104.0;
   static const totalHeight = topHeight + cardHeight;
@@ -33,17 +33,6 @@ class CardHand extends PositionComponent with TapCallbacks {
   final List<double> _drawAnim = [0, 0, 0];
   final List<PlayCard?> _shown = [null, null, null];
 
-  static final _costText = TextPaint(
-    style: const TextStyle(
-      fontSize: 15,
-      fontFamily: Fonts.display,
-      color: Color(0xFFFFFFFF),
-      shadows: [
-        Shadow(color: Palette.ink, offset: Offset(1, 1)),
-        Shadow(color: Palette.ink, offset: Offset(-1, -1)),
-      ],
-    ),
-  );
   static final _typeText = TextPaint(
     style: const TextStyle(
       fontSize: 9.5,
@@ -168,7 +157,7 @@ class CardHand extends PositionComponent with TapCallbacks {
       RRect.fromRectAndRadius(rect, const Radius.circular(7)),
       Paint()..color = Palette.panelBorder,
     );
-    final frac = run.chargeProgress.clamp(0.0, 1.0);
+    final frac = run.cardReadyProgress;
     if (frac > 0) {
       final fill = Rect.fromLTWH(
         rect.left,
@@ -186,21 +175,11 @@ class CardHand extends PositionComponent with TapCallbacks {
           ).createShader(fill),
       );
     }
-    // A tick where each card in hand becomes playable.
-    for (final c in run.hand.nonNulls) {
-      final x = rect.left + rect.width * c.cost / DeckRules.chargeMax;
-      canvas.drawRect(
-        Rect.fromLTWH(x - 1.5, rect.top - 3, 3, rect.height + 6),
-        Paint()..color = Palette.ink,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x - 0.75, rect.top - 2, 1.5, rect.height + 4),
-        Paint()..color = Color(c.type.color),
-      );
-    }
     _barText.render(
       canvas,
-      'CHARGE ${run.charge.floor()}',
+      run.cardReady
+          ? 'PLAY A CARD'
+          : 'NEXT CARD ${run.cardWait.toStringAsFixed(1)}s',
       Vector2(rect.left + 8, rect.center.dy),
       anchor: Anchor.centerLeft,
     );
@@ -245,20 +224,16 @@ class CardHand extends PositionComponent with TapCallbacks {
     );
     canvas.restore();
 
-    // Cost bubble, top left.
-    final bubble = Offset(rect.left + 15, rect.top + 14);
-    canvas.drawCircle(bubble, 13, Paint()..color = Palette.ink);
+    // Rarity gem, top left (lit when the card can be played).
+    final gem = Offset(rect.left + 12, rect.top + 11);
+    canvas.drawCircle(gem, 7.5, Paint()..color = Palette.ink);
     canvas.drawCircle(
-      bubble,
-      11,
+      gem,
+      5.5,
       Paint()
-        ..color = ready ? const Color(0xFFFFB300) : const Color(0xFF2F3E8F),
-    );
-    _costText.render(
-      canvas,
-      '${card.cost}',
-      Vector2(bubble.dx, bubble.dy + 0.5),
-      anchor: Anchor.center,
+        ..color = ready
+            ? Color(card.rarity.color)
+            : Color(card.rarity.color).withValues(alpha: 0.5),
     );
     // Type tag, top right.
     final tag = card.isHeroCard ? 'HERO' : card.type.label.toUpperCase();
@@ -322,9 +297,9 @@ class CardHand extends PositionComponent with TapCallbacks {
       ),
     );
 
-    // Not enough charge: dim the part that isn't filled yet.
+    // The card timer is still running: dim the part not filled yet.
     if (!ready) {
-      final have = (run.charge / card.cost).clamp(0.0, 1.0);
+      final have = run.cardReadyProgress;
       canvas.save();
       canvas.clipRRect(r);
       canvas.drawRect(

@@ -82,10 +82,9 @@ class SkillNode {
     this.extraSurprises = 0,
     this.bossGoldBonus = 0,
     this.extraBasicOffers = 0,
-    this.chargeRate = 0,
+    this.allCardPower = 0,
     this.lowHpDamage = 0,
     this.attackSlow = 0,
-    this.startCharge = 0,
     this.bossDamageBonus = 0,
   });
 
@@ -185,17 +184,14 @@ class SkillNode {
   /// Extra basic cards for sale at every shop.
   final int extraBasicOffers;
 
-  /// +0.25 means the card charge fills 25% faster.
-  final double chargeRate;
+  /// +0.25 means every deck card is 25% stronger (0.24.0; was charge speed).
+  final double allCardPower;
 
   /// Extra tap damage while under half HP (like Bloodlust).
   final double lowHpDamage;
 
   /// 0.08 means monsters wait 8% longer between attacks (shares the cap).
   final double attackSlow;
-
-  /// Share of the card charge meter already full when a run starts (0..1).
-  final double startCharge;
 
   /// +0.25 means 25% more damage to bosses.
   final double bossDamageBonus;
@@ -640,7 +636,7 @@ class SkillCatalog {
     revives: 1,
   );
 
-  // Windrunner: auto attacks and card charge.
+  // Windrunner: auto attacks and card power.
   static const quickDraw = SkillNode(
     id: 'quick_draw',
     name: 'Quick Draw',
@@ -660,10 +656,10 @@ class SkillCatalog {
   static const fullQuiver = SkillNode(
     id: 'full_quiver',
     name: 'Full Quiver',
-    description: 'Start runs with your card charge half full.',
+    description: 'All cards 10% stronger.',
     branch: SkillBranch.windrunner,
     tier: 3,
-    startCharge: 0.5,
+    allCardPower: 0.10,
   );
   static const doubleNock = SkillNode(
     id: 'double_nock',
@@ -676,11 +672,11 @@ class SkillCatalog {
   static const tailwind = SkillNode(
     id: 'tailwind',
     name: 'Tailwind',
-    description: 'Auto attacks 20% faster. Cards charge 20% faster.',
+    description: 'Auto attacks 20% faster. All cards 20% stronger.',
     branch: SkillBranch.windrunner,
     tier: 5,
     autoAttackSpeed: 0.20,
-    chargeRate: 0.20,
+    allCardPower: 0.20,
   );
   static const arrowStorm = SkillNode(
     id: 'arrow_storm',
@@ -801,10 +797,10 @@ class SkillCatalog {
   static const brawler = SkillNode(
     id: 'brawler',
     name: 'Brawler',
-    description: 'Cards charge 15% faster.',
+    description: 'All cards 15% stronger.',
     branch: SkillBranch.juggernaut,
     tier: 1,
-    chargeRate: 0.15,
+    allCardPower: 0.15,
   );
   static const hideArmor = SkillNode(
     id: 'hide_armor',
@@ -825,10 +821,10 @@ class SkillCatalog {
   static const rageBuilds = SkillNode(
     id: 'rage_builds',
     name: 'Rage Builds',
-    description: 'Start runs with your card charge full.',
+    description: 'All cards 20% stronger.',
     branch: SkillBranch.juggernaut,
     tier: 4,
-    startCharge: 1.0,
+    allCardPower: 0.20,
   );
   static const ironHide = SkillNode(
     id: 'iron_hide',
@@ -841,12 +837,12 @@ class SkillCatalog {
   static const titan = SkillNode(
     id: 'titan',
     name: 'Titan',
-    description: '+25% max HP and boss damage. Cards charge 25% faster.',
+    description: '+25% max HP and boss damage. All cards 25% stronger.',
     branch: SkillBranch.juggernaut,
     tier: 6,
     maxHpBonus: 0.25,
     bossDamageBonus: 0.25,
-    chargeRate: 0.25,
+    allCardPower: 0.25,
   );
 
   // ---- Beastcaller (0.20.0) ----
@@ -957,18 +953,18 @@ class SkillCatalog {
   static const spiritCall = SkillNode(
     id: 'spirit_call',
     name: 'Spirit Call',
-    description: 'Cards charge 15% faster.',
+    description: 'All cards 15% stronger.',
     branch: SkillBranch.spirit,
     tier: 1,
-    chargeRate: 0.15,
+    allCardPower: 0.15,
   );
   static const totem = SkillNode(
     id: 'totem',
     name: 'Totem',
-    description: 'Start runs with your card charge half full.',
+    description: 'All cards 10% stronger.',
     branch: SkillBranch.spirit,
     tier: 2,
-    startCharge: 0.5,
+    allCardPower: 0.10,
   );
   static const kindredStrikes = SkillNode(
     id: 'kindred_strikes',
@@ -990,10 +986,10 @@ class SkillCatalog {
   static const moonHowl = SkillNode(
     id: 'moon_howl',
     name: 'Moon Howl',
-    description: 'Cards charge 25% faster.',
+    description: 'All cards 25% stronger.',
     branch: SkillBranch.spirit,
     tier: 5,
-    chargeRate: 0.25,
+    allCardPower: 0.25,
   );
   static const greatSpirit = SkillNode(
     id: 'great_spirit',
@@ -1176,10 +1172,9 @@ class SkillBonuses {
     this.extraSurprises = 0,
     this.bossGoldBonus = 0,
     this.extraBasicOffers = 0,
-    this.chargeRate = 0,
+    this.allCardPower = 0,
     this.lowHpDamage = 0,
     this.attackSlow = 0,
-    this.startCharge = 0,
     this.bossDamageBonus = 0,
   });
 
@@ -1225,10 +1220,9 @@ class SkillBonuses {
         extraSurprises: b.extraSurprises + n.extraSurprises,
         bossGoldBonus: b.bossGoldBonus + n.bossGoldBonus,
         extraBasicOffers: b.extraBasicOffers + n.extraBasicOffers,
-        chargeRate: b.chargeRate + n.chargeRate,
+        allCardPower: b.allCardPower + n.allCardPower,
         lowHpDamage: b.lowHpDamage + n.lowHpDamage,
         attackSlow: b.attackSlow + n.attackSlow,
-        startCharge: b.startCharge + n.startCharge,
         bossDamageBonus: b.bossDamageBonus + n.bossDamageBonus,
       );
     }
@@ -1265,9 +1259,8 @@ class SkillBonuses {
   final int extraSurprises;
   final double bossGoldBonus;
   final int extraBasicOffers;
-  final double chargeRate;
+  final double allCardPower;
   final double lowHpDamage;
   final double attackSlow;
-  final double startCharge;
   final double bossDamageBonus;
 }
