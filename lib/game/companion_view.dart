@@ -19,10 +19,13 @@ Color companionColor(CompanionRole role) => switch (role) {
 /// with shapes, its name and level, and a ring that fills up to its next
 /// bite or heal. Draws nothing when the run has no companion.
 class CompanionView extends PositionComponent {
-  CompanionView({required this.runProvider})
+  CompanionView({required this.runProvider, this.slot = 0})
     : super(anchor: Anchor.center, priority: 4);
 
   final Run? Function() runProvider;
+
+  /// Which member of the party this draws (0 = the lead; Pack engine).
+  final int slot;
 
   double _time = 0;
   double _pounce = 0; // 0..1, the companion jumping at the monster
@@ -49,8 +52,9 @@ class CompanionView extends PositionComponent {
   @override
   void render(Canvas canvas) {
     final run = runProvider();
-    final companion = run?.companion;
-    if (run == null || companion == null) return;
+    if (run == null || slot >= run.party.length) return;
+    final member = run.party[slot];
+    final companion = member.companion;
     final def = companion.def;
     final color = companionColor(def.role);
     final r = size.x / 2;
@@ -84,12 +88,10 @@ class CompanionView extends PositionComponent {
     }
 
     // Ring that fills up to the next action (attackers and healers only).
-    final stats = run.companionStats;
+    final stats = member.stats;
     if (stats.acts) {
-      final frac = (1 - run.companionTimer / stats.actionSeconds).clamp(
-        0.0,
-        1.0,
-      );
+      final frac = (1 - member.timer / run.companionActionSecondsOf(member))
+          .clamp(0.0, 1.0);
       final rect = Rect.fromCircle(center: Offset(r, r), radius: r * 0.95);
       canvas.drawArc(
         rect,
@@ -116,9 +118,9 @@ class CompanionView extends PositionComponent {
 
     _nameText.render(
       canvas,
-      '${def.name} Lv ${companion.level}',
-      Vector2(r, size.y + 4),
-      anchor: Anchor.topCenter,
+      slot == 0 ? '${def.name} Lv ${companion.level}' : 'Lv ${companion.level}',
+      Vector2(r, -2),
+      anchor: Anchor.bottomCenter,
     );
   }
 }

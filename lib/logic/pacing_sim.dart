@@ -6,7 +6,9 @@
 /// a copy of a formula. The app never imports this file.
 ///
 /// The model player is a fair, average one:
-/// - taps [SimPlayer.tapsPerSecond] times a second, and reacts to boss
+/// - taps [SimPlayer.tapsPerSecond] times a second (0.25.0: 0 for an idle
+///   player who lets the build fight, 1 casual, 4 active), taps spotlight
+///   events after about a second if it taps at all, and reacts to boss
 ///   specials (stops tapping during Thorn Bloom, taps Ember Breath's weak
 ///   spot after about a second);
 /// - plays a deck card as soon as the charge meter holds its cost, leftmost
@@ -31,6 +33,7 @@ import 'deck.dart';
 import 'challenges.dart';
 import 'companions.dart';
 import 'enemies.dart';
+import 'engines.dart';
 import 'meta.dart';
 import 'run.dart';
 import 'heroes.dart';
@@ -44,9 +47,49 @@ class SimPlayer {
     this.secondsPerShop = 8,
     this.secondsPerRun = 20,
     this.maxFightSeconds = 1800,
+    this.autoPlayCards = false,
+    this.focus,
   });
 
+  /// Never taps; cards play themselves.
+  static const idle = SimPlayer(tapsPerSecond: 0, autoPlayCards: true);
+
+  /// Taps now and then (once a second), plays cards by hand.
+  static const casual = SimPlayer(tapsPerSecond: 1);
+
+  /// Taps hard (4 a second), plays cards by hand.
+  static const active = SimPlayer(tapsPerSecond: 4);
+
+  /// A copy with another daily play time.
+  SimPlayer withMinutes(double m) => SimPlayer(
+    tapsPerSecond: tapsPerSecond,
+    minutesPerDay: m,
+    secondsPerShop: secondsPerShop,
+    secondsPerRun: secondsPerRun,
+    maxFightSeconds: maxFightSeconds,
+    autoPlayCards: autoPlayCards,
+    focus: focus,
+  );
+
+  /// A copy that builds toward [engine].
+  SimPlayer focused(Engine? engine) => SimPlayer(
+    tapsPerSecond: tapsPerSecond,
+    minutesPerDay: minutesPerDay,
+    secondsPerShop: secondsPerShop,
+    secondsPerRun: secondsPerRun,
+    maxFightSeconds: maxFightSeconds,
+    autoPlayCards: autoPlayCards,
+    focus: engine,
+  );
+
   final double tapsPerSecond;
+
+  /// True: cards play themselves (the auto-play setting).
+  final bool autoPlayCards;
+
+  /// The engine the player builds toward (hero and skill branches), or
+  /// null for the old habit: Knight, cheapest node first.
+  final Engine? focus;
 
   /// Time played each day (fights, shops and menus).
   final double minutesPerDay;
@@ -76,7 +119,11 @@ class SimRun {
     required this.timedOut,
     required this.found,
     this.cardsFound = const [],
+    this.split = const [],
   });
+
+  /// Where the run's damage came from ([Run.damageSplit]).
+  final List<({String label, double share})> split;
 
   /// Stage the run ended on.
   final int stage;
@@ -101,15 +148,27 @@ SimRun simulateRun(
   SimPlayer player = const SimPlayer(),
   double dt = 0.05,
 }) {
-  final tapEvery = 1 / player.tapsPerSecond;
+  final tapEvery = player.tapsPerSecond <= 0
+      ? double.infinity
+      : 1 / player.tapsPerSecond;
   var tapClock = 0.0;
   var shops = 0;
+  run.autoPlayCards = player.autoPlayCards;
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
       shops++;
       _shop(run);
       run.leaveShop();
       continue;
+    }
+    // A tapping player taps a spotlight event about a second after it
+    // shows.
+    final spot = run.spotlight;
+    if (player.tapsPerSecond > 0 &&
+        spot != null &&
+        spot.seconds - spot.timeLeft >= 1) {
+      run.tapSpotlight();
+      if (run.isOver || run.inShop) continue;
     }
     tapClock += dt;
     while (tapClock >= tapEvery && !run.isOver && !run.inShop) {
@@ -131,7 +190,7 @@ SimRun simulateRun(
       }
       run.tap();
     }
-    if (!run.isOver && !run.inShop) _playCards(run);
+    if (!run.isOver && !run.inShop && !player.autoPlayCards) _playCards(run);
     if (!run.isOver && !run.inShop) run.tick(dt);
   }
   return SimRun(
@@ -142,7 +201,8 @@ SimRun simulateRun(
     won: run.won,
     hpShare: run.hp / run.playerMaxHp,
     goldEarned: run.goldEarned,
-    tapDamageAtEnd: run.tapDamage,
+    tapDamageAtEnd: run.power,
+    split: run.damageSplit,
     bonusShards: run.bonusShards,
     timedOut: !run.isOver,
     found: run.companionsFound,
@@ -150,20 +210,11 @@ SimRun simulateRun(
   );
 }
 
-/// Plays deck cards the way the model player does.
+/// Plays deck cards the way the model player does: when the timer
+/// allows, the rarest card in hand (Guard only when hurt), the same pick
+/// as auto-play ([Run.autoPickCard]).
 void _playCards(Run run) {
-  final hand = run.hand;
-  final hurt = run.hp < run.playerMaxHp * 0.7;
-  final allGuard = hand.nonNulls.every((c) => c.type == DeckType.guard);
-  // Cards cost nothing (0.24.0): when the timer allows, play the rarest
-  // card in hand (Guard only when hurt).
-  var best = -1;
-  for (var i = 0; i < hand.length; i++) {
-    final c = hand[i];
-    if (c == null || !run.canPlay(i)) continue;
-    if (c.type == DeckType.guard && !hurt && !allGuard) continue;
-    if (best < 0 || c.rarity.index > hand[best]!.rarity.index) best = i;
-  }
+  final best = run.autoPickCard();
   if (best >= 0) run.playCard(best);
 }
 
@@ -270,6 +321,9 @@ class SimCareer {
     _buildDeck();
   }
 
+  /// Damage split of the last endless run.
+  List<({String label, double share})> lastSplit = const [];
+
   void _playEndless() {
     endlessRuns++;
     final r = simulateRun(
@@ -278,13 +332,15 @@ class SimCareer {
         hero: meta.hero,
         deck: meta.deckForRun,
         findableCards: meta.lockedCards,
-        companion: meta.companionForRun,
+        companions: meta.partyForRun,
+        autoPlayCards: meta.autoPlayCards,
         findableCompanions: meta.lockedCompanions,
         random: random,
       ),
       player: player,
     );
     _account(r);
+    lastSplit = r.split;
     for (var s = meta.bestStage + 1; s <= r.stage; s++) {
       stageDay.putIfAbsent(s, () => days);
     }
@@ -303,7 +359,8 @@ class SimCareer {
         meta: meta.bonuses,
         hero: meta.hero,
         deck: meta.deckForRun,
-        companion: c.allowsCompanion ? meta.companionForRun : null,
+        companions: c.partyFor(meta.partyForRun),
+        autoPlayCards: meta.autoPlayCards,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
         random: random,
@@ -340,31 +397,69 @@ class SimCareer {
 
   void _spend() {
     _packBought = false;
+    // A focused player plays its engine's hero once unlocked.
+    final want = heroFor(player.focus);
+    if (meta.hero != want && meta.heroUnlocked(want)) meta.selectHero(want);
     while (true) {
       final options = <(int, void Function())>[];
-      // Skill tree: the next node of each branch.
-      // The model player sticks with the Knight (the biggest tree).
-      for (final b in HeroCatalog.knight.branches) {
+      // Skill tree: the next node of each branch of the hero's tree. A
+      // focused player saves for its engine's branches first.
+      int? focusCost;
+      for (final b in meta.hero.branches) {
         for (final n in SkillCatalog.branch(b)) {
           if (meta.ownsSkill(n)) continue;
           final state = meta.skillState(n);
           if (state == SkillState.available ||
               state == SkillState.tooExpensive) {
             options.add((n.cost, () => meta.buySkill(n)));
+            if (engineBranches[player.focus]?.contains(b) ?? false) {
+              focusCost = min(focusCost ?? n.cost, n.cost);
+            }
           }
           break;
         }
       }
-      // Companion: unlock the Ember Fox, then level the one in use.
-      final active = meta.activeCompanion;
-      if (active == null) {
+      // Companions: unlock the Ember Fox, fill free party slots with the
+      // cheapest companions, and level the ones in the party.
+      final party = meta.party;
+      if (party.isNotEmpty &&
+          meta.ownsCompanion(CompanionCatalog.emberFox) &&
+          party.first != CompanionCatalog.emberFox) {
+        meta.selectCompanion(CompanionCatalog.emberFox);
+        continue;
+      }
+      if (party.isEmpty || !meta.ownsCompanion(CompanionCatalog.emberFox)) {
         final fox = CompanionCatalog.emberFox;
         options.add((fox.unlockCost, () => meta.buyCompanion(fox)));
       } else {
-        final cost = meta.companionNextCost(active);
-        if (cost != null) {
-          options.add((cost, () => meta.buyCompanion(active)));
+        if (party.length < meta.companionSlots) {
+          final owned = [
+            for (final c in _companionOrder)
+              if (meta.ownsCompanion(c) && !meta.inParty(c)) c,
+          ];
+          if (owned.isNotEmpty) {
+            meta.toggleCompanion(owned.first);
+            continue;
+          }
+          final locked = [
+            for (final c in _companionOrder)
+              if (!meta.ownsCompanion(c)) c,
+          ];
+          if (locked.isNotEmpty) {
+            final c = locked.first;
+            options.add((c.unlockCost, () => meta.buyCompanion(c)));
+          }
         }
+        for (final c in party) {
+          final cost = meta.companionNextCost(c);
+          if (cost != null) {
+            options.add((cost, () => meta.buyCompanion(c)));
+          }
+        }
+      }
+      // Focused: nothing much cheaper than the engine's next node.
+      if (focusCost case final f?) {
+        options.removeWhere((o) => o.$1 > f ~/ 3 && o.$1 != f);
       }
       // Armor shop: a piece rarer than what is worn in its slot, once the
       // skill tree and companion have nothing to save for.
@@ -425,6 +520,35 @@ class SimCareer {
     }
   }
 
+  /// Companions in the order the model player wants them: attackers
+  /// first.
+  static final _companionOrder = [
+    CompanionCatalog.emberFox,
+    CompanionCatalog.thunderPup,
+    CompanionCatalog.shadowOwl,
+    CompanionCatalog.goldMagpie,
+    CompanionCatalog.mossSprite,
+  ];
+
+  /// The skill branches of each engine (for focused players).
+  static const engineBranches = {
+    Engine.blades: [SkillBranch.tactician, SkillBranch.windrunner],
+    Engine.pack: [SkillBranch.beastmaster, SkillBranch.pack, SkillBranch.wilds],
+    Engine.hoard: [SkillBranch.merchant],
+    Engine.deck: [
+      SkillBranch.wanderer,
+      SkillBranch.spirit,
+      SkillBranch.juggernaut,
+    ],
+  };
+
+  /// The hero a player focused on [e] plays once unlocked.
+  static HeroDef heroFor(Engine? e) => switch (e) {
+    Engine.blades => HeroCatalog.ranger,
+    Engine.pack => HeroCatalog.beastcaller,
+    null || Engine.hoard || Engine.deck => HeroCatalog.knight,
+  };
+
   /// Share of the skill tree owned (0..1).
   double get skillShare => meta.skills.length / SkillCatalog.knight.length;
 
@@ -436,7 +560,7 @@ class SimCareer {
   /// One line for the report.
   String summary() {
     final c = meta.activeCompanion;
-    return 'day $days: best stage ${meta.bestStage}, '
+    return 'day $days: ${meta.hero.name} best stage ${meta.bestStage}, '
         'road ${meta.challengesBeaten}/20 (${meta.totalStars}*), '
         'skills ${meta.skills.length}/${SkillCatalog.knight.length}, cards ${meta.collection.length}, '
         'armor ${meta.armor.length}/${ArmorCatalog.all.length}, '

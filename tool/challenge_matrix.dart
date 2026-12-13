@@ -24,7 +24,9 @@ void main(List<String> args) {
         simulateRun(
           Run(
             meta: meta.bonuses,
-            companion: meta.companionForRun,
+            hero: meta.hero,
+            deck: meta.deckForRun,
+            companions: meta.partyForRun,
             random: random,
           ),
         ).stage,
@@ -37,7 +39,9 @@ void main(List<String> args) {
               Run(
                 balance: c.balance,
                 meta: meta.bonuses,
-                companion: c.allowsCompanion ? meta.companionForRun : null,
+                hero: meta.hero,
+                deck: meta.deckForRun,
+                companions: c.partyFor(meta.partyForRun),
                 finalStage: ChallengeDef.levels,
                 random: random,
               ),

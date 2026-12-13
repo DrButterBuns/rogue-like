@@ -5,6 +5,7 @@ import 'cards.dart';
 import 'companions.dart';
 import 'deck.dart';
 import 'enemies.dart';
+import 'engines.dart';
 import 'heroes.dart';
 import 'meta.dart';
 import 'shop.dart';
@@ -62,9 +63,17 @@ class CardPlay {
     this.gold = 0,
     this.shopOpened = false,
     this.companionFound,
+    this.echoed = false,
+    this.slot = -1,
   });
 
   final PlayCard card;
+
+  /// True if the card played twice (card echo, Deck engine).
+  final bool echoed;
+
+  /// The hand slot it was played from (auto-played cards, for the screen).
+  final int slot;
 
   /// Damage of all its hits together.
   final int damage;
@@ -103,6 +112,81 @@ class CardHit {
   final bool killed;
   final int gold;
   final bool shopOpened;
+}
+
+/// One Coin Barrage throw (Hoard engine, 0.25.0).
+class CoinThrow {
+  const CoinThrow({
+    required this.damage,
+    required this.isCrit,
+    this.killed = false,
+    this.gold = 0,
+    this.shopOpened = false,
+  });
+
+  final int damage;
+  final bool isCrit;
+  final bool killed;
+  final int gold;
+  final bool shopOpened;
+}
+
+/// The kinds of spotlight event: something worth a quick tap.
+enum SpotlightKind {
+  /// A treasure goblin: tap it for a pile of gold.
+  goblin('Treasure goblin', 'Tap for gold!'),
+
+  /// A rally star: tap it to fire a Rally at once.
+  star('Rally star', 'Tap to Rally!'),
+
+  /// A power orb: tap it for a huge hit.
+  orb('Power orb', 'Tap for a big hit!');
+
+  const SpotlightKind(this.label, this.hint);
+  final String label;
+  final String hint;
+}
+
+/// A spotlight event on screen. [x] and [y] are -1..1 around the monster.
+class Spotlight {
+  Spotlight(this.kind, this.x, this.y, this.timeLeft) : seconds = timeLeft;
+  final SpotlightKind kind;
+  final double x;
+  final double y;
+
+  /// Seconds it stays in all.
+  final double seconds;
+  double timeLeft;
+}
+
+/// What tapping a spotlight gave.
+class SpotlightResult {
+  const SpotlightResult({
+    required this.kind,
+    this.gold = 0,
+    this.damage = 0,
+    this.killed = false,
+    this.shopOpened = false,
+  });
+  final SpotlightKind kind;
+  final int gold;
+  final int damage;
+  final bool killed;
+  final bool shopOpened;
+}
+
+/// One companion fighting in the run's party (Pack engine, 0.25.0).
+class PackMember {
+  PackMember(this.companion, this.stats) : timer = stats.actionSeconds;
+
+  final ActiveCompanion companion;
+  CompanionStats stats;
+
+  /// Seconds until it acts next.
+  double timer;
+
+  /// Damage it dealt this run.
+  int damage = 0;
 }
 
 /// A buff running on the hero.
@@ -219,7 +303,9 @@ class Run {
   Run({
     this.balance = Balance.standard,
     this.meta = MetaBonuses.none,
-    this.companion,
+    ActiveCompanion? companion,
+    Iterable<ActiveCompanion> companions = const [],
+    this.autoPlayCards = false,
     Iterable<CompanionDef> findableCompanions = const [],
     this.finalStage,
     this.onlyEnemy,
@@ -230,18 +316,19 @@ class Run {
     int firstStage = 1,
     Random? random,
   }) : _random = random ?? Random(),
-       companionStats =
-           companion?.def.statsAt(
-             companion.level,
-             bonusLevels: meta.skills.companionBonusLevels,
-             power: meta.skills.companionPower,
-             speed: meta.skills.companionSpeed,
-           ) ??
-           const CompanionStats(),
        _findable = [...findableCompanions],
        _findableCards = [...findableCards] {
-    _companionTimer = companionStats.actionSeconds;
+    final party = <ActiveCompanion>[];
+    for (final c in [?companion, ...companions]) {
+      if (party.any((p) => p.def == c.def)) continue;
+      if (party.length >= companionSlots) break;
+      party.add(c);
+    }
+    for (final c in party) {
+      _party.add(PackMember(c, _statsFor(c)));
+    }
     _autoTimer = autoAttackSeconds;
+    _spotTimer = _nextSpotDelay();
     _gold = meta.startingGold;
     _hp = playerMaxHp;
     _startStage(firstStage);
@@ -273,18 +360,46 @@ class Run {
   /// Bonuses from the armor worn and the skill tree this run.
   final MetaBonuses meta;
 
-  /// The companion fighting alongside the hero this run, or null.
-  final ActiveCompanion? companion;
+  /// The companions fighting this run, lead first (Pack engine).
+  final List<PackMember> _party = [];
+  List<PackMember> get party => List.unmodifiable(_party);
 
-  /// What [companion] does at its level (all zero without one).
-  final CompanionStats companionStats;
+  /// The lead companion fighting alongside the hero, or null.
+  ActiveCompanion? get companion => _party.firstOrNull?.companion;
+
+  /// What the lead companion does at its level (all zero without one).
+  CompanionStats get companionStats =>
+      _party.firstOrNull?.stats ?? const CompanionStats();
+
+  /// Companions that can fight at once: 1, plus slots from skills
+  /// (Pack engine), at most [EngineRules.maxCompanions].
+  int get companionSlots =>
+      min(EngineRules.maxCompanions, 1 + meta.skills.engine.companionSlots);
+
+  CompanionStats _statsFor(ActiveCompanion c) => c.def.statsAt(
+    c.level,
+    bonusLevels: meta.skills.companionBonusLevels + engine.companionLevels,
+    power: meta.skills.companionPower,
+    speed: meta.skills.companionSpeed,
+  );
+
+  /// Crit chance, crit damage and gold from every companion in the party.
+  double get _partyCrit => _party.fold(0.0, (s, m) => s + m.stats.critChance);
+  double get _partyCritMult =>
+      _party.fold(0.0, (s, m) => s + m.stats.critMultiplier);
+  double get _partyGold => _party.fold(0.0, (s, m) => s + m.stats.goldBonus);
 
   /// Companions a boss kill can still free this run.
   final List<CompanionDef> _findable;
   final List<CompanionDef> _found = [];
-  double _companionTimer = 0;
-  int _companionDamage = 0;
   final Random _random;
+
+  /// Engine and Rally stats from the skill tree, hero and upgrades.
+  EngineBonus get engine => meta.skills.engine + _stats.engine;
+
+  /// True: the run plays a ready card by itself ([autoPickCard]). The
+  /// player can switch it on and off during the run.
+  bool autoPlayCards;
 
   int _stage = 1;
 
@@ -416,7 +531,18 @@ class Run {
 
   /// 0..1, how far the card timer has run (1 = ready).
   double get cardReadyProgress =>
-      1 - (_cardWait / DeckRules.playCooldown).clamp(0.0, 1.0);
+      1 - (_cardWait / cardCooldown).clamp(0.0, 1.0);
+
+  /// Seconds between cards: [DeckRules.playCooldown], shorter with card
+  /// speed (Deck engine), never under [EngineRules.minCardSeconds].
+  double get cardCooldown => max(
+    EngineRules.minCardSeconds,
+    DeckRules.playCooldown /
+        (1 + engine.cardSpeed.clamp(0.0, EngineRules.maxCardSpeed)),
+  );
+
+  /// Chance a played card plays again for free (Deck engine).
+  double get cardEcho => engine.cardEcho.clamp(0.0, EngineRules.maxCardEcho);
 
   /// True if the card in hand slot [i] can be played now.
   bool canPlay(int i) {
@@ -479,19 +605,19 @@ class Run {
   /// Companions freed by boss kills this run.
   List<CompanionDef> get companionsFound => List.unmodifiable(_found);
 
-  /// Damage the companion dealt this run.
-  int get companionDamage => _companionDamage;
+  /// Damage the companions dealt this run.
+  int get companionDamage => _party.fold(0, (s, m) => s + m.damage);
 
-  /// Seconds until the companion acts next (attack or heal).
-  double get companionTimer => _companionTimer;
+  /// Seconds until the lead companion acts next (attack or heal).
+  double get companionTimer => _party.firstOrNull?.timer ?? 0;
 
-  /// Damage of one companion attack.
-  int get companionHitDamage =>
-      max(1, (tapDamage * companionStats.attackShare).round());
+  /// Damage of one attack by the lead companion.
+  int get companionHitDamage => _hitOf(companionStats);
+  int _hitOf(CompanionStats s) => max(1, (power * s.attackShare).round());
 
-  /// HP restored by one companion heal.
-  int get companionHealAmount =>
-      max(1, (playerMaxHp * companionStats.healShare).round());
+  /// HP restored by one heal of the lead companion.
+  int get companionHealAmount => _healOf(companionStats);
+  int _healOf(CompanionStats s) => max(1, (playerMaxHp * s.healShare).round());
   int get monsterMaxHp => _monsterMaxHp;
   int get monsterHp => _monsterHp;
   int get kills => _kills;
@@ -623,8 +749,20 @@ class Run {
   /// How much faster the hero auto attacks, after the cap (0.2 = 20%).
   double get autoAttackSpeed => min(
     balance.maxAutoAttackSpeed,
-    _stats.autoAttackSpeed + meta.autoAttackSpeed + _boonAutoSpeed,
+    _stats.autoAttackSpeed +
+        meta.autoAttackSpeed +
+        _boonAutoSpeed +
+        momentumSpeed,
   );
+
+  /// Blades engine: auto attacks on the current monster so far (Momentum
+  /// stacks, at most [EngineRules.momentumStacks]).
+  int get momentumStacks => _momentum;
+  int _momentum = 0;
+
+  /// Extra auto attack speed from Momentum right now.
+  double get momentumSpeed =>
+      engine.momentum * min(_momentum, EngineRules.momentumStacks);
 
   /// Seconds between the hero's auto attacks.
   double get autoAttackSeconds =>
@@ -637,7 +775,7 @@ class Run {
   int get autoAttackHits =>
       1 + _stats.autoAttackHits + meta.skills.autoAttackHits;
 
-  /// One auto attack hit as a multiple of tap damage.
+  /// One auto attack hit as a multiple of Power.
   double get autoAttackPower =>
       balance.autoAttackDamage *
       (1 + _stats.autoDamageBonus + meta.skills.autoDamageBonus);
@@ -712,25 +850,148 @@ class Run {
     balance.critChance +
         _stats.critChanceBonus +
         meta.critChanceBonus +
-        companionStats.critChance,
+        _partyCrit,
   );
   double get critMultiplier =>
       balance.critMultiplier +
       _stats.critMultiplierBonus +
       meta.critMultiplierBonus +
-      companionStats.critMultiplier;
+      _partyCritMult;
 
-  /// Average tap damage before spread and crits. Card, combo and surprise
-  /// bonuses add together; armor and skill tree bonuses multiply the
-  /// result, so every permanent upgrade counts in full (0.13.0).
-  double get tapDamage {
+  /// The hero's Power: every hit is a multiple of it (0.25.0; it was tap
+  /// damage before). Card, combo and surprise bonuses add together; armor
+  /// and skill tree bonuses multiply the result, so every permanent
+  /// upgrade counts in full (0.13.0).
+  double get power {
     var dmg =
         balance.baseTapDamage *
         (1 + _stats.damageBonus + comboDamageBonus + _boonDamage) *
-        (1 + meta.damageBonus);
+        (1 + meta.damageBonus) *
+        (1 + rageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
     if (executeActive) dmg *= 1 + executeBonus;
     return dmg * buffDamageMult;
+  }
+
+  /// Average damage of one tap: a share of Power ([Balance.tapShare]),
+  /// with tap bonuses. Taps are a topping; the build does the fighting.
+  double get tapDamage =>
+      power * balance.tapShare * max(0.1, 1 + engine.tapBonus);
+
+  /// Berserker's Rage: hits taken from the current monster.
+  int get rageStacks => _rage;
+  int _rage = 0;
+
+  /// Extra Power from Rage right now (0.2 = +20%).
+  double get rageBonus => engine.rage * min(_rage, EngineRules.rageStacks);
+
+  // ---- Rally (0.25.0) ----
+
+  double _rallyMeter = 0;
+  double _rallyLeft = 0;
+  int _rallies = 0;
+
+  /// 0..1: how full the Rally meter is (stays empty during a Rally).
+  double get rallyMeter => _rallyMeter;
+
+  /// True while a Rally makes every engine run faster.
+  bool get rallyActive => _rallyLeft > 0;
+
+  /// Seconds left of the current Rally.
+  double get rallyLeft => _rallyLeft;
+
+  /// Rallies fired this run.
+  int get rallies => _rallies;
+
+  /// Seconds one Rally lasts.
+  double get rallySeconds => balance.rallySeconds + engine.rallySeconds;
+
+  /// How much one tap fills the meter.
+  double get rallyPerTap => balance.rallyTaps <= 0
+      ? 0
+      : max(0.0, 1 + engine.rallyFill) / balance.rallyTaps;
+
+  /// How fast the engines run right now (Rally doubles it).
+  double get engineHaste => rallyActive ? balance.rallyHaste : 1;
+
+  /// Adds [share] to the Rally meter (taps, Rally cards). A full meter
+  /// fires a Rally. Does nothing during a Rally.
+  void _fillRally(double share) {
+    if (rallyActive || share <= 0) return;
+    _rallyMeter += share;
+    if (_rallyMeter >= 1) _startRally();
+  }
+
+  void _startRally() {
+    _rallyMeter = 0;
+    _rallyLeft = rallySeconds;
+    _rallies++;
+    _rallyStarted = true;
+  }
+
+  bool _rallyStarted = false;
+
+  /// True once after a Rally fired (for the screen's flash). Clears it.
+  bool takeRallyStarted() {
+    final r = _rallyStarted;
+    _rallyStarted = false;
+    return r;
+  }
+
+  // ---- Damage split and DPS (0.25.0) ----
+
+  int _tapDealt = 0;
+  int _barrageDamage = 0;
+  int _cardDamage = 0;
+
+  /// Damage dealt this run by taps (weak spots and power orbs too).
+  int get tapDamageDealt => _tapDealt;
+
+  /// Damage dealt this run by Coin Barrage.
+  int get barrageDamage => _barrageDamage;
+
+  /// Damage dealt this run by deck cards (hits, burns, summons).
+  int get cardDamage => _cardDamage;
+
+  /// Where this run's damage came from, biggest first (shares 0..1).
+  List<({String label, double share})> get damageSplit {
+    final total = max(1, _totalDamage);
+    final parts = [
+      (label: 'Taps', amount: _tapDealt),
+      (label: 'Blades', amount: _autoDamage),
+      (label: 'Pack', amount: companionDamage),
+      (label: 'Hoard', amount: _barrageDamage),
+      (label: 'Deck', amount: _cardDamage),
+    ];
+    final other = _totalDamage - parts.fold(0, (s, p) => s + p.amount);
+    return [
+      for (final p in parts)
+        if (p.amount > 0) (label: p.label, share: p.amount / total),
+      if (other > total * 0.01) (label: 'Other', share: other / total),
+    ]..sort((a, b) => b.share.compareTo(a.share));
+  }
+
+  static const _dpsBucket = 0.5;
+  static const _dpsBuckets = 10;
+  final List<int> _dpsHistory = [];
+  int _dpsNow = 0;
+  double _dpsClock = 0;
+
+  /// Damage per second over the last few seconds of fighting.
+  double get dps {
+    if (_dpsHistory.isEmpty) return _dpsNow / _dpsBucket;
+    final sum = _dpsHistory.fold(0, (s, d) => s + d);
+    return sum / (_dpsHistory.length * _dpsBucket);
+  }
+
+  void _tickDps(double dt) {
+    _dpsClock += dt;
+    while (_dpsClock >= _dpsBucket) {
+      _dpsClock -= _dpsBucket;
+      _dpsHistory.add(_dpsNow);
+      _dpsNow = 0;
+      if (_dpsHistory.length > _dpsBuckets) _dpsHistory.removeAt(0);
+    }
   }
 
   /// Extra damage against a monster low on HP (Executioner skill,
@@ -783,6 +1044,9 @@ class Run {
     _critGoldThisMonster = 0;
     _bounty = 0;
     _burns.clear();
+    _momentum = 0;
+    _rage = 0;
+    _spot = null;
   }
 
   /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
@@ -800,11 +1064,15 @@ class Run {
   }
 
   /// Rolls the damage for one tap.
-  ({int damage, bool isCrit}) rollDamage({bool forceCrit = false}) {
+  ({int damage, bool isCrit}) rollDamage({bool forceCrit = false}) =>
+      _roll(tapDamage, forceCrit: forceCrit);
+
+  /// Rolls one hit of [base] average damage (spread and crits).
+  ({int damage, bool isCrit}) _roll(double base, {bool forceCrit = false}) {
     final spread = balance.damageSpread;
     final roll = 1 - spread + _random.nextDouble() * 2 * spread;
     final isCrit = _random.nextDouble() < critChance || forceCrit;
-    var damage = tapDamage * roll;
+    var damage = base * roll;
     if (isCrit) damage *= critMultiplier;
     return (damage: max(1, damage.round()), isCrit: isCrit);
   }
@@ -814,6 +1082,7 @@ class Run {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
     _healPerTap();
+    _fillRally(rallyPerTap);
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -839,6 +1108,7 @@ class Run {
     }
     if (roll.isCrit) _onCrit();
     final hit = _hitMonster(roll.damage);
+    _tapDealt += hit.dealt;
     roll = (damage: hit.landed, isCrit: roll.isCrit);
     final dealt = hit.dealt;
     _onTapSpecial();
@@ -846,7 +1116,7 @@ class Run {
       return TapResult(damage: roll.damage, isCrit: roll.isCrit, killed: false);
     }
     if (_monsterHp > 0 || _trySplit()) {
-      if (roll.isCrit && _stats.critCallsCompanion) _companionAct();
+      if (roll.isCrit && _stats.critCallsCompanion) _companionAct(lead: true);
       return TapResult(
         damage: roll.damage,
         isCrit: roll.isCrit,
@@ -1084,6 +1354,9 @@ class Run {
   /// Adds up the upgrades and the running buffs.
   void _restat() {
     _stats = CardStats.of([..._basics, for (final b in _buffs) ?b.def.bonus]);
+    for (final m in _party) {
+      m.stats = _statsFor(m.companion);
+    }
   }
 
   /// Chance a boss kill frees a companion (Beast Lure raises it).
@@ -1095,10 +1368,8 @@ class Run {
   /// Gold for killing the monster on [stage], with card and armor bonuses.
   /// Extra gold from kills, all sources added up (upgrades, buffs, armor,
   /// skills, companion), after the cap ([Balance.maxGoldBonus]).
-  double get goldBonus => min(
-    Balance.maxGoldBonus,
-    _stats.goldBonus + meta.goldBonus + companionStats.goldBonus,
-  );
+  double get goldBonus =>
+      min(Balance.maxGoldBonus, _stats.goldBonus + meta.goldBonus + _partyGold);
 
   int goldForKill(int stage) => max(
     1,
@@ -1146,28 +1417,47 @@ class Run {
     return out;
   }
 
-  /// Seconds between companion actions, with Beast Whistle.
-  double get companionActionSeconds =>
-      companionStats.actionSeconds / (1 + _stats.companionSpeed);
+  /// Seconds between the lead companion's actions, with Beast Whistle.
+  double get companionActionSeconds => _secondsOf(companionStats);
+
+  /// Seconds between [m]'s actions.
+  double companionActionSecondsOf(PackMember m) => _secondsOf(m.stats);
+
+  double _secondsOf(CompanionStats s) =>
+      s.actionSeconds / (1 + _stats.companionSpeed);
 
   void _tickCompanion(double dt) {
-    if (!companionStats.acts) return;
-    var time = dt;
-    while (!_idle && _companionTimer <= time) {
-      time -= _companionTimer;
-      _companionTimer = companionActionSeconds;
-      _companionAct();
+    for (var i = 0; i < _party.length; i++) {
+      final m = _party[i];
+      if (!m.stats.acts) continue;
+      var time = dt;
+      while (!_idle && !_isOver && m.timer <= time) {
+        time -= m.timer;
+        m.timer = _secondsOf(m.stats);
+        _memberAct(i);
+      }
+      if (_idle || _isOver) return;
+      m.timer -= time;
     }
-    if (!_idle) _companionTimer -= time;
   }
 
-  /// One companion action (attack and/or heal). Its timer is not touched,
-  /// so Pack Tactics adds actions on top of the normal ones.
-  void _companionAct() {
-    if (!companionStats.acts || _idle || _isOver) return;
-    if (companionStats.attackShare > 0) {
-      final dmg = companionHitDamage;
-      _companionDamage += _hitMonster(dmg).dealt;
+  /// Companion actions (attack and/or heal) on top of the normal ones:
+  /// every companion acts once, or only the lead with [lead]. Timers are
+  /// not touched, so Pack Tactics adds actions.
+  void _companionAct({bool lead = false}) {
+    for (var i = 0; i < (lead ? min(1, _party.length) : _party.length); i++) {
+      _memberAct(i);
+    }
+  }
+
+  /// One action of the companion in party slot [i].
+  void _memberAct(int i) {
+    final m = _party[i];
+    final s = m.stats;
+    if (!s.acts || _idle || _isOver) return;
+    if (s.attackShare > 0) {
+      final dmg = _hitOf(s);
+      m.damage += _hitMonster(dmg).dealt;
       if (_monsterHp <= 0 && !_trySplit()) {
         final kill = _killMonster();
         _companionActions.add(
@@ -1176,20 +1466,24 @@ class Run {
             killed: true,
             gold: kill.gold,
             shopOpened: kill.shopOpened,
+            slot: i,
           ),
         );
       } else {
-        _companionActions.add(CompanionAction.attack(amount: dmg));
+        _companionActions.add(CompanionAction.attack(amount: dmg, slot: i));
       }
     }
-    if (companionStats.healShare > 0) {
+    if (s.healShare > 0 && !_isOver) {
       final before = _hp;
-      _heal(companionHealAmount);
+      _heal(_healOf(s));
       if (_hp > before) {
-        _companionActions.add(CompanionAction.heal(_hp - before));
+        _companionActions.add(CompanionAction.heal(_hp - before, slot: i));
       }
     }
   }
+
+  /// True if any companion in the party attacks or heals.
+  bool get _partyActs => _party.any((m) => m.stats.acts);
 
   final List<AutoAttack> _autoAttacks = [];
 
@@ -1218,10 +1512,11 @@ class Run {
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
-      final roll = rollDamage();
+      final roll = _roll(power);
       total += (roll.damage * autoAttackPower).round();
       crit = crit || roll.isCrit;
     }
+    if (_momentum < EngineRules.momentumStacks) _momentum++;
     if (_firstHitPending) {
       _firstHitPending = false;
       total = (total * (1 + firstHitBonus)).round();
@@ -1247,7 +1542,7 @@ class Run {
     _autoAttacks.add(
       AutoAttack(damage: total, isCrit: crit, hits: autoAttackHits),
     );
-    if (crit && _stats.critCallsCompanion) _companionAct();
+    if (crit && _stats.critCallsCompanion) _companionAct(lead: true);
   }
 
   /// Closes the shop and starts the next fight. The monster's attack timer
@@ -1269,12 +1564,21 @@ class Run {
     if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
-    _tickCards(dt);
+    _tickDps(dt);
+    // Rally: every engine runs faster for a while.
+    final haste = dt * engineHaste;
+    if (_rallyLeft > 0) _rallyLeft = max(0, _rallyLeft - dt);
+    _tickSpotlight(dt);
+    _tickCards(dt, haste);
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickCompanion(dt);
-    if (_idle) return MonsterAttack.none;
-    _tickAutoAttack(dt);
-    if (_idle) return MonsterAttack.none;
+    _tickAutoPlay();
+    if (_isOver || _idle) return MonsterAttack.none;
+    _tickCompanion(haste);
+    if (_isOver || _idle) return MonsterAttack.none;
+    _tickAutoAttack(haste);
+    if (_isOver || _idle) return MonsterAttack.none;
+    _tickBarrage(haste);
+    if (_isOver || _idle) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
     // Frost Nova: the monster does nothing at all while frozen.
@@ -1302,7 +1606,7 @@ class Run {
         final strike = _shieldCounter;
         if (_shield == 0) _shieldCounter = 0;
         if (strike > 0) {
-          final hit = max(1, (tapDamage * strike).round());
+          final hit = max(1, (power * strike).round());
           counter += _hitMonster(hit).landed;
           if (_monsterHp <= 0 && !_trySplit()) {
             final kill = _killMonster();
@@ -1324,7 +1628,7 @@ class Run {
         _blocksLeft--;
         blocked++;
         if (_stats.blockCounter > 0) {
-          final hit = max(1, (tapDamage * _stats.blockCounter).round());
+          final hit = max(1, (power * _stats.blockCounter).round());
           counter += _hitMonster(hit).landed;
           if (_monsterHp <= 0 && !_trySplit()) {
             final kill = _killMonster();
@@ -1346,10 +1650,11 @@ class Run {
       final dmg = min(monsterDamage, _hp);
       damage += dmg;
       hits++;
+      if (_rage < EngineRules.rageStacks) _rage++;
       if (_hurtHero(dmg)) revived = true;
       _steal();
       if (!_isOver && _stats.thorns > 0) {
-        final hit = max(1, (tapDamage * _stats.thorns).round());
+        final hit = max(1, (power * _stats.thorns).round());
         counter += _hitMonster(hit).landed;
         if (_monsterHp <= 0 && !_trySplit()) {
           final kill = _killMonster();
@@ -1414,6 +1719,25 @@ class Run {
     final dealt = min(dmg, _monsterHp);
     _monsterHp -= dealt;
     _totalDamage += dealt;
+    _dpsNow += dealt;
+    // Ground Slam: any damage (not just taps) staggers the boss once it
+    // adds up to [EnemyTuning.slamTaps] hits of Power (0.25.0).
+    // Ember Breath: the build can also burn through it (0.25.0), so a
+    // player who doesn't tap the weak spot isn't stuck.
+    final sp = _special;
+    if (sp != null && sp.active) {
+      if (sp.move == BossMove.groundSlam) {
+        sp.damage += dealt;
+        if (sp.damage >= power * EnemyTuning.slamTaps) {
+          _endSpecial(countered: 'Staggered!');
+        }
+      } else if (sp.move == BossMove.emberBreath) {
+        sp.damage += dealt;
+        if (sp.damage >= power * EnemyTuning.breathPower) {
+          _endSpecial(countered: 'Breath broken!');
+        }
+      }
+    }
     return (landed: dmg, dealt: dealt);
   }
 
@@ -1523,7 +1847,7 @@ class Run {
         move: move,
         warnSeconds: 0,
         activeSeconds: EnemyTuning.shieldSeconds,
-        shieldMax: max(1, (tapDamage * EnemyTuning.shieldTaps).round()),
+        shieldMax: max(1, (power * EnemyTuning.shieldTaps).round()),
       ),
     };
     _special = s;
@@ -1628,11 +1952,14 @@ class Run {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
     _healPerTap();
-    final roll = rollDamage(forceCrit: true);
+    _fillRally(rallyPerTap);
+    // A weak spot hit is worth a big share of Power, not of a tap.
+    final roll = _roll(power, forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
     _endSpecial(countered: 'Weak spot!');
     _onCrit();
     final hit = _hitMonster(damage);
+    _tapDealt += hit.dealt;
     if (_monsterHp > 0 || _trySplit()) {
       return TapResult(damage: hit.landed, isCrit: true, killed: false);
     }
@@ -1730,12 +2057,69 @@ class Run {
   CardPlay? playCard(int i) {
     if (!canPlay(i)) return null;
     final card = _hand[i]!;
-    _cardWait = DeckRules.playCooldown;
+    _cardWait = cardCooldown;
     _cardsPlayed++;
     _drawPile.add(card);
     _hand[i] = _drawPile.removeAt(0);
+    final first = _resolveCard(card, i);
+    // Deck engine: an echo plays the same card again for free.
+    if (cardEcho > 0 && !_isOver && !_idle && _random.nextDouble() < cardEcho) {
+      final again = _resolveCard(card, i);
+      return CardPlay(
+        card: card,
+        damage: first.damage + again.damage,
+        isCrit: first.isCrit || again.isCrit,
+        healed: first.healed + again.healed,
+        goldGained: first.goldGained + again.goldGained,
+        killed: again.killed,
+        gold: again.gold,
+        shopOpened: again.shopOpened,
+        companionFound: again.companionFound,
+        echoed: true,
+        slot: i,
+      );
+    }
+    return first;
+  }
 
+  /// Picks the hand slot an auto-playing hero plays next, or -1: the
+  /// rarest ready card, keeping Guard cards for when the hero is hurt
+  /// (under 70% HP) unless the whole hand is Guard cards.
+  int autoPickCard() {
+    final hurt = _hp < playerMaxHp * 0.7;
+    final allGuard = _hand.nonNulls.every((c) => c.type == DeckType.guard);
+    var best = -1;
+    for (var i = 0; i < _hand.length; i++) {
+      final c = _hand[i];
+      if (c == null || !canPlay(i)) continue;
+      if (c.type == DeckType.guard && !hurt && !allGuard) continue;
+      if (best < 0 || c.rarity.index > _hand[best]!.rarity.index) best = i;
+    }
+    return best;
+  }
+
+  final List<CardPlay> _autoPlays = [];
+
+  /// Cards the run played by itself since the last call (auto-play), for
+  /// the screen. Clears the list.
+  List<CardPlay> takeAutoPlays() {
+    final out = [..._autoPlays];
+    _autoPlays.clear();
+    return out;
+  }
+
+  void _tickAutoPlay() {
+    if (!autoPlayCards || !cardReady) return;
+    final i = autoPickCard();
+    if (i < 0) return;
+    final play = playCard(i);
+    if (play != null) _autoPlays.add(play);
+  }
+
+  /// Does what [card] does (played from hand slot [slot]).
+  CardPlay _resolveCard(PlayCard card, int slot) {
     final power = cardPower(card);
+    if (card.rally > 0) _fillRally(card.rally * power);
 
     var goldGained = 0;
     if (card.gold > 0) goldGained += (card.gold * power).round();
@@ -1782,7 +2166,7 @@ class Run {
       _burns.add(
         ActiveBurn(
           card,
-          max(1, (tapDamage * card.burn * power * DeckRules.burnTick).round()),
+          max(1, (this.power * card.burn * power * DeckRules.burnTick).round()),
           card.burnSeconds,
         ),
       );
@@ -1808,13 +2192,13 @@ class Run {
     var damage = 0;
     var crit = false;
     if (card.companionActions > 0) {
-      if (companionStats.acts) {
+      if (_partyActs) {
         for (var n = 0; n < card.companionActions; n++) {
           _companionAct();
         }
       } else {
-        damage += _hitMonster(
-          max(1, (tapDamage * card.spiritBite * power).round()),
+        damage += _cardHitMonster(
+          max(1, (this.power * card.spiritBite * power).round()),
         ).landed;
       }
     }
@@ -1831,12 +2215,12 @@ class Run {
         if (_monsterHp < _monsterMaxHp * DeckRules.executeBelow) {
           mult *= 1 + card.executeMult;
         }
-        final roll = rollDamage(forceCrit: card.alwaysCrit);
+        final roll = _roll(this.power, forceCrit: card.alwaysCrit);
         if (roll.isCrit) {
           crit = true;
           _onCrit();
         }
-        damage += _hitMonster(max(1, (roll.damage * mult).round())).landed;
+        damage += _cardHitMonster(max(1, (roll.damage * mult).round())).landed;
         if (_monsterHp <= 0) break;
       }
     }
@@ -1852,6 +2236,7 @@ class Run {
         gold: kill.gold,
         shopOpened: kill.shopOpened,
         companionFound: kill.found,
+        slot: slot,
       );
     }
     return CardPlay(
@@ -1860,12 +2245,21 @@ class Run {
       isCrit: crit,
       healed: healed,
       goldGained: goldGained,
+      slot: slot,
     );
   }
 
-  /// Buffs run out, burns tick and summons act.
-  void _tickCards(double dt) {
-    _cardWait = max(0, _cardWait - dt);
+  /// A deck card's own hit (counted as Deck damage).
+  ({int landed, int dealt}) _cardHitMonster(int raw) {
+    final hit = _hitMonster(raw);
+    _cardDamage += hit.dealt;
+    return hit;
+  }
+
+  /// Buffs run out, burns tick and summons act. The card timer runs
+  /// [haste] seconds (faster during a Rally).
+  void _tickCards(double dt, double haste) {
+    _cardWait = max(0, _cardWait - haste);
     var changed = false;
     for (final b in [..._buffs]) {
       if (b.def.healPerSecond > 0) {
@@ -1905,8 +2299,7 @@ class Run {
             _cardHits.add(CardHit(source: s.card, healed: _hp - before));
           }
         }
-        if (s.hit > 0 &&
-            _cardStrike(s.card, max(1, (tapDamage * s.hit).round()))) {
+        if (s.hit > 0 && _cardStrike(s.card, max(1, (power * s.hit).round()))) {
           return;
         }
       }
@@ -1918,7 +2311,7 @@ class Run {
   /// or ended the run (stop ticking).
   bool _cardStrike(PlayCard card, int amount, {bool isBurn = false}) {
     if (_isOver || _idle) return true;
-    final hit = _hitMonster(amount);
+    final hit = _cardHitMonster(amount);
     if (_monsterHp <= 0 && !_trySplit()) {
       final kill = _killMonster();
       _cardHits.add(
@@ -1936,4 +2329,148 @@ class Run {
     _cardHits.add(CardHit(source: card, damage: hit.landed, isBurn: isBurn));
     return false;
   }
+
+  // ---- Hoard engine: Coin Barrage (0.25.0) ----
+
+  double _barrageTimer = EngineRules.barrageSeconds;
+  final List<CoinThrow> _coinThrows = [];
+
+  /// True if the hero throws coins (Hoard engine).
+  bool get hasBarrage => engine.coinBarrage > 0;
+
+  /// Average damage of one coin throw right now (more gold, bigger hit).
+  double get barrageHit =>
+      power * engine.coinBarrage * EngineRules.barrageGoldMultiplier(_gold);
+
+  /// Seconds until the next coin throw.
+  double get barrageTimer => _barrageTimer;
+
+  /// Coin throws since the last call, for the screen. Clears the list.
+  List<CoinThrow> takeCoinThrows() {
+    final out = [..._coinThrows];
+    _coinThrows.clear();
+    return out;
+  }
+
+  void _tickBarrage(double dt) {
+    if (!hasBarrage) return;
+    var time = dt;
+    while (!_idle && !_isOver && _barrageTimer <= time) {
+      time -= _barrageTimer;
+      _barrageTimer = EngineRules.barrageSeconds;
+      _throwCoins();
+    }
+    if (!_idle && !_isOver) _barrageTimer -= time;
+  }
+
+  void _throwCoins() {
+    final roll = _roll(barrageHit);
+    if (roll.isCrit) _onCrit();
+    final hit = _hitMonster(roll.damage);
+    _barrageDamage += hit.dealt;
+    if (_monsterHp <= 0 && !_trySplit()) {
+      final kill = _killMonster();
+      _coinThrows.add(
+        CoinThrow(
+          damage: hit.landed,
+          isCrit: roll.isCrit,
+          killed: true,
+          gold: kill.gold,
+          shopOpened: kill.shopOpened,
+        ),
+      );
+      return;
+    }
+    _coinThrows.add(CoinThrow(damage: hit.landed, isCrit: roll.isCrit));
+  }
+
+  // ---- Spotlight events (0.25.0) ----
+
+  Spotlight? _spot;
+  double _spotTimer = 0;
+  int _spotsTapped = 0;
+  int _spotsMissed = 0;
+
+  /// The spotlight event on screen now, or null.
+  Spotlight? get spotlight => _spot;
+
+  /// Spotlight events tapped and missed this run.
+  int get spotlightsTapped => _spotsTapped;
+  int get spotlightsMissed => _spotsMissed;
+
+  double _nextSpotDelay() {
+    final every = balance.spotlightEvery;
+    if (every <= 0) return double.infinity;
+    // Between 2/3 and 4/3 of the average.
+    return every * (2 / 3 + _random.nextDouble() * 2 / 3);
+  }
+
+  void _tickSpotlight(double dt) {
+    final spot = _spot;
+    if (spot != null) {
+      spot.timeLeft -= dt;
+      if (spot.timeLeft <= 0) {
+        _spot = null;
+        _spotsMissed++;
+      }
+      return;
+    }
+    if (_special != null) return;
+    _spotTimer -= dt;
+    if (_spotTimer > 0) return;
+    _spotTimer = _nextSpotDelay();
+    final kinds = SpotlightKind.values;
+    _spot = Spotlight(
+      kinds[_random.nextInt(kinds.length)],
+      _random.nextDouble() * 1.6 - 0.8,
+      _random.nextDouble() * 1.2 - 0.8,
+      balance.spotlightSeconds,
+    );
+  }
+
+  /// Gold a treasure goblin pays.
+  int get goblinGold => goldForKill(_stage);
+
+  /// The player tapped the spotlight event. Null if there is none.
+  SpotlightResult? tapSpotlight() {
+    final spot = _spot;
+    if (spot == null || _isOver || _idle) return null;
+    _spot = null;
+    _spotsTapped++;
+    switch (spot.kind) {
+      case SpotlightKind.goblin:
+        final gold = goblinGold;
+        _gold += gold;
+        _goldEarned += gold;
+        return SpotlightResult(kind: spot.kind, gold: gold);
+      case SpotlightKind.star:
+        _rallyMeter = 0;
+        _startRally();
+        return SpotlightResult(kind: spot.kind);
+      case SpotlightKind.orb:
+        final roll = _roll(power * 4, forceCrit: true);
+        _onCrit();
+        final hit = _hitMonster(roll.damage);
+        _tapDealt += hit.dealt;
+        if (_monsterHp <= 0 && !_trySplit()) {
+          final kill = _killMonster();
+          return SpotlightResult(
+            kind: spot.kind,
+            damage: hit.landed,
+            killed: true,
+            gold: kill.gold,
+            shopOpened: kill.shopOpened,
+          );
+        }
+        return SpotlightResult(kind: spot.kind, damage: hit.landed);
+    }
+  }
+
+  /// Puts a spotlight event on screen now (tests and screenshot builds).
+  void showSpotlight(SpotlightKind kind) {
+    _spot = Spotlight(kind, 0.5, -0.4, balance.spotlightSeconds);
+  }
+
+  /// Fills the Rally meter to [share] (tests and screenshot builds).
+  void debugSetRally(double share) => _rallyMeter = share.clamp(0.0, 0.999);
 }

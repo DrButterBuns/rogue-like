@@ -14,6 +14,8 @@ import 'helpers.dart';
 /// Every tap deals exactly 10, monsters have 1000 HP, shop after stage 1.
 /// Rerolls are free so [buyCard] can always dig for a card.
 const flat = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   rerollBaseCost: 0,
   rerollCostStep: 0,
@@ -89,6 +91,8 @@ void main() {
 
   test('Brutal Edge: crits deal x2.2', () {
     const alwaysCrit = Balance(
+      tapShare: 1,
+      spotlightEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       baseMonsterHp: 10,
@@ -109,6 +113,8 @@ void main() {
 
   test('Giant Slayer: +15% damage, bosses only', () {
     const bossy = Balance(
+      tapShare: 1,
+      spotlightEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       baseMonsterHp: 10,

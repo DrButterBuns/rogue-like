@@ -105,11 +105,18 @@ class RunOverOverlay extends StatelessWidget {
             ),
           ),
         _Stat('Damage dealt', '${run.totalDamage}'),
-        if (run.companion != null)
-          _Stat('Companion damage', '${run.companionDamage}'),
+        // Where the damage came from (0.25.0): the build, not the taps.
+        for (final part in run.damageSplit)
+          _Stat('  ${part.label}', '${(part.share * 100).round()}%'),
+        _Stat('Rallies', '${run.rallies}'),
+        if (run.spotlightsTapped + run.spotlightsMissed > 0)
+          _Stat(
+            'Spotlights tapped',
+            '${run.spotlightsTapped} / '
+                '${run.spotlightsTapped + run.spotlightsMissed}',
+          ),
         _Stat('Damage taken', '${run.damageTaken}'),
         _Stat('Gold earned', '${run.goldEarned}'),
-        _Stat('Auto attack damage', '${run.autoDamage}'),
         _Stat('Cards played', '${run.cardsPlayed}'),
         _Stat('Upgrades bought', '${run.upgrades.length}'),
         if (run.bonusShards > 0) _Stat('Shard Cache', '+${run.bonusShards}'),
@@ -597,17 +604,26 @@ class _BranchCard extends StatelessWidget {
               Icon(_branchIcon(branch), color: color),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  branch.label,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontFamily: Fonts.display,
-                    shadows: kOutline,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      branch.label,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontFamily: Fonts.display,
+                        shadows: kOutline,
+                      ),
+                    ),
+                    Text(
+                      branch.theme,
+                      style: TextStyle(fontSize: 12, color: color),
+                    ),
+                  ],
                 ),
               ),
               Text(
-                '${branch.theme} · $owned / ${nodes.length}',
+                '$owned / ${nodes.length}',
                 style: TextStyle(fontSize: 12, color: color),
               ),
             ],
@@ -773,15 +789,20 @@ class CompanionsTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _TabIntro('Bring one on each run.'),
+            _TabIntro(
+              game.meta.companionSlots == 1
+                  ? 'Bring one on each run. Skill trees open more slots '
+                        '(up to 3).'
+                  : 'Your party: ${game.meta.party.length} / '
+                        '${game.meta.companionSlots} slots. The first one '
+                        'leads.',
+            ),
             for (final c in CompanionCatalog.all)
               _CompanionTile(
                 companion: c,
                 meta: game.meta,
                 onBuy: () => game.buyCompanion(c),
-                onPick: () => game.selectCompanion(
-                  game.meta.activeCompanion == c ? null : c,
-                ),
+                onPick: () => game.toggleCompanion(c),
               ),
           ],
         ),
@@ -809,7 +830,8 @@ class _CompanionTile extends StatelessWidget {
     final owned = meta.ownsCompanion(c);
     final level = meta.companionLevel(c);
     final cost = meta.companionNextCost(c);
-    final active = meta.activeCompanion == c;
+    final active = meta.inParty(c);
+    final lead = meta.activeCompanion == c;
     final color = companionColor(c.role);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -875,7 +897,7 @@ class _CompanionTile extends StatelessWidget {
                     child: active
                         ? FilledButton.tonal(
                             onPressed: onPick,
-                            child: const Text('Taking along'),
+                            child: Text(lead ? 'Leading' : 'In party'),
                           )
                         : OutlinedButton(
                             onPressed: onPick,
@@ -1111,9 +1133,12 @@ IconData _slotIcon(ArmorSlot s) => switch (s) {
 };
 
 class _RefundNote extends StatelessWidget {
-  const _RefundNote(this.shards);
+  const _RefundNote(this.shards, {this.text});
 
   final int shards;
+
+  /// The note's text (the 0.7 armor refund's when null).
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
@@ -1124,8 +1149,9 @@ class _RefundNote extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        'Upgrades are now armor. You got back $shards Shards for the '
-        'upgrades you had.',
+        text ??
+            'Upgrades are now armor. You got back $shards Shards for the '
+                'upgrades you had.',
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 14),
       ),

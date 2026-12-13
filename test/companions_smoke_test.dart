@@ -35,7 +35,7 @@ void main() {
     await tester.tap(find.text('Unlock ${fox.unlockCost}'));
     await tester.pump();
     expect(find.text('Level 1 / ${fox.maxLevel}'), findsOneWidget);
-    expect(find.text('Taking along'), findsOneWidget);
+    expect(find.text('Leading'), findsOneWidget);
     expect(shardsChip(45 - fox.unlockCost), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();

@@ -6,6 +6,8 @@ import 'package:rogue_like/logic/run.dart';
 
 /// Balance with no randomness: every tap deals exactly 10.
 const fixed = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -55,6 +57,8 @@ void main() {
   test('overkill damage does not carry into the next monster', () {
     final run = Run(
       balance: const Balance(
+        tapShare: 1,
+        spotlightEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 15,
@@ -91,7 +95,10 @@ void main() {
   });
 
   test('random damage stays within the spread, crits double it', () {
-    final run = Run(random: Random(42));
+    final run = Run(
+      balance: const Balance(tapShare: 1, spotlightEvery: 0),
+      random: Random(42),
+    );
     var crits = 0;
     for (var i = 0; i < 2000; i++) {
       final roll = run.rollDamage();

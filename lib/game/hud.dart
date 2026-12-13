@@ -267,9 +267,9 @@ class Hud extends PositionComponent {
     // Attack, crit and auto attack under the gold, so upgrades show.
     _cardsText.render(
       canvas,
-      'ATK ${run.tapDamage.toStringAsFixed(1)}  ·  '
-      'CRIT ${_pct(run.critChance)}%  ·  '
-      'AUTO ${run.autoAttackSeconds.toStringAsFixed(1)}s',
+      'PWR ${run.power.toStringAsFixed(1)}  ·  '
+      'DPS ${run.dps.round()}  ·  '
+      'CRIT ${_pct(run.critChance)}%',
       Vector2(coin.dx - 11, coin.dy + 32),
       anchor: Anchor.centerLeft,
     );
@@ -307,14 +307,48 @@ class Hud extends PositionComponent {
       autoFrac,
       const Color(0xFF80DEEA),
     );
+    _rallyBar(canvas, run, left + barW * 0.45, heroY - 16, barW * 0.55);
     if (run.revivesLeft > 0) {
       _smallText.render(
         canvas,
         'Revive ready',
-        Vector2(w / 2, heroY - 4),
-        anchor: Anchor.bottomCenter,
+        Vector2(left, heroY - 14),
+        anchor: Anchor.bottomLeft,
       );
     }
+  }
+
+  static final _rallyText = TextPaint(
+    style: const TextStyle(
+      fontSize: 13,
+      fontFamily: Fonts.display,
+      color: Color(0xFFFFE082),
+      shadows: _thinOutline,
+    ),
+  );
+
+  /// The Rally meter (0.25.0): taps fill it; a full one makes the whole
+  /// build run faster for a while.
+  void _rallyBar(Canvas canvas, Run run, double x, double y, double width) {
+    final active = run.rallyActive;
+    final frac = active
+        ? run.rallyLeft / max(0.1, run.rallySeconds)
+        : run.rallyMeter;
+    _bar(
+      canvas,
+      Rect.fromLTWH(x, y + 6, width, 8),
+      frac,
+      active ? const Color(0xFFFF7043) : const Color(0xFFFFCA28),
+    );
+    _rallyText.render(
+      canvas,
+      active
+          ? 'RALLY! build x${run.balance.rallyHaste.toStringAsFixed(1)} '
+                'speed'
+          : 'RALLY ${(run.rallyMeter * 100).floor()}%  ·  tap to fill',
+      Vector2(x + width, y + 3),
+      anchor: Anchor.bottomRight,
+    );
   }
 
   static final _overParText = TextPaint(

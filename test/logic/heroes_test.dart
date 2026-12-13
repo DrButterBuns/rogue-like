@@ -11,6 +11,8 @@ import 'package:rogue_like/logic/skills.dart';
 
 /// No spread, crits or auto attacks; monsters hit for 10 every second.
 const plain = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 1000,
@@ -53,16 +55,34 @@ void main() {
   });
 
   group('picking and unlocking', () {
-    test('old saves load as the Knight with every node kept', () {
+    test('saves from 0.25 on load as the Knight with every node kept', () {
+      final old = {
+        'shards': 5,
+        'bestStage': 12,
+        'skills': ['sharp_edge', 'tough_skin'],
+        'engines': 1,
+      };
+      final meta = MetaProgress.fromJson(old);
+      expect(meta.hero, HeroCatalog.knight);
+      expect(meta.skillsOf(), [SkillCatalog.sharpEdge, SkillCatalog.toughSkin]);
+      expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
+    });
+
+    test('older saves get every skill node refunded once (0.25.0)', () {
       final old = {
         'shards': 5,
         'bestStage': 12,
         'skills': ['sharp_edge', 'tough_skin'],
       };
       final meta = MetaProgress.fromJson(old);
-      expect(meta.hero, HeroCatalog.knight);
-      expect(meta.skillsOf(), [SkillCatalog.sharpEdge, SkillCatalog.toughSkin]);
-      expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
+      final refund = SkillCatalog.sharpEdge.cost + SkillCatalog.toughSkin.cost;
+      expect(meta.skills, isEmpty);
+      expect(meta.shards, 5 + refund);
+      expect(meta.engineRefund, refund);
+      // Saved again, it is never refunded twice.
+      final again = MetaProgress.fromJson(meta.toJson());
+      expect(again.shards, 5 + refund);
+      expect(again.engineRefund, 0);
     });
 
     test('heroes unlock by best stage; picks are saved', () {
@@ -86,8 +106,9 @@ void main() {
       expect(meta.buySkill(SkillCatalog.heavyHands), isTrue);
       expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
       meta.selectHero(HeroCatalog.berserker);
-      // Heavy Hands +12% and the Berserker's own +20%.
-      expect(meta.skillBonuses.damageBonus, closeTo(0.32, 1e-9));
+      // Heavy Hands +12% (the Berserker's own bonus is Rally and Rage).
+      expect(meta.skillBonuses.damageBonus, closeTo(0.12, 1e-9));
+      expect(meta.skillBonuses.engine.rallyFill, closeTo(0.5, 1e-9));
       expect(meta.respecSkills(), SkillCatalog.heavyHands.cost);
       expect(meta.skills, [SkillCatalog.sharpEdge]);
       final saved = MetaProgress.fromJson(meta.toJson());
@@ -124,10 +145,11 @@ void main() {
     });
 
     test('hero stats: Ranger frail, Berserker hits and gets hit harder', () {
-      expect(runAs(HeroCatalog.ranger).playerMaxHp, 85);
+      expect(runAs(HeroCatalog.ranger).playerMaxHp, 90);
       final b = runAs(HeroCatalog.berserker);
       expect(b.playerMaxHp, 120);
-      expect(b.tapDamage, closeTo(12, 1e-9));
+      expect(b.power, closeTo(10, 1e-9));
+      expect(b.tapDamage, closeTo(15, 1e-9));
       expect(b.monsterDamage, 12);
     });
 
@@ -155,8 +177,9 @@ void main() {
       run.tick(3.01);
       final hurt = run.hp;
       run.readyCard();
+      final before = run.tapDamage;
       run.playCard(0);
-      expect(run.tap().damage, 24);
+      expect(run.tap().damage, closeTo(before * 2, 1));
       expect(run.hp, greaterThan(hurt));
     });
 
@@ -164,7 +187,7 @@ void main() {
       final alone = runAs(HeroCatalog.beastcaller)..readyCard();
       expect(
         alone.playCard(0)!.damage,
-        closeTo(alone.tapDamage * DeckCatalog.wildCall.spiritBite, 1),
+        closeTo(alone.power * DeckCatalog.wildCall.spiritBite, 1),
       );
       final meta = MetaProgress(bestStage: 99, hero: HeroCatalog.beastcaller);
       final run = Run(

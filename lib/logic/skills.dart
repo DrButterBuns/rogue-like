@@ -9,25 +9,27 @@
 /// Plain Dart. [MetaProgress] keeps which nodes are owned.
 library;
 
+import 'engines.dart';
+
 enum SkillBranch {
   // The Knight's tree (the original one, so old saves keep their nodes).
-  striker('Striker', 'Damage', 'knight'),
+  striker('Striker', 'Power', 'knight'),
   survivor('Survivor', 'Survival', 'knight'),
-  merchant('Merchant', 'Greed', 'knight'),
-  beastmaster('Beastmaster', 'Companions', 'knight'),
-  tactician('Tactician', 'Auto attacks', 'knight'),
-  wanderer('Wanderer', 'Rest stops', 'knight'),
+  merchant('Merchant', 'Hoard: gold', 'knight'),
+  beastmaster('Beastmaster', 'Pack: companions', 'knight'),
+  tactician('Tactician', 'Blades: auto attacks', 'knight'),
+  wanderer('Wanderer', 'Deck: cards and rests', 'knight'),
 
   // 0.20.0: one focused tree per new hero (lib/logic/heroes.dart).
   marksman('Marksman', 'Crits', 'ranger'),
   trapper('Trapper', 'Control', 'ranger'),
-  windrunner('Windrunner', 'Auto attacks', 'ranger'),
-  fury('Fury', 'Tap damage', 'berserker'),
+  windrunner('Windrunner', 'Blades: auto attacks', 'ranger'),
+  fury('Fury', 'Rally and rage', 'berserker'),
   bloodthirst('Bloodthirst', 'Healing', 'berserker'),
-  juggernaut('Juggernaut', 'Toughness', 'berserker'),
-  pack('Pack', 'Companion power', 'beastcaller'),
-  wilds('Wilds', 'Companion speed', 'beastcaller'),
-  spirit('Spirit', 'Cards', 'beastcaller');
+  juggernaut('Juggernaut', 'Toughness and cards', 'berserker'),
+  pack('Pack', 'Pack: companion power', 'beastcaller'),
+  wilds('Wilds', 'Pack: companion speed', 'beastcaller'),
+  spirit('Spirit', 'Deck: cards', 'beastcaller');
 
   const SkillBranch(this.label, this.theme, this.heroId);
   final String label;
@@ -86,6 +88,7 @@ class SkillNode {
     this.lowHpDamage = 0,
     this.attackSlow = 0,
     this.bossDamageBonus = 0,
+    this.engine = EngineBonus.none,
   });
 
   final String id;
@@ -196,6 +199,9 @@ class SkillNode {
   /// +0.25 means 25% more damage to bosses.
   final double bossDamageBonus;
 
+  /// Engine and Rally stats (0.25.0).
+  final EngineBonus engine;
+
   /// The hero this node belongs to.
   String get heroId => branch.heroId;
 
@@ -214,7 +220,7 @@ class SkillCatalog {
   static const sharpEdge = SkillNode(
     id: 'sharp_edge',
     name: 'Sharp Edge',
-    description: '+10% tap damage, and auto attacks 15% faster.',
+    description: '+10% damage, and auto attacks 15% faster.',
     branch: SkillBranch.striker,
     tier: 1,
     damageBonus: 0.10,
@@ -240,7 +246,7 @@ class SkillCatalog {
     id: 'overkill',
     name: 'Overkill',
     description:
-        'Extra damage from a killing tap carries into the next '
+        'Extra damage from a killing hit carries into the next '
         'monster.',
     branch: SkillBranch.striker,
     tier: 4,
@@ -285,35 +291,39 @@ class SkillCatalog {
   static const nestEgg = SkillNode(
     id: 'nest_egg',
     name: 'Nest Egg',
-    description: 'Start every run with 30 gold.',
+    description: 'Coin Barrage: every 2s throw coins that hit harder the more gold you carry. Start runs with 30 gold.',
     branch: SkillBranch.merchant,
     tier: 1,
     startingGold: 30,
+    engine: EngineBonus(coinBarrage: 0.4),
   );
   static const haggler = SkillNode(
     id: 'haggler',
     name: 'Haggler',
-    description: 'Shop upgrades cost 15% less.',
+    description: 'Shop upgrades cost 15% less. Coin Barrage +20%.',
     branch: SkillBranch.merchant,
     tier: 2,
     cardDiscount: 0.15,
+    engine: EngineBonus(coinBarrage: 0.2),
   );
   static const freeReroll = SkillNode(
     id: 'free_reroll',
     name: 'Friendly Face',
-    description: 'The first reroll at every shop is free.',
+    description: 'The first reroll at every shop is free. Coin Barrage +30%.',
     branch: SkillBranch.merchant,
     tier: 3,
     freeRerolls: 1,
+    engine: EngineBonus(coinBarrage: 0.3),
   );
   static const fortune = SkillNode(
     id: 'fortune',
     name: 'Fortune',
-    description: 'Shops sell an extra upgrade, and runs pay 20% more Shards.',
+    description: 'Shops sell an extra upgrade, and runs pay 20% more Shards. Coin Barrage +30%.',
     branch: SkillBranch.merchant,
     tier: 4,
     extraShopOffers: 1,
     shardBonus: 0.20,
+    engine: EngineBonus(coinBarrage: 0.3),
   );
 
   // Beastmaster: companions.
@@ -336,10 +346,12 @@ class SkillCatalog {
   static const beastLure = SkillNode(
     id: 'beast_lure',
     name: 'Beast Lure',
-    description: 'Bosses are twice as likely to free a companion.',
+    description:
+        'Bosses are twice as likely to free a companion. +1 companion slot.',
     branch: SkillBranch.beastmaster,
     tier: 3,
     companionFindBonus: 1.0,
+    engine: EngineBonus(companionSlots: 1),
   );
   static const alphaBond = SkillNode(
     id: 'alpha_bond',
@@ -363,7 +375,7 @@ class SkillCatalog {
     id: 'warlord',
     name: 'Warlord',
     description:
-        '+30% tap damage, and the first hit on every monster '
+        '+30% damage, and the first hit on every monster '
         'deals triple damage.',
     branch: SkillBranch.striker,
     tier: 6,
@@ -389,19 +401,21 @@ class SkillCatalog {
   static const deepPockets = SkillNode(
     id: 'deep_pockets_skill',
     name: 'Deep Pockets',
-    description: 'Savings pay double at every shop.',
+    description: 'Savings pay double at every shop. Coin Barrage +40%.',
     branch: SkillBranch.merchant,
     tier: 5,
     savingsBoost: 1,
+    engine: EngineBonus(coinBarrage: 0.4),
   );
   static const tycoon = SkillNode(
     id: 'tycoon',
     name: 'Tycoon',
-    description: 'Bosses pay double gold, and shops sell an extra upgrade.',
+    description: 'Bosses pay double gold, shops sell an extra upgrade. Coin Barrage +60%.',
     branch: SkillBranch.merchant,
     tier: 6,
     bossGoldBonus: 1.0,
     extraBasicOffers: 1,
+    engine: EngineBonus(coinBarrage: 0.6),
   );
   static const packLeader = SkillNode(
     id: 'pack_leader',
@@ -427,10 +441,11 @@ class SkillCatalog {
   static const rhythm = SkillNode(
     id: 'rhythm',
     name: 'Rhythm',
-    description: 'Auto attacks come 10% faster.',
+    description: 'Auto attacks 10% faster. Momentum: each auto hit on a monster is 3% faster.',
     branch: SkillBranch.tactician,
     tier: 1,
     autoAttackSpeed: 0.10,
+    engine: EngineBonus(momentum: 0.03),
   );
   static const followThrough = SkillNode(
     id: 'follow_through',
@@ -451,11 +466,12 @@ class SkillCatalog {
   static const drills = SkillNode(
     id: 'drills',
     name: 'Drills',
-    description: '+4% crit chance, and auto attacks come 15% faster.',
+    description: '+4% crit chance, auto attacks 15% faster, Momentum +1%.',
     branch: SkillBranch.tactician,
     tier: 4,
     critChanceBonus: 0.04,
     autoAttackSpeed: 0.15,
+    engine: EngineBonus(momentum: 0.01),
   );
   static const whirlwind = SkillNode(
     id: 'whirlwind',
@@ -468,29 +484,33 @@ class SkillCatalog {
   static const bladeStorm = SkillNode(
     id: 'blade_storm',
     name: 'Blade Storm',
-    description: 'Auto attacks come 25% faster and hit 50% harder.',
+    description:
+        'Auto attacks come 25% faster and hit 50% harder. Momentum +2%.',
     branch: SkillBranch.tactician,
     tier: 6,
     autoAttackSpeed: 0.25,
     autoDamageBonus: 0.5,
+    engine: EngineBonus(momentum: 0.02),
   );
 
   // Wanderer: rest stops and the road.
   static const campfire = SkillNode(
     id: 'campfire',
     name: 'Campfire',
-    description: 'Rest stops heal 25% of max HP.',
+    description: 'Rest stops heal 25% of max HP. Card timer 10% faster.',
     branch: SkillBranch.wanderer,
     tier: 1,
     restHeal: 0.25,
+    engine: EngineBonus(cardSpeed: 0.10),
   );
   static const scavenger = SkillNode(
     id: 'scavenger',
     name: 'Scavenger',
-    description: 'Find 20 gold at every rest stop.',
+    description: 'Find 20 gold at every rest stop. Card timer 10% faster.',
     branch: SkillBranch.wanderer,
     tier: 2,
     restGold: 20,
+    engine: EngineBonus(cardSpeed: 0.10),
   );
   static const wellTraveled = SkillNode(
     id: 'well_traveled',
@@ -504,30 +524,35 @@ class SkillCatalog {
   static const treasureSense = SkillNode(
     id: 'treasure_sense',
     name: 'Treasure Sense',
-    description: 'Every rest stop gives two surprises instead of one.',
+    description:
+        'Every rest stop gives two surprises. 10% chance a card plays twice.',
     branch: SkillBranch.wanderer,
     tier: 4,
     extraSurprises: 1,
+    engine: EngineBonus(cardEcho: 0.10),
   );
   static const roadHardened = SkillNode(
     id: 'road_hardened',
     name: 'Road Hardened',
-    description: 'Take 5% less damage, and rest stops heal 25% more.',
+    description:
+        'Take 5% less damage, rest stops heal 25% more. Card timer 15% faster.',
     branch: SkillBranch.wanderer,
     tier: 5,
     damageReduction: 0.05,
     restHeal: 0.25,
+    engine: EngineBonus(cardSpeed: 0.15),
   );
   static const pilgrimage = SkillNode(
     id: 'pilgrimage',
     name: 'Pilgrimage',
     description:
-        'Runs pay 30% more Shards, and rest stops give a third '
-        'surprise.',
+        'Runs pay 30% more Shards, a third rest surprise. Card '
+        'timer 20% faster, 10% card echo.',
     branch: SkillBranch.wanderer,
     tier: 6,
     shardBonus: 0.30,
     extraSurprises: 1,
+    engine: EngineBonus(cardSpeed: 0.20, cardEcho: 0.10),
   );
 
   // ---- Ranger (0.20.0) ----
@@ -577,7 +602,7 @@ class SkillCatalog {
   static const deadeye = SkillNode(
     id: 'deadeye',
     name: 'Deadeye',
-    description: '+20% tap damage. First hit on each monster deals 5x.',
+    description: '+20% damage. First hit on each monster deals 5x.',
     branch: SkillBranch.marksman,
     tier: 6,
     damageBonus: 0.20,
@@ -640,10 +665,11 @@ class SkillCatalog {
   static const quickDraw = SkillNode(
     id: 'quick_draw',
     name: 'Quick Draw',
-    description: 'Auto attacks 15% faster.',
+    description: 'Auto attacks 15% faster. Momentum +2% per hit.',
     branch: SkillBranch.windrunner,
     tier: 1,
     autoAttackSpeed: 0.15,
+    engine: EngineBonus(momentum: 0.02),
   );
   static const broadheads = SkillNode(
     id: 'broadheads',
@@ -664,10 +690,11 @@ class SkillCatalog {
   static const doubleNock = SkillNode(
     id: 'double_nock',
     name: 'Double Nock',
-    description: 'Auto attacks hit one more time.',
+    description: 'Auto attacks hit one more time. Momentum +1%.',
     branch: SkillBranch.windrunner,
     tier: 4,
     autoAttackHits: 1,
+    engine: EngineBonus(momentum: 0.01),
   );
   static const tailwind = SkillNode(
     id: 'tailwind',
@@ -681,11 +708,12 @@ class SkillCatalog {
   static const arrowStorm = SkillNode(
     id: 'arrow_storm',
     name: 'Arrow Storm',
-    description: 'Auto attacks hit one more time and 50% harder.',
+    description: 'Auto attacks hit one more time and 50% harder. Momentum +2%.',
     branch: SkillBranch.windrunner,
     tier: 6,
     autoAttackHits: 1,
     autoDamageBonus: 0.5,
+    engine: EngineBonus(momentum: 0.02),
   );
 
   // ---- Berserker (0.20.0) ----
@@ -694,15 +722,16 @@ class SkillCatalog {
   static const heavyHands = SkillNode(
     id: 'heavy_hands',
     name: 'Heavy Hands',
-    description: '+12% tap damage.',
+    description: '+12% damage. Taps hit 25% harder.',
     branch: SkillBranch.fury,
     tier: 1,
     damageBonus: 0.12,
+    engine: EngineBonus(tapBonus: 0.25),
   );
   static const bloodied = SkillNode(
     id: 'bloodied',
     name: 'Bloodied',
-    description: 'Under half HP, +30% tap damage.',
+    description: 'Under half HP, +30% damage.',
     branch: SkillBranch.fury,
     tier: 2,
     lowHpDamage: 0.30,
@@ -718,28 +747,33 @@ class SkillCatalog {
   static const carnage = SkillNode(
     id: 'carnage',
     name: 'Carnage',
-    description: 'Extra damage from a kill carries to the next monster.',
+    description:
+        'Extra damage from a kill carries over. Rally fills 25% faster.',
     branch: SkillBranch.fury,
     tier: 4,
     overkill: true,
+    engine: EngineBonus(rallyFill: 0.25),
   );
   static const seeingRed = SkillNode(
     id: 'seeing_red',
     name: 'Seeing Red',
-    description: 'Under half HP, +40% more tap damage. Crits +0.5x.',
+    description:
+        'Under half HP, +40% more damage. Crits +0.5x. Rage +2% per hit.',
     branch: SkillBranch.fury,
     tier: 5,
     lowHpDamage: 0.40,
     critMultiplierBonus: 0.5,
+    engine: EngineBonus(rage: 0.02),
   );
   static const warcry = SkillNode(
     id: 'warcry',
     name: 'Warcry',
-    description: '+35% tap damage. First hit on each monster deals triple.',
+    description: '+35% damage, first hit deals triple. Rally lasts 3s longer.',
     branch: SkillBranch.fury,
     tier: 6,
     damageBonus: 0.35,
     firstHitBonus: 2.0,
+    engine: EngineBonus(rallySeconds: 3),
   );
 
   // Bloodthirst: heal by killing.
@@ -797,10 +831,11 @@ class SkillCatalog {
   static const brawler = SkillNode(
     id: 'brawler',
     name: 'Brawler',
-    description: 'All cards 15% stronger.',
+    description: 'All cards 15% stronger. Card timer 10% faster.',
     branch: SkillBranch.juggernaut,
     tier: 1,
     allCardPower: 0.15,
+    engine: EngineBonus(cardSpeed: 0.10),
   );
   static const hideArmor = SkillNode(
     id: 'hide_armor',
@@ -821,10 +856,11 @@ class SkillCatalog {
   static const rageBuilds = SkillNode(
     id: 'rage_builds',
     name: 'Rage Builds',
-    description: 'All cards 20% stronger.',
+    description: 'All cards 20% stronger. Card timer 15% faster.',
     branch: SkillBranch.juggernaut,
     tier: 4,
     allCardPower: 0.20,
+    engine: EngineBonus(cardSpeed: 0.15),
   );
   static const ironHide = SkillNode(
     id: 'iron_hide',
@@ -837,12 +873,13 @@ class SkillCatalog {
   static const titan = SkillNode(
     id: 'titan',
     name: 'Titan',
-    description: '+25% max HP and boss damage. All cards 25% stronger.',
+    description: '+25% max HP, boss damage, card power. Cards 15% faster.',
     branch: SkillBranch.juggernaut,
     tier: 6,
     maxHpBonus: 0.25,
     bossDamageBonus: 0.25,
     allCardPower: 0.25,
+    engine: EngineBonus(cardSpeed: 0.15),
   );
 
   // ---- Beastcaller (0.20.0) ----
@@ -867,10 +904,12 @@ class SkillCatalog {
   static const callOfHome = SkillNode(
     id: 'call_of_home',
     name: 'Call of Home',
-    description: 'Bosses twice as likely to free a companion.',
+    description:
+        'Bosses twice as likely to free a companion. +1 companion slot.',
     branch: SkillBranch.pack,
     tier: 3,
     companionFindBonus: 1.0,
+    engine: EngineBonus(companionSlots: 1),
   );
   static const alphaCall = SkillNode(
     id: 'alpha_call',
@@ -891,11 +930,13 @@ class SkillCatalog {
   static const primalPack = SkillNode(
     id: 'primal_pack',
     name: 'Primal Pack',
-    description: 'Companion effects 40% stronger, 2 more levels.',
+    description:
+        'Companion effects 40% stronger, 2 more levels. +1 companion slot.',
     branch: SkillBranch.pack,
     tier: 6,
     companionPower: 0.40,
     companionBonusLevels: 2,
+    engine: EngineBonus(companionSlots: 1),
   );
 
   // Wilds: a faster companion and a sturdier hero.
@@ -942,7 +983,7 @@ class SkillCatalog {
   static const wildSurge = SkillNode(
     id: 'wild_surge',
     name: 'Wild Surge',
-    description: 'Companion acts 30% more often. +15% tap damage.',
+    description: 'Companion acts 30% more often. +15% damage.',
     branch: SkillBranch.wilds,
     tier: 6,
     companionSpeed: 0.30,
@@ -953,10 +994,11 @@ class SkillCatalog {
   static const spiritCall = SkillNode(
     id: 'spirit_call',
     name: 'Spirit Call',
-    description: 'All cards 15% stronger.',
+    description: 'All cards 15% stronger. Card timer 10% faster.',
     branch: SkillBranch.spirit,
     tier: 1,
     allCardPower: 0.15,
+    engine: EngineBonus(cardSpeed: 0.10),
   );
   static const totem = SkillNode(
     id: 'totem',
@@ -969,7 +1011,7 @@ class SkillCatalog {
   static const kindredStrikes = SkillNode(
     id: 'kindred_strikes',
     name: 'Kindred Strikes',
-    description: '+15% tap damage, +5% crit chance.',
+    description: '+15% damage, +5% crit chance.',
     branch: SkillBranch.spirit,
     tier: 3,
     damageBonus: 0.15,
@@ -986,19 +1028,21 @@ class SkillCatalog {
   static const moonHowl = SkillNode(
     id: 'moon_howl',
     name: 'Moon Howl',
-    description: 'All cards 25% stronger.',
+    description: 'All cards 25% stronger. 10% chance a card plays twice.',
     branch: SkillBranch.spirit,
     tier: 5,
     allCardPower: 0.25,
+    engine: EngineBonus(cardEcho: 0.10),
   );
   static const greatSpirit = SkillNode(
     id: 'great_spirit',
     name: 'Great Spirit',
-    description: '+25% tap damage. Once per run, get back up at 50% HP.',
+    description: '+25% damage. Card timer 20% faster. Once per run, get back up at 50% HP.',
     branch: SkillBranch.spirit,
     tier: 6,
     damageBonus: 0.25,
     revives: 1,
+    engine: EngineBonus(cardSpeed: 0.20),
   );
 
   static const ranger = [
@@ -1176,6 +1220,7 @@ class SkillBonuses {
     this.lowHpDamage = 0,
     this.attackSlow = 0,
     this.bossDamageBonus = 0,
+    this.engine = EngineBonus.none,
   });
 
   static const none = SkillBonuses();
@@ -1224,6 +1269,7 @@ class SkillBonuses {
         lowHpDamage: b.lowHpDamage + n.lowHpDamage,
         attackSlow: b.attackSlow + n.attackSlow,
         bossDamageBonus: b.bossDamageBonus + n.bossDamageBonus,
+        engine: b.engine + n.engine,
       );
     }
     return b;
@@ -1263,4 +1309,7 @@ class SkillBonuses {
   final double lowHpDamage;
   final double attackSlow;
   final double bossDamageBonus;
+
+  /// Engine and Rally stats, all nodes added up.
+  final EngineBonus engine;
 }

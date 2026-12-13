@@ -8,6 +8,8 @@ import 'package:rogue_like/logic/run.dart';
 /// Plain numbers: 10 damage a tap, no crits or spread, no auto attack,
 /// 100 HP monsters hitting for 10 every 3 s, no shops or rest stops.
 const plain = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   shopEvery: 0,
@@ -72,7 +74,11 @@ void main() {
 
     test('enemyTraits off: the plain monster everywhere', () {
       final run = Run(
-        balance: const Balance(enemyTraits: false),
+        balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
+          enemyTraits: false,
+        ),
         firstStage: 20,
       );
       expect(run.enemy, EnemyCatalog.pebbleGrub);
@@ -229,6 +235,19 @@ void main() {
       run.tick(EnemyTuning.breathSeconds);
       final burn = (run.monsterDamage * EnemyTuning.breathMultiplier).round();
       expect(run.hp, run.playerMaxHp - burn);
+    });
+
+    test('Ember Breath: enough damage from any source breaks it', () {
+      final run = runWith(EnemyCatalog.emberWyrm);
+      run.tick(EnemyTuning.firstSpecialSeconds + 0.01);
+      expect(run.weakSpotOpen, isTrue);
+      // Taps on the body count as damage too (tapShare 1 here).
+      for (var i = 0; i < EnemyTuning.breathPower; i++) {
+        run.tap();
+      }
+      expect(run.special, isNull);
+      run.tick(EnemyTuning.breathSeconds);
+      expect(run.hp, run.playerMaxHp);
     });
 
     test('Brood Shield soaks damage and heals the boss if it holds', () {

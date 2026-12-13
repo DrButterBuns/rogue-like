@@ -11,6 +11,7 @@
 library;
 
 import 'deck.dart';
+import 'engines.dart';
 import 'skills.dart';
 
 class HeroDef {
@@ -71,7 +72,10 @@ class HeroCatalog {
     id: 'knight',
     name: 'Knight',
     title: 'Sturdy all-rounder',
-    perks: ['Biggest skill tree: 6 branches.'],
+    perks: [
+      'Biggest skill tree: 6 branches.',
+      'Can lean into any engine: Blades, Pack, Hoard or Deck.',
+    ],
     innate: null,
     signature: DeckCatalog.shieldBash,
     color: 0xFF90CAF9,
@@ -81,7 +85,11 @@ class HeroCatalog {
     id: 'ranger',
     name: 'Ranger',
     title: 'Auto attack expert',
-    perks: ['Auto attacks 30% faster and 25% harder.', '15% less max HP.'],
+    perks: [
+      'Blades: auto attacks 30% faster and 40% harder.',
+      'Momentum: each auto hit on a monster is 3% faster.',
+      '10% less max HP.',
+    ],
     innate: SkillNode(
       id: 'ranger_innate',
       name: 'Ranger',
@@ -89,8 +97,9 @@ class HeroCatalog {
       branch: SkillBranch.marksman,
       tier: 0,
       autoAttackSpeed: 0.30,
-      autoDamageBonus: 0.25,
-      maxHpBonus: -0.15,
+      autoDamageBonus: 0.40,
+      maxHpBonus: -0.10,
+      engine: EngineBonus(momentum: 0.03),
     ),
     signature: DeckCatalog.volley,
     color: 0xFF9CCC65,
@@ -101,17 +110,21 @@ class HeroCatalog {
   static const berserker = HeroDef(
     id: 'berserker',
     name: 'Berserker',
-    title: 'Big hits, big risks',
-    perks: ['+20% tap damage and +20% max HP.', 'Takes 20% more damage.'],
+    title: 'Taps and rage',
+    perks: [
+      'Rally fills 50% faster, and taps hit 50% harder.',
+      'Rage: +4% damage for every hit taken from a monster.',
+      '+20% max HP, but takes 20% more damage.',
+    ],
     innate: SkillNode(
       id: 'berserker_innate',
       name: 'Berserker',
       description: '',
       branch: SkillBranch.fury,
       tier: 0,
-      damageBonus: 0.20,
       maxHpBonus: 0.20,
       damageReduction: -0.20,
+      engine: EngineBonus(rallyFill: 0.5, tapBonus: 0.5, rage: 0.04),
     ),
     signature: DeckCatalog.rampage,
     color: 0xFFE53935,
@@ -123,7 +136,10 @@ class HeroCatalog {
     id: 'beastcaller',
     name: 'Beastcaller',
     title: 'Fights with companions',
-    perks: ['Companion 30% stronger and 20% faster.', '10% less tap damage.'],
+    perks: [
+      'Pack: companions 30% stronger and 20% faster.',
+      'Taps 30% weaker.',
+    ],
     innate: SkillNode(
       id: 'beastcaller_innate',
       name: 'Beastcaller',
@@ -132,7 +148,7 @@ class HeroCatalog {
       tier: 0,
       companionPower: 0.30,
       companionSpeed: 0.20,
-      damageBonus: -0.10,
+      engine: EngineBonus(tapBonus: -0.3),
     ),
     signature: DeckCatalog.wildCall,
     color: 0xFF4DB6AC,

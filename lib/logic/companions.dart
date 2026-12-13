@@ -68,7 +68,7 @@ class CompanionDef {
   /// Seconds between the companion's actions (attack or heal). 0 = passive.
   final double actionSeconds;
 
-  /// Each attack deals this share of the hero's average tap damage.
+  /// Each attack deals this share of the hero's Power.
   final double attackShare;
   final double attackSharePerLevel;
 
@@ -167,7 +167,7 @@ class ActiveCompanion {
 String _pct(double v) => '${(v * 100).round()}%';
 
 class CompanionCatalog {
-  /// Vault: Ember Fox, "deals a % of your tap damage every second".
+  /// Vault: Ember Fox, "deals a % of your Power every second".
   static final CompanionDef emberFox = CompanionDef(
     id: 'ember_fox',
     name: 'Ember Fox',
@@ -179,7 +179,7 @@ class CompanionCatalog {
     attackSharePerLevel: 0.1,
     describe: (l) {
       final s = emberFox.statsAt(l);
-      return 'Bites for ${_pct(s.attackShare)} of your tap damage every second';
+      return 'Bites for ${_pct(s.attackShare)} of your Power every second';
     },
   );
 
@@ -211,10 +211,15 @@ class CompanionCatalog {
     critChancePerLevel: 0.01,
     critMultiplier: 0.25,
     critMultiplierPerLevel: 0.05,
+    // 0.25.0: it swoops too, so a Pack of three can be all damage.
+    actionSeconds: 3,
+    attackShare: 0.6,
+    attackSharePerLevel: 0.12,
     describe: (l) {
       final s = shadowOwl.statsAt(l);
       return '+${_pct(s.critChance)} crit chance, '
-          '+${s.critMultiplier.toStringAsFixed(2)}x crit damage';
+          '+${s.critMultiplier.toStringAsFixed(2)}x crit damage. Swoops '
+          'for ${_pct(s.attackShare)} of your Power every 3 seconds';
     },
   );
 
@@ -226,8 +231,32 @@ class CompanionCatalog {
     unlockCost: 20,
     goldBonus: 0.2,
     goldBonusPerLevel: 0.05,
-    describe: (l) =>
-        '+${_pct(goldMagpie.statsAt(l).goldBonus)} gold from kills',
+    // 0.25.0: it pecks too.
+    actionSeconds: 2,
+    attackShare: 0.3,
+    attackSharePerLevel: 0.06,
+    describe: (l) {
+      final s = goldMagpie.statsAt(l);
+      return '+${_pct(s.goldBonus)} gold from kills. Pecks for '
+          '${_pct(s.attackShare)} of your Power every 2 seconds';
+    },
+  );
+
+  /// 0.25.0: a second attacker, so the Pack engine has a choice.
+  static final CompanionDef thunderPup = CompanionDef(
+    id: 'thunder_pup',
+    name: 'Thunder Pup',
+    role: CompanionRole.attacker,
+    flavor: 'A fuzzy pup that crackles when it is excited. Always.',
+    unlockCost: 45,
+    actionSeconds: 2,
+    attackShare: 0.8,
+    attackSharePerLevel: 0.2,
+    describe: (l) {
+      final s = thunderPup.statsAt(l);
+      return 'Zaps for ${_pct(s.attackShare)} of your Power every 2 '
+          'seconds';
+    },
   );
 
   static final all = <CompanionDef>[
@@ -235,6 +264,7 @@ class CompanionCatalog {
     mossSprite,
     shadowOwl,
     goldMagpie,
+    thunderPup,
   ];
 
   static CompanionDef? byId(String? id) {
@@ -252,13 +282,17 @@ class CompanionAction {
     this.killed = false,
     this.gold = 0,
     this.shopOpened = false,
+    this.slot = 0,
   }) : isHeal = false;
 
-  const CompanionAction.heal(this.amount)
+  const CompanionAction.heal(this.amount, {this.slot = 0})
     : isHeal = true,
       killed = false,
       gold = 0,
       shopOpened = false;
+
+  /// Which companion of the party acted (0 = the lead).
+  final int slot;
 
   final bool isHeal;
 

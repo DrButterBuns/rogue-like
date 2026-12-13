@@ -32,9 +32,14 @@ void main() {
 
     // Stand still until the monster wins (100 HP, 6 damage every 3s). The
     // hero's auto attack clears a few stages on its own first.
-    for (var i = 0; i < 60 && !game.run!.isOver; i++) {
+    for (var i = 0; i < 300 && !game.run!.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));
       await pressNextStage(tester);
+      // The build can carry the hero to a rest stop: skip the shop.
+      if (game.run!.inShop) {
+        game.leaveShop();
+        await tester.pump();
+      }
     }
     expect(game.run!.isOver, isTrue);
     expect(find.text('Run over'), findsOneWidget);

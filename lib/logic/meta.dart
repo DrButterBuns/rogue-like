@@ -13,6 +13,7 @@ import 'companions.dart';
 import 'deck.dart';
 import 'heroes.dart';
 import 'items.dart';
+import 'engines.dart';
 import 'skills.dart';
 
 /// Shards paid out when a run ends.
@@ -94,6 +95,9 @@ class MetaProgress {
     Iterable<ArmorDef> equipped = const [],
     Map<String, int>? companionLevels,
     String? activeCompanion,
+    Iterable<String> party = const [],
+    this.autoPlayCards = false,
+    this.engineRefund = 0,
     Iterable<SkillNode> skills = const [],
     this.upgradeRefund = 0,
     Map<int, int>? challengeStars,
@@ -114,6 +118,10 @@ class MetaProgress {
       equip(a);
     }
     selectCompanion(CompanionCatalog.byId(activeCompanion));
+    for (final id in party) {
+      final c = CompanionCatalog.byId(id);
+      if (c != null && !_party.contains(c) && ownsCompanion(c)) _party.add(c);
+    }
     for (final c in deck ?? DeckCatalog.starterDeck) {
       addToDeck(c);
     }
@@ -142,7 +150,17 @@ class MetaProgress {
       });
     }
     final active = json['activeCompanion'];
-    final rawSkills = json['skills'];
+    final rawParty = json['party'];
+    var rawSkills = json['skills'];
+    // 0.25.0 (build engines): the skill trees changed, so every node
+    // bought before is refunded once in full.
+    var engineRefund = 0;
+    if (json['engines'] != 1 && rawSkills is List) {
+      for (final id in rawSkills) {
+        engineRefund += SkillCatalog.byId('$id')?.cost ?? 0;
+      }
+      rawSkills = const [];
+    }
     final challengeStars = <int, int>{};
     final rawChallenges = json['challenges'];
     if (rawChallenges is Map) {
@@ -184,7 +202,13 @@ class MetaProgress {
       ];
     }
     return MetaProgress(
-      shards: max(0, intOf('shards')) + refund,
+      shards: max(0, intOf('shards')) + refund + engineRefund,
+      engineRefund: engineRefund,
+      autoPlayCards: json['autoPlayCards'] == true,
+      party: [
+        if (rawParty is List)
+          for (final id in rawParty) '$id',
+      ],
       bestStage: max(0, intOf('bestStage')),
       runs: max(0, intOf('runs')),
       armor: armorList('armor'),
@@ -304,6 +328,13 @@ class MetaProgress {
   /// Shards given back for old upgrades when this was loaded (0 if the save
   /// had none). Not saved: the next save has no upgrades left.
   final int upgradeRefund;
+
+  /// Shards given back this launch because the skill trees changed in
+  /// 0.25.0 (0 otherwise). Shown once on the home screen.
+  final int engineRefund;
+
+  /// True: deck cards play themselves in runs (the player's setting).
+  bool autoPlayCards;
 
   /// Armor owned.
   final Set<ArmorDef> _armor;
@@ -438,10 +469,40 @@ class MetaProgress {
 
   /// Owned companions and their levels (missing = locked).
   final Map<String, int> _companionLevels;
-  CompanionDef? _active;
 
-  /// The companion picked for the next run, or null for none.
-  CompanionDef? get activeCompanion => _active;
+  /// The companions picked for the next run, lead first (Pack engine,
+  /// 0.25.0). Only the first [companionSlots] fight.
+  final List<CompanionDef> _party = [];
+
+  /// The lead companion picked for the next run, or null for none.
+  CompanionDef? get activeCompanion => _party.firstOrNull;
+
+  /// Companions that can fight at once for the picked hero: 1, plus
+  /// slots from the skill tree, at most [EngineRules.maxCompanions].
+  int get companionSlots =>
+      min(EngineRules.maxCompanions, 1 + skillBonuses.engine.companionSlots);
+
+  /// The picked companions that fight next run (lead first).
+  List<CompanionDef> get party => _party.take(companionSlots).toList();
+
+  /// True if [c] is in the party that fights next run.
+  bool inParty(CompanionDef c) => party.contains(c);
+
+  /// Adds [c] to the party (as the last member; with no free slot it
+  /// replaces the last one), or takes it out if it is in. Returns false
+  /// if [c] isn't owned.
+  bool toggleCompanion(CompanionDef c) {
+    if (!ownsCompanion(c)) return false;
+    if (inParty(c)) {
+      _party.remove(c);
+      return true;
+    }
+    _party.remove(c);
+    final slots = companionSlots;
+    if (_party.length >= slots) _party.removeRange(slots - 1, _party.length);
+    _party.add(c);
+    return true;
+  }
 
   bool ownsCompanion(CompanionDef c) => _companionLevels.containsKey(c.id);
 
@@ -481,14 +542,21 @@ class MetaProgress {
   bool unlockCompanion(CompanionDef c) {
     if (ownsCompanion(c)) return false;
     _companionLevels[c.id] = 1;
-    _active ??= c;
+    if (_party.length < companionSlots) _party.add(c);
     return true;
   }
 
-  /// Picks the companion for the next run. null leaves the slot empty.
-  /// Ignored for a companion that isn't owned.
+  /// Picks the lead companion for the next run (the rest of the party
+  /// stays behind it). null empties the whole party. Ignored for a
+  /// companion that isn't owned.
   void selectCompanion(CompanionDef? c) {
-    if (c == null || ownsCompanion(c)) _active = c;
+    if (c == null) {
+      _party.clear();
+      return;
+    }
+    if (!ownsCompanion(c)) return;
+    _party.remove(c);
+    _party.insert(0, c);
   }
 
   /// Companions not owned yet (a boss can free one of these).
@@ -499,9 +567,14 @@ class MetaProgress {
 
   /// The picked companion at its level, to hand to a new run.
   ActiveCompanion? get companionForRun {
-    final c = _active;
+    final c = activeCompanion;
     return c == null ? null : ActiveCompanion(c, companionLevel(c));
   }
+
+  /// The whole party at their levels, lead first, to hand to a new run.
+  List<ActiveCompanion> get partyForRun => [
+    for (final c in party) ActiveCompanion(c, companionLevel(c)),
+  ];
 
   // ---- Heroes (0.20.0) ----
 
@@ -729,7 +802,10 @@ class MetaProgress {
     'armor': [for (final a in armor) a.id],
     'equipped': {for (final e in _equipped.entries) e.key.name: e.value.id},
     'companions': {..._companionLevels},
-    if (_active != null) 'activeCompanion': _active!.id,
+    if (activeCompanion != null) 'activeCompanion': activeCompanion!.id,
+    'party': [for (final c in _party) c.id],
+    'engines': 1,
+    if (autoPlayCards) 'autoPlayCards': true,
     'skills': [for (final n in skills) n.id],
     'hero': _hero.id,
     'cards': [for (final c in collection) c.id],

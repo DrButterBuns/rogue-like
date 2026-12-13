@@ -98,7 +98,7 @@ void main() {
       (game.run!.balance.playerBaseHp * (1 + piece.maxHpBonus)).round(),
     );
     expect(
-      game.run!.tapDamage,
+      game.run!.power,
       closeTo(game.run!.balance.baseTapDamage * (1 + piece.damageBonus), 1e-9),
     );
 

@@ -12,6 +12,8 @@ import 'package:rogue_like/logic/run.dart';
 /// Tap damage 10, no crits or spread, plain monsters with lots of HP that
 /// hit for 10 every 3 seconds, no auto attack.
 const plain = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   enemyTraits: false,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
@@ -105,8 +107,8 @@ void main() {
       expect(run.cardWait, DeckRules.playCooldown);
       expect(run.canPlay(0), isFalse);
       expect(run.playCard(0), isNull);
-      // Tapping doesn't speed it up.
-      for (var i = 0; i < 200; i++) {
+      // A few taps don't speed it up (a full Rally meter would).
+      for (var i = 0; i < 20; i++) {
         run.tap();
       }
       expect(run.canPlay(0), isFalse);
