@@ -14,7 +14,7 @@ class ShopOffer {
   bool sold = false;
 }
 
-/// A shop visit. Created by [Run] after bosses and at rest stops; the run
+/// A shop visit. Created by [Run] at rest stops (and after bosses in No Rest challenges); the run
 /// is paused until the player leaves. Buying and rerolling go through
 /// [Run] because they spend the run's gold.
 ///

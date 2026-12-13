@@ -865,7 +865,8 @@ class _HowToPlay extends StatelessWidget {
               'whole build for a few seconds.\n'
               '• Tap goblins, stars and orbs when they pop up.\n'
               '• Cards: tap a glowing one, or switch on AUTO.\n'
-              '• Shops sell upgrades. Buy ones that fit your build.\n'
+              '• Rest stops (stages 5, 15, 25...) have a shop. Buy upgrades '
+              'that fit your build.\n'
               '• Spend Shards on armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
@@ -1084,14 +1085,27 @@ class StageClearOverlay extends StatelessWidget {
         children: [
           Align(
             alignment: const Alignment(0, -0.1),
-            child: Text(
-              '$word ${run.stage} cleared!',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 30,
-                fontFamily: Fonts.display,
-                shadows: kOutline,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$word ${run.stage} cleared!',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 30,
+                    fontFamily: Fonts.display,
+                    shadows: kOutline,
+                  ),
+                ),
+                if (run.nextHealsAfterBoss)
+                  Text(
+                    'Boss down! You rest and heal '
+                    '${(run.balance.bossHealFraction * 100).round()}%.',
+                    key: const Key('bossHeal'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16, shadows: kOutline),
+                  ),
+              ],
             ),
           ),
           Align(

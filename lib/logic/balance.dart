@@ -19,7 +19,7 @@ class Balance {
     this.baseGold = 10,
     this.goldGrowthPerStage = 1.0,
     this.bossGoldMultiplier = 3,
-    this.shopEvery = 5,
+    this.shopEvery = 0,
     this.basicOfferCount = 4,
     this.basicBasePrice = 12,
     this.basicPriceGrowth = 1.16,
@@ -41,6 +41,7 @@ class Balance {
     this.monsterAttackSeconds = 3,
     this.bossAttackSeconds = 3,
     this.shopHealFraction = 0.35,
+    this.bossHealFraction = 0.35,
     this.secondWindHealFraction = 0.5,
     this.maxDamageReduction = 0.5,
     this.maxAttackSlow = 0.5,
@@ -176,8 +177,10 @@ class Balance {
   /// Bosses drop this many times the normal gold.
   final double bossGoldMultiplier;
 
-  /// A shop opens after every stage that is a multiple of this (surprise
-  /// rounds and bosses with the default numbers). 0 = no shops.
+  /// An extra shop opens after every stage that is a multiple of this, on
+  /// top of the shop at each rest stop. 0 (the default since 0.26.0) = shops
+  /// only at rest stops, none after bosses. Challenges with no rest stops
+  /// set it to [bossEvery].
   final int shopEvery;
 
   /// Cards offered per shop visit.
@@ -228,6 +231,10 @@ class Balance {
   /// Share of max HP healed when a shop opens (vault: Special Rooms, the
   /// shop "plus maybe a heal").
   final double shopHealFraction;
+
+  /// Share of max HP healed after a boss when no shop opens there (0.26.0:
+  /// the boss shop is gone but its heal stays).
+  final double bossHealFraction;
 
   /// A revive (Phoenix Feather) brings the hero back with this share of max HP.
   final double secondWindHealFraction;
@@ -290,6 +297,7 @@ class Balance {
     double? monsterAttackSeconds,
     double? bossAttackSeconds,
     double? shopHealFraction,
+    double? bossHealFraction,
     double? secondWindHealFraction,
     double? maxDamageReduction,
     double? maxAttackSlow,
@@ -344,6 +352,7 @@ class Balance {
     monsterAttackSeconds: monsterAttackSeconds ?? this.monsterAttackSeconds,
     bossAttackSeconds: bossAttackSeconds ?? this.bossAttackSeconds,
     shopHealFraction: shopHealFraction ?? this.shopHealFraction,
+    bossHealFraction: bossHealFraction ?? this.bossHealFraction,
     secondWindHealFraction:
         secondWindHealFraction ?? this.secondWindHealFraction,
     maxDamageReduction: maxDamageReduction ?? this.maxDamageReduction,
@@ -412,7 +421,7 @@ class Balance {
           (gold ~/ 10) * savingsPerTenGold * multiplier,
         );
 
-  /// True if a shop opens after clearing [stage].
+  /// True if an extra (non rest stop) shop opens after clearing [stage].
   bool shopAfterStage(int stage) => shopEvery > 0 && stage % shopEvery == 0;
 
   /// Price of a card with [basePrice] at the [shopNumber]th shop (from 1).

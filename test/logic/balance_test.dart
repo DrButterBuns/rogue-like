@@ -36,20 +36,9 @@ void main() {
     );
   });
 
-  test('shops open only after surprise rounds and bosses', () {
-    expect(
-      [
-        for (var s = 1; s <= 30; s++)
-          if (b.shopAfterStage(s)) s,
-      ],
-      [5, 10, 15, 20, 25, 30],
-    );
+  test('no extra shops after bosses: shops only come with rest stops', () {
     for (var s = 1; s <= 60; s++) {
-      expect(
-        b.shopAfterStage(s),
-        b.isSurpriseStage(s) || b.isBossStage(s),
-        reason: 'stage $s',
-      );
+      expect(b.shopAfterStage(s), isFalse, reason: 'stage $s');
     }
   });
 

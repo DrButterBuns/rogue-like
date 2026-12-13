@@ -236,15 +236,61 @@ void main() {
       expect(run.surprises, hasLength(1));
     });
 
-    test('a boss shop has no surprise', () {
+    test('no shop after a boss (0.26.0): the hero heals and fights on', () {
       final run = toFirstSurprise(1);
-      while (run.stage <= 10) {
+      while (run.stage < 10) {
         run.leaveShop();
         run.tap();
       }
-      expect(run.inShop, isTrue);
-      expect(run.shop!.restStop, isNull);
-      expect(run.surprises, hasLength(1));
+      expect(run.balance.isBossStage(run.stage), isTrue);
+      // Let the boss land a hit before it dies.
+      run.tick(run.balance.bossAttackSeconds + 0.1);
+      final hurt = run.hp;
+      expect(hurt, lessThan(run.playerMaxHp));
+      while (run.stage == 10) {
+        run.tap();
+      }
+      expect(run.inShop, isFalse);
+      expect(run.stage, 11);
+      expect(run.hp, greaterThan(hurt));
+      // The next shop is the rest stop at 15.
+      while (!run.inShop) {
+        run.tap();
+      }
+      expect(run.shop!.restStop!.stage, 15);
+      expect(run.surprises, hasLength(2));
+    });
+
+    test('the Next button after a boss leads on, with a heal, not a shop', () {
+      final run = Run(
+        balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
+          autoAttackSeconds: 0,
+          baseMonsterHp: 10,
+          hpGrowthPerStage: 1,
+          baseTapDamage: 10,
+          damageSpread: 0,
+          critChance: 0,
+        ),
+        random: Random(1),
+        firstStage: 10,
+        autoAdvance: false,
+      );
+      while (!run.awaitingNext) {
+        run.tap();
+      }
+      expect(run.nextOpensShop, isFalse);
+      expect(run.nextHealsAfterBoss, isTrue);
+      expect(run.nextStage(), isFalse);
+      expect(run.stage, 11);
+      // Before the rest stop at 15 the button still goes to the shop.
+      while (!(run.awaitingNext && run.stage == 14)) {
+        if (run.awaitingNext) run.nextStage();
+        run.tap();
+      }
+      expect(run.nextOpensShop, isTrue);
+      expect(run.nextHealsAfterBoss, isFalse);
     });
 
     test('every kind of surprise shows up, and each one helps', () {
