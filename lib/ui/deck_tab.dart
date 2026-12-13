@@ -56,7 +56,7 @@ class _DeckTabState extends State<DeckTab> {
             children: [
               const _TabIntro(
                 'Pick ${DeckRules.deckSize} cards. Hold '
-                '${DeckRules.handSize} in a run.',
+                '${DeckRules.handSize} in a run and play one every 3 seconds.',
               ),
               Row(
                 children: [
@@ -242,19 +242,24 @@ class DeckCardTile extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(5, 5, 6, 0),
               child: Row(
                 children: [
+                  // Rarity gem (cards have no cost since 0.24.0).
                   Container(
-                    width: 24,
-                    height: 24,
+                    width: 18,
+                    height: 18,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF2F3E8F),
+                      color: locked
+                          ? const Color(0xFF2F3E8F)
+                          : Color(card.rarity.color),
                       shape: BoxShape.circle,
                       border: Border.all(color: Palette.ink, width: 2),
                     ),
-                    child: Text(
-                      locked ? '?' : '${card.cost}',
-                      style: displayStyle(13, outline: 1, drop: 0),
-                    ),
+                    child: locked
+                        ? Text(
+                            '?',
+                            style: displayStyle(11, outline: 1, drop: 0),
+                          )
+                        : null,
                   ),
                   const Spacer(),
                   Text(

@@ -849,7 +849,7 @@ class _HowToPlay extends StatelessWidget {
           children: const [
             Text(
               '• Tap the monster. Run ends at 0 HP.\n'
-              '• Tapping fills the charge bar. Tap a glowing card to play it.\n'
+              '• Play a glowing card every 3 seconds. Tap it to play it.\n'
               '• Shops sell upgrades. Buy ones that fit your deck.\n'
               '• Bosses: do what the yellow prompt says.\n'
               '• Spend Shards on armor, allies and skills.',

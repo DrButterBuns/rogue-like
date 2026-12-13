@@ -6,8 +6,8 @@ import 'dart:math';
 /// tested on any machine with `flutter test`.
 class Balance {
   const Balance({
-    this.baseMonsterHp = 50,
-    this.hpGrowthPerStage = 1.18,
+    this.baseMonsterHp = 60,
+    this.hpGrowthPerStage = 1.185,
     this.bossEvery = 10,
     this.surpriseEvery = 10,
     this.surpriseOffset = 5,
@@ -84,10 +84,12 @@ class Balance {
   /// yet (it is unlocked for good).
   final double companionFindChance;
 
-  /// HP of the stage 1 monster.
+  /// HP of the stage 1 monster (70 since 0.24.0, was 50: a card every 3
+  /// seconds adds more damage).
   final double baseMonsterHp;
 
-  /// Monster HP is multiplied by this for every stage cleared.
+  /// Monster HP is multiplied by this for every stage cleared (1.185
+  /// since 0.24.0, was 1.18).
   final double hpGrowthPerStage;
 
   /// Every Nth stage is a boss stage.

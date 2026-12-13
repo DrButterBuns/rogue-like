@@ -184,14 +184,14 @@ class TapperGame extends FlameGame {
       onlyEnemy: debug.enemy,
       autoAdvance: false,
     );
-    if (debug.charged) run.fillCharge();
+    if (debug.charged) run.readyCard();
     _begin(run);
   }
 
   /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
   /// starts runs on that stage and `?enemy=twin_slime` fights only that
   /// monster. `?cards=meteor,frost_nova` puts those cards on top of the
-  /// deck, and `&charged=1` starts with the charge meter full. Real builds
+  /// deck, and `&charged=1` makes a card playable at once. Real builds
   /// ignore the URL.
   static ({int stage, EnemyDef? enemy, List<PlayCard> cards, bool charged})
   _debugStart() {

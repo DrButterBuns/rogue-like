@@ -7,7 +7,6 @@ import 'legacy_cards.dart';
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
-import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
@@ -257,7 +256,6 @@ void main() {
             expect(run.goldEarned, greaterThanOrEqualTo(80));
           case Surprise.smith:
             expect(run.upgrades, hasLength(1));
-            expect(run.charge, DeckRules.chargeMax);
           case Surprise.tinker:
             expect(run.upgrades, hasLength(SurpriseTuning.tinkerCards));
           case Surprise.spring:
