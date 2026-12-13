@@ -297,7 +297,8 @@ class MonsterAttack {
 /// Plain Dart so the rules can be tested without a phone. The Flame game
 /// calls [tap] when the monster is tapped and [tick] every frame.
 ///
-/// Every [Balance.shopEvery] stages the run pauses at a [Shop]: taps and the
+/// At each rest stop (and every [Balance.shopEvery] stages, if set) the run
+/// pauses at a [Shop]: taps and the
 /// timer do nothing until [leaveShop]. Cards bought there last for this run.
 class Run {
   Run({
@@ -833,6 +834,13 @@ class Run {
       _cleared &&
       (balance.isSurpriseStage(_stage + 1) || balance.shopAfterStage(_stage));
 
+  /// True if [nextStage] heals the hero after a boss (no shop there).
+  bool get nextHealsAfterBoss =>
+      _cleared &&
+      !nextOpensShop &&
+      balance.isBossStage(_stage) &&
+      balance.bossHealFraction > 0;
+
   /// Shop open or stage cleared: nothing fights.
   bool get _idle => _shop != null || _cleared;
 
@@ -1239,6 +1247,9 @@ class Run {
         restStop: restStop,
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
+    } else if (balance.isBossStage(cleared)) {
+      // No shop after a boss any more (0.26.0), but the hero still rests.
+      _heal((playerMaxHp * balance.bossHealFraction).round());
     }
     return shopOpened;
   }
