@@ -45,6 +45,8 @@ class RogueLikeAppState extends State<RogueLikeApp> {
         TapperGame.runControlsOverlay: (context, game) =>
             RunControlsOverlay(game: game),
         TapperGame.pauseOverlay: (context, game) => PauseOverlay(game: game),
+        TapperGame.stageClearOverlay: (context, game) =>
+            StageClearOverlay(game: game),
         TapperGame.challengeOverOverlay: (context, game) =>
             ChallengeOverOverlay(game: game),
       },

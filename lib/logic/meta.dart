@@ -19,10 +19,12 @@ import 'skills.dart';
 ///
 /// Vault formula: floor(stage_reached^1.3 / 4) + 5 x bosses_killed, and
 /// always at least 1 so a bad run still buys something small. Bosses come
-/// every 10 stages since 0.10.0 (was 5), so each one pays 10.
+/// every 10 stages since 0.10.0 (was 5), so each one pays 10. 0.23.0:
+/// /2.5 and 15 a boss, since Road replays no longer pay Shards and
+/// endless runs are now the steady income.
 int shardsForRun({required int stageReached, required int bossesKilled}) {
-  final base = (pow(max(stageReached, 1), 1.3) / 4).floor();
-  return max(1, base + 10 * bossesKilled);
+  final base = (pow(max(stageReached, 1), 1.3) / 2.5).floor();
+  return max(1, base + 15 * bossesKilled);
 }
 
 /// What the worn armor and the skill tree add to a run.
@@ -587,9 +589,9 @@ class MetaProgress {
   bool challengeUnlocked(ChallengeDef c) =>
       c.number == 1 || _challengeStars.containsKey(c.number - 1);
 
-  /// Records a finished challenge attempt: pays the run's normal Shards,
-  /// saves the best stars and hands out every prize earned for the first
-  /// time (first clear, first 3 stars, star milestones). Chests are opened
+  /// Records a finished challenge attempt: saves the best stars and hands
+  /// out every prize earned for the first time (first clear, first 3
+  /// stars, star milestones). Chests are opened
   /// for free right away.
   ChallengeOutcome finishChallenge({
     required ChallengeDef challenge,
@@ -601,12 +603,9 @@ class MetaProgress {
     int bonusShards = 0,
     required Random random,
   }) {
-    final runShards =
-        (shardsForRun(stageReached: stageReached, bossesKilled: bossesKilled) *
-                (1 + skillBonuses.shardBonus))
-            .round() +
-        bonusShards;
-    shards += runShards;
+    // 0.23.0: the Road pays Shards only for the first clear and the first
+    // 3 stars (the prizes below), never for replays.
+    const runShards = 0;
     runs++;
     final stars = ChallengeDef.starsFor(
       won: won,

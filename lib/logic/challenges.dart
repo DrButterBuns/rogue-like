@@ -289,7 +289,7 @@ class ChallengeCatalog {
         name: _names[n - 1],
         stageOffset: offsetFor(n),
         firstClearChests: [chestFor(n), if (n % 5 == 0) chestFor(n)],
-        firstClearShards: 20 + 8 * (n - 1),
+        firstClearShards: 30 + 8 * (n - 1),
         threeStarShards: 10 + 4 * (n - 1),
         firstClearPotions: n % 5 == 0 ? 1 : 0,
         modifiers: _modifiers[n - 1],

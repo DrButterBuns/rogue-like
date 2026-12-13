@@ -68,8 +68,8 @@ MetaBonuses withSkills(List<SkillNode> nodes) =>
 
 void main() {
   group('catalog', () {
-    test('20 upgrades with unique ids', () {
-      expect(CardCatalog.basics, hasLength(20));
+    test('21 upgrades with unique ids', () {
+      expect(CardCatalog.basics, hasLength(21));
       final ids = {for (final c in CardCatalog.all) c.id};
       expect(ids, hasLength(CardCatalog.all.length));
       expect(CardCatalog.basics.every((c) => c.isBasic), isTrue);

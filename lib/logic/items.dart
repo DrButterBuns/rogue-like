@@ -47,12 +47,8 @@ class ItemCatalog {
     name: 'Energy Potion',
     description: 'Refills your energy for free.',
     rarity: ArmorRarity.epic,
-    whereFound:
-        'Rare in Golden and Royal chests. Prize for the first clear of '
-        'every 5th road challenge and for 30 and 60 road stars.',
-    lockedReason:
-        'Energy is not in the game yet. Your potions are kept for when '
-        'it arrives.',
+    whereFound: 'Golden and Royal chests, and some Road prizes.',
+    lockedReason: 'Energy isn\'t in the game yet. Kept for later.',
   );
 
   static const all = <ItemDef>[energyPotion];

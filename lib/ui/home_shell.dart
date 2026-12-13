@@ -596,7 +596,7 @@ class _RunCard extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Fight as deep as you can. Every run earns Shards.',
+          'Go as deep as you can.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14, color: Palette.textSoft),
         ),
@@ -848,22 +848,11 @@ class _HowToPlay extends StatelessWidget {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: const [
             Text(
-              '• Tap the monster as fast as you can. It hits back, and the '
-              'run ends when your HP runs out.\n'
-              '• Stages ending in 5 are rest stops. Every 10th stage is a '
-              'boss. A shop opens after both.\n'
-              '• Monsters have tricks (shells, stings, healing, splitting, '
-              'stealing): the line under the stage name says what.\n'
-              '• Bosses use special attacks. Read the yellow prompt: stop '
-              'tapping, tap fast, tap the weak spot or break the shield.\n'
-              '• You hold 3 cards from your deck. Tapping fills the charge '
-              'bar; tap a glowing card to play it. The next card takes its '
-              'place.\n'
-              '• Shops sell upgrades: stats plus a boost to a card type. '
-              'Buy the ones that fit your deck.\n'
-              '• Every run earns Shards. Spend them on armor, companions '
-              'and skills to go deeper next time.\n'
-              '• Pause any time with the button at the top right.',
+              '• Tap the monster. Run ends at 0 HP.\n'
+              '• Tapping fills the charge bar. Tap a glowing card to play it.\n'
+              '• Shops sell upgrades. Buy ones that fit your deck.\n'
+              '• Bosses: do what the yellow prompt says.\n'
+              '• Spend Shards on armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
           ],
@@ -950,8 +939,7 @@ class PauseOverlay extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             challenge == null
-                ? 'Giving up ends the run. You keep the Shards for the '
-                      'stage you reached.'
+                ? 'You keep the Shards you earned.'
                 : 'Giving up counts as a failed attempt.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: Palette.textSoft),
@@ -960,6 +948,123 @@ class PauseOverlay extends StatelessWidget {
           Text(
             versionLabel,
             style: const TextStyle(fontSize: 11, color: Color(0x80FFFFFF)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ignores taps for [delay] after it first shows, and fades in over that
+/// time (0.23.0). Wraps screens that pop up while the player is tapping
+/// the monster (Next stage, shop, run over), so a stray tap can't press a
+/// button the player never saw.
+class TapGuard extends StatefulWidget {
+  const TapGuard({
+    super.key,
+    required this.child,
+    this.delay = const Duration(milliseconds: 600),
+  });
+
+  final Widget child;
+  final Duration delay;
+
+  @override
+  State<TapGuard> createState() => _TapGuardState();
+}
+
+class _TapGuardState extends State<TapGuard> {
+  bool _armed = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.delay, () {
+      if (mounted) setState(() => _armed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !_armed,
+      child: AnimatedOpacity(
+        opacity: _armed ? 1 : 0.45,
+        duration: const Duration(milliseconds: 150),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// After a kill: the stage is cleared and nothing happens until the
+/// player presses Next (0.23.0, replaces moving on by itself).
+class StageClearOverlay extends StatelessWidget {
+  const StageClearOverlay({super.key, required this.game});
+
+  final TapperGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    final run = game.run;
+    if (run == null) return const SizedBox.shrink();
+    final word = game.challenge == null ? 'Stage' : 'Level';
+    final next = run.stage + 1;
+    final shop = run.nextOpensShop;
+    final bossNext = run.balance.isBossStage(next);
+    final label = shop
+        ? 'Go to shop'
+        : bossNext
+        ? 'Fight the boss'
+        : 'Next ${word.toLowerCase()}';
+    // The title sits where the monster was; the button sits below it,
+    // away from where the player was tapping, and wakes up after a beat.
+    return SafeArea(
+      child: Stack(
+        children: [
+          Align(
+            alignment: const Alignment(0, -0.1),
+            child: Text(
+              '$word ${run.stage} cleared!',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 30,
+                fontFamily: Fonts.display,
+                shadows: kOutline,
+              ),
+            ),
+          ),
+          Align(
+            alignment: const Alignment(0, 0.48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: TapGuard(
+                  delay: const Duration(milliseconds: 700),
+                  child: ChunkyButton(
+                    key: const Key('nextStage'),
+                    label: label,
+                    icon: shop
+                        ? Icons.storefront_rounded
+                        : Icons.arrow_forward_rounded,
+                    color: bossNext && !shop
+                        ? ChunkyColor.red
+                        : ChunkyColor.green,
+                    onPressed: game.nextStage,
+                    height: 62,
+                    fontSize: 24,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

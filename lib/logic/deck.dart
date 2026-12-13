@@ -148,6 +148,7 @@ class PlayCard {
     this.goldShareCap = 0,
     this.bounty = 0,
     this.chargeBack = 0,
+    this.shards = 0,
     this.heroId,
   });
 
@@ -217,6 +218,10 @@ class PlayCard {
 
   /// Gold gained as a share of the gold carried, up to [goldShareCap].
   final double goldShare;
+
+  /// Shards paid when the run ends, times the card's power (0.23.0).
+  /// Endless runs only: the Challenge Road pays no run Shards.
+  final int shards;
   final int goldShareCap;
 
   /// The current monster pays this much more gold (2 = triple).
@@ -995,6 +1000,26 @@ class DeckCatalog {
     ),
   );
 
+  // Shard cards (0.23.0): nothing for this run, Shards for the next one.
+  static const shardHarvest = PlayCard(
+    id: 'shard_harvest',
+    name: 'Shard Harvest',
+    type: DeckType.gold,
+    rarity: DeckRarity.common,
+    cost: 30,
+    text: '+2 Shards when the run ends.',
+    shards: 2,
+  );
+  static const soulLantern = PlayCard(
+    id: 'soul_lantern',
+    name: 'Soul Lantern',
+    type: DeckType.gold,
+    rarity: DeckRarity.rare,
+    cost: 60,
+    text: '+6 Shards when the run ends.',
+    shards: 6,
+  );
+
   // ---- Hero cards: each hero's deck always has theirs. ----
 
   static const shieldBash = PlayCard(
@@ -1105,6 +1130,8 @@ class DeckCatalog {
     investment,
     goldenStrike,
     philosophersStone,
+    shardHarvest,
+    soulLantern,
   ];
 
   static const all = <PlayCard>[...collectible, ...heroCards];

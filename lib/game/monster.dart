@@ -45,8 +45,22 @@ class Monster extends PositionComponent with TapCallbacks {
     _lunge = 1;
   }
 
+  /// True once the monster is beaten and the stage waits for "Next
+  /// stage": it shrinks away and can't be tapped.
+  bool get defeated => _defeated;
+  bool _defeated = false;
+  double _fade = 1; // 1 = fully shown, 0 = gone
+
+  /// The monster was beaten (the run waits for the Next stage button).
+  void defeat() {
+    _defeated = true;
+    special = null;
+  }
+
   /// Show the monster for a new stage (pops in).
   void showEnemy(EnemyDef enemy) {
+    _defeated = false;
+    _fade = 1;
     _enemy = enemy;
     special = null;
     split = false;
@@ -68,6 +82,7 @@ class Monster extends PositionComponent with TapCallbacks {
 
   @override
   bool containsLocalPoint(Vector2 point) {
+    if (_defeated) return false;
     // Generous circular hit area.
     final c = size / 2;
     return point.distanceTo(c) <= size.x * 0.55;
@@ -85,16 +100,19 @@ class Monster extends PositionComponent with TapCallbacks {
     _squash = max(0, _squash - dt * 6);
     _spawn = min(1, _spawn + dt * 4);
     _lunge = max(0, _lunge - dt * 4);
+    if (_defeated) _fade = max(0, _fade - dt * 5);
   }
 
   Color get _bodyColor => Color(_enemy.color);
 
   @override
   void render(Canvas canvas) {
+    if (_defeated && _fade <= 0) return;
     final w = size.x;
     final h = size.y;
     canvas.save();
     canvas.translate(w / 2, h / 2);
+    if (_defeated) canvas.scale(_fade, _fade);
 
     // Pop-in (overshoot) + idle bob + squash from hits.
     final s = _spawn;

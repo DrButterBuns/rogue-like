@@ -201,6 +201,15 @@ class Balance {
   /// A revive (Phoenix Feather) brings the hero back with this share of max HP.
   final double secondWindHealFraction;
 
+  /// Extra gold from kills (upgrades, buffs, armor, skills and companion
+  /// added up) never goes above this: +100%, so kills pay at most double
+  /// before bounties (0.23.0).
+  static const maxGoldBonus = 1.0;
+
+  /// Crit gold (Midas Touch, Philosopher's Stone) pays at most this much
+  /// per monster (0.23.0).
+  static const maxCritGoldPerMonster = 5;
+
   /// Damage reduction from cards and skills never goes above this.
   final double maxDamageReduction;
 

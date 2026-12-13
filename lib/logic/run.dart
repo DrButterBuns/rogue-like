@@ -224,6 +224,7 @@ class Run {
     this.finalStage,
     this.onlyEnemy,
     this.hero,
+    this.autoAdvance = true,
     Iterable<PlayCard> deck = const [],
     Iterable<PlayCard> findableCards = const [],
     int firstStage = 1,
@@ -364,6 +365,13 @@ class Run {
   final List<PlayCard> _findableCards;
   final List<PlayCard> _cardsFound = [];
   double _frozen = 0;
+
+  /// Freezes on the current monster so far: each one lasts half as long
+  /// as the one before (0.23.0, so freeze cards can't lock a monster).
+  int _freezes = 0;
+
+  /// Crit gold (Midas Touch and friends) paid on the current monster.
+  int _critGoldThisMonster = 0;
   int _shield = 0;
   double _shieldCounter = 0;
   double _bounty = 0;
@@ -409,7 +417,7 @@ class Run {
 
   /// True if the card in hand slot [i] can be played now.
   bool canPlay(int i) {
-    if (i < 0 || i >= _hand.length || _isOver || inShop) return false;
+    if (i < 0 || i >= _hand.length || _isOver || _idle) return false;
     final c = _hand[i];
     return c != null && _charge >= c.cost;
   }
@@ -597,7 +605,20 @@ class Run {
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
 
   /// Extra Shards paid when this run ends (Shard Cache).
-  int get bonusShards => _bonusShards;
+  int get bonusShards => _bonusShards + cardShards;
+
+  /// Shards from Shard cards and Shard Dust, paid when the run ends.
+  /// Challenge runs pay no run Shards (0.23.0).
+  int get cardShards {
+    if (finalStage != null) return 0;
+    final base = shardsForRun(
+      stageReached: _stage,
+      bossesKilled: _bossesKilled,
+    );
+    return _playedShards + (base * _stats.runShardBonus).round();
+  }
+
+  int _playedShards = 0;
 
   /// How much faster the hero auto attacks, after the cap (0.2 = 20%).
   double get autoAttackSpeed => min(
@@ -658,6 +679,33 @@ class Run {
   /// The open shop, or null while fighting.
   Shop? get shop => _shop;
   bool get inShop => _shop != null;
+
+  /// True: a kill moves straight on to the next monster (tests, the
+  /// simulator). False (the real game, 0.23.0): the run waits on a
+  /// cleared stage until [nextStage], so the player can take a breath and
+  /// stray taps can't land in the shop.
+  final bool autoAdvance;
+
+  /// True while the run waits on a cleared stage for [nextStage].
+  bool get awaitingNext => _cleared;
+  bool _cleared = false;
+
+  /// What [nextStage] will lead to: the shop, or just the next monster.
+  bool get nextOpensShop =>
+      _cleared &&
+      (balance.isSurpriseStage(_stage + 1) || balance.shopAfterStage(_stage));
+
+  /// Shop open or stage cleared: nothing fights.
+  bool get _idle => _shop != null || _cleared;
+
+  /// Moves on from a cleared stage (the "Next stage" button). True if the
+  /// shop opened. Does nothing unless [awaitingNext].
+  bool nextStage() {
+    if (!_cleared || _isOver) return false;
+    _cleared = false;
+    _autoTimer = autoAttackSeconds;
+    return _advance();
+  }
 
   double get critChance => min(
     1.0,
@@ -731,6 +779,8 @@ class Run {
     _blocksLeft = blocksPerStage;
     _firstHitPending = true;
     _frozen = 0;
+    _freezes = 0;
+    _critGoldThisMonster = 0;
     _bounty = 0;
     _burns.clear();
   }
@@ -761,7 +811,7 @@ class Run {
 
   /// The player tapped the monster.
   TapResult tap() {
-    if (_isOver || inShop) return TapResult.ignored;
+    if (_isOver || _idle) return TapResult.ignored;
     _taps++;
     _addCharge(DeckRules.tapCharge);
     _healPerTap();
@@ -832,9 +882,15 @@ class Run {
     if (_stats.critHeal > 0) {
       _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
     }
-    if (_stats.critGold > 0) {
-      _gold += _stats.critGold;
-      _goldEarned += _stats.critGold;
+    if (_stats.critGold > 0 &&
+        _critGoldThisMonster < Balance.maxCritGoldPerMonster) {
+      final gold = min(
+        _stats.critGold,
+        Balance.maxCritGoldPerMonster - _critGoldThisMonster,
+      );
+      _critGoldThisMonster += gold;
+      _gold += gold;
+      _goldEarned += gold;
     }
   }
 
@@ -880,6 +936,17 @@ class Run {
       _isOver = true;
       return (gold: gold, shopOpened: false, found: found);
     }
+    if (!autoAdvance) {
+      _cleared = true;
+      return (gold: gold, shopOpened: false, found: found);
+    }
+    return (gold: gold, shopOpened: _advance(), found: found);
+  }
+
+  /// Starts the stage after the one just cleared, walking through a rest
+  /// stop and opening the shop when one is due. True if the shop opened.
+  bool _advance() {
+    final cleared = _stage;
     // A rest stop has no monster: walk straight through it to the stage
     // after, collecting its surprise, and shop there.
     final restStage = cleared + 1;
@@ -904,7 +971,7 @@ class Run {
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
     }
-    return (gold: gold, shopOpened: shopOpened, found: found);
+    return shopOpened;
   }
 
   /// The hero walks through the rest stop on [stage]: surprise rewards,
@@ -929,7 +996,11 @@ class Run {
 
   /// Picks and applies a random surprise reward (every one is good).
   SurpriseReward _rollSurprise() {
-    final kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    var kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    // Challenge runs pay no run Shards: no Shard Cache there (0.23.0).
+    while (finalStage != null && kind == Surprise.shardCache) {
+      kind = Surprise.values[_random.nextInt(Surprise.values.length)];
+    }
     final SurpriseReward reward;
     switch (kind) {
       case Surprise.treasure:
@@ -1024,10 +1095,17 @@ class Run {
   );
 
   /// Gold for killing the monster on [stage], with card and armor bonuses.
+  /// Extra gold from kills, all sources added up (upgrades, buffs, armor,
+  /// skills, companion), after the cap ([Balance.maxGoldBonus]).
+  double get goldBonus => min(
+    Balance.maxGoldBonus,
+    _stats.goldBonus + meta.goldBonus + companionStats.goldBonus,
+  );
+
   int goldForKill(int stage) => max(
     1,
     (balance.goldForStage(stage) *
-            (1 + _stats.goldBonus + meta.goldBonus + companionStats.goldBonus) *
+            (1 + goldBonus) *
             (balance.isBossStage(stage)
                 ? 1 + _stats.bossGoldBonus + meta.skills.bossGoldBonus
                 : 1))
@@ -1077,18 +1155,18 @@ class Run {
   void _tickCompanion(double dt) {
     if (!companionStats.acts) return;
     var time = dt;
-    while (!inShop && _companionTimer <= time) {
+    while (!_idle && _companionTimer <= time) {
       time -= _companionTimer;
       _companionTimer = companionActionSeconds;
       _companionAct();
     }
-    if (!inShop) _companionTimer -= time;
+    if (!_idle) _companionTimer -= time;
   }
 
   /// One companion action (attack and/or heal). Its timer is not touched,
   /// so Pack Tactics adds actions on top of the normal ones.
   void _companionAct() {
-    if (!companionStats.acts || inShop || _isOver) return;
+    if (!companionStats.acts || _idle || _isOver) return;
     if (companionStats.attackShare > 0) {
       final dmg = companionHitDamage;
       _companionDamage += _hitMonster(dmg).dealt;
@@ -1128,12 +1206,12 @@ class Run {
   void _tickAutoAttack(double dt) {
     if (balance.autoAttackSeconds <= 0) return;
     var time = dt;
-    while (!inShop && !_isOver && _autoTimer <= time) {
+    while (!_idle && !_isOver && _autoTimer <= time) {
       time -= _autoTimer;
       _autoTimer = autoAttackSeconds;
       _autoAttack();
     }
-    if (!inShop) _autoTimer -= time;
+    if (!_idle) _autoTimer -= time;
   }
 
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
@@ -1191,15 +1269,15 @@ class Run {
   /// The companion acts first (see [takeCompanionActions]). If its attack
   /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
-    if (_isOver || inShop) return MonsterAttack.none;
+    if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
     _tickCards(dt);
-    if (_isOver || inShop) return MonsterAttack.none;
+    if (_isOver || _idle) return MonsterAttack.none;
     _tickCompanion(dt);
-    if (inShop) return MonsterAttack.none;
+    if (_idle) return MonsterAttack.none;
     _tickAutoAttack(dt);
-    if (inShop) return MonsterAttack.none;
+    if (_idle) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
     // Frost Nova: the monster does nothing at all while frozen.
@@ -1208,7 +1286,7 @@ class Run {
       return MonsterAttack.none;
     }
     _tickEnemy(dt);
-    if (_isOver || inShop) return MonsterAttack.none;
+    if (_isOver || _idle) return MonsterAttack.none;
     final frozen = hadSpecial || _special != null;
     var hits = 0, damage = 0, blocked = 0, counter = 0;
     var revived = false;
@@ -1545,7 +1623,7 @@ class Run {
 
   /// True while Ember Breath's weak spot can be tapped.
   bool get weakSpotOpen =>
-      _special?.move == BossMove.emberBreath && !_isOver && !inShop;
+      _special?.move == BossMove.emberBreath && !_isOver && !_idle;
 
   /// The player tapped Ember Breath's weak spot: a big sure crit that
   /// stops the breath.
@@ -1673,11 +1751,13 @@ class Run {
     _gold += goldGained;
     _goldEarned += goldGained;
     if (card.bounty > 0) _bounty = max(_bounty, card.bounty * power);
+    if (card.shards > 0) _playedShards += (card.shards * power).round();
 
     final before = _hp;
     if (card.heal > 0) _heal(max(1, (playerMaxHp * card.heal * power).round()));
     if (card.blocks > 0) {
-      _shield += card.blocks;
+      // Shields don't stack: a new one replaces a smaller one (0.23.0).
+      _shield = max(_shield, card.blocks);
       _shieldCounter = max(_shieldCounter, card.blockCounter * power);
     }
     if (card.buff case final b?) {
@@ -1695,7 +1775,10 @@ class Run {
       _autoTimer = min(_autoTimer, autoAttackSeconds);
     }
     if (card.freezeSeconds > 0) {
-      _frozen = max(_frozen, card.freezeSeconds * _timeScale(card));
+      final seconds =
+          card.freezeSeconds * _timeScale(card) * pow(0.5, _freezes);
+      _freezes++;
+      _frozen = max(_frozen, seconds);
       if (_special != null) _endSpecial(countered: 'Frozen solid!');
       _attackTimer = attackSeconds;
     }
@@ -1740,11 +1823,11 @@ class Run {
         ).landed;
       }
     }
-    for (var n = 0; n < card.autoShots && !_isOver && !inShop; n++) {
+    for (var n = 0; n < card.autoShots && !_isOver && !_idle; n++) {
       _autoAttack(charge: false);
     }
     // Hits come last: a kill moves the run on (and may open the shop).
-    if (card.damage > 0 && !_isOver && !inShop) {
+    if (card.damage > 0 && !_isOver && !_idle) {
       final fresh = _monsterHp >= _monsterMaxHp;
       for (var n = 0; n < card.hits; n++) {
         var mult = card.damage * power;
@@ -1762,7 +1845,7 @@ class Run {
         if (_monsterHp <= 0) break;
       }
     }
-    if (_monsterHp <= 0 && !_isOver && !inShop && !_trySplit()) {
+    if (_monsterHp <= 0 && !_isOver && !_idle && !_trySplit()) {
       final kill = _killMonster();
       return CardPlay(
         card: card,
@@ -1838,7 +1921,7 @@ class Run {
   /// A burn or summon hits the monster. True if the kill opened the shop
   /// or ended the run (stop ticking).
   bool _cardStrike(PlayCard card, int amount, {bool isBurn = false}) {
-    if (_isOver || inShop) return true;
+    if (_isOver || _idle) return true;
     final hit = _hitMonster(amount);
     if (_monsterHp <= 0 && !_trySplit()) {
       final kill = _killMonster();
@@ -1852,7 +1935,7 @@ class Run {
           shopOpened: kill.shopOpened,
         ),
       );
-      return _isOver || inShop;
+      return _isOver || _idle;
     }
     _cardHits.add(CardHit(source: card, damage: hit.landed, isBurn: isBurn));
     return false;

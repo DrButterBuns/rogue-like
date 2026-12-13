@@ -97,6 +97,7 @@ class CardDef {
     this.boostType,
     this.boost = 0,
     this.chargeRate = 0,
+    this.runShardBonus = 0,
   });
 
   final String id;
@@ -238,6 +239,9 @@ class CardDef {
 
   /// 0.10 means deck cards charge 10% faster.
   final double chargeRate;
+
+  /// +0.06 means the run pays 6% more Shards (endless runs only).
+  final double runShardBonus;
 
   /// "Attack cards +15%", or null.
   String? get boostText => boostType == null
@@ -480,6 +484,16 @@ class CardCatalog {
     boost: 0.15,
   );
 
+  static const shardDust = CardDef(
+    id: 'shard_dust',
+    name: 'Shard Dust',
+    description: 'The run pays +6% Shards (endless runs).',
+    type: CardType.trinket,
+    runShardBonus: 0.06,
+    boostType: DeckType.gold,
+    boost: 0.10,
+  );
+
   static const focusCrystal = CardDef(
     id: 'focus_crystal',
     name: 'Focus Crystal',
@@ -511,6 +525,7 @@ class CardCatalog {
     beastTreats,
     coinPouch,
     focusCrystal,
+    shardDust,
   ];
 
   static const all = <CardDef>[...basics];
@@ -574,6 +589,7 @@ class CardStats {
     this.damagePerBoss = 0,
     this.power = const {},
     this.chargeRate = 0,
+    this.runShardBonus = 0,
   });
 
   /// Executioner's Axe works under this share of the monster's max HP.
@@ -607,10 +623,12 @@ class CardStats {
     final kinds = <String>{};
     final power = <DeckType, double>{};
     var chargeRate = 0.0;
+    var shardBonus = 0.0;
     for (final c in cards) {
       kinds.add(c.id);
       if (c.boostType case final t?) power[t] = (power[t] ?? 0) + c.boost;
       chargeRate += c.chargeRate;
+      shardBonus += c.runShardBonus;
       autoDmg += c.autoDamageBonus;
       firstHit += c.firstHitBonus;
       thorns += c.thorns;
@@ -699,6 +717,7 @@ class CardStats {
       damagePerBoss: perBoss,
       power: power,
       chargeRate: chargeRate,
+      runShardBonus: shardBonus,
     );
   }
 
@@ -709,6 +728,7 @@ class CardStats {
 
   /// 0.10 means deck cards charge 10% faster.
   final double chargeRate;
+  final double runShardBonus;
 
   /// Power bonus for [t] (0 if none).
   double powerOf(DeckType t) => power[t] ?? 0;

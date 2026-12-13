@@ -55,10 +55,8 @@ class _DeckTabState extends State<DeckTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const _TabIntro(
-                'Pick ${DeckRules.deckSize} different cards. In a run you '
-                'hold ${DeckRules.handSize}: tapping fills the charge bar, '
-                'and a card plays when the bar covers its cost. Played '
-                'cards go to the bottom of the deck.',
+                'Pick ${DeckRules.deckSize} cards. Hold '
+                '${DeckRules.handSize} in a run.',
               ),
               Row(
                 children: [
@@ -95,8 +93,7 @@ class _DeckTabState extends State<DeckTab> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${heroCard.name} is ${meta.hero.name}\'s own card. It is '
-                'always in the deck and starts in your hand.',
+                '${heroCard.name} is always in ${meta.hero.name}\'s deck.',
                 style: TextStyle(fontSize: 13, color: Palette.textSoft),
               ),
               if (_note case final note?)
@@ -130,7 +127,7 @@ class _DeckTabState extends State<DeckTab> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Bosses sometimes drop a card you don\'t have yet.',
+                'Bosses sometimes drop new cards.',
                 style: TextStyle(fontSize: 13, color: Palette.textSoft),
               ),
               const SizedBox(height: 8),
