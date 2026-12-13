@@ -60,9 +60,9 @@ class HomeOverlay extends StatelessWidget {
 String _tabTitle(HomeTab tab) => switch (tab) {
   HomeTab.play => 'Roguelike Tapper',
   HomeTab.armory => 'Armory',
-  HomeTab.inventory => 'Inventory',
+  HomeTab.inventory => 'Items',
   HomeTab.deck => 'Deck',
-  HomeTab.companions => 'Companions',
+  HomeTab.companions => 'Allies',
   HomeTab.skills => 'Heroes',
   HomeTab.road => 'Challenge Road',
 };
@@ -169,10 +169,11 @@ class _BottomNav extends StatelessWidget {
       valueListenable: game.metaChanged,
       builder: (context, _, _) {
         final meta = game.meta;
-        // A dot means "you can afford something here".
-        final armoryDot = ChestCatalog.all.any(meta.canBuyChest);
-        final companionDot = CompanionCatalog.all.any(meta.canBuyCompanion);
-        final deckDot = !meta.deckReady || CardPack.all.any(meta.canBuyPack);
+        // A dot means "something here needs you": a skill to buy or a
+        // deck to finish (0.28.0: no more "you can afford a chest" dots).
+        const armoryDot = false;
+        const companionDot = false;
+        final deckDot = !meta.deckReady;
         final skillDot = meta.hero.nodes.any(
           (n) => meta.skillState(n) == SkillState.available,
         );
@@ -512,10 +513,8 @@ class PlayTab extends StatelessWidget {
                 _RefundNote(
                   meta.engineRefund,
                   text:
-                      'Builds now do the fighting: auto attacks, companions, '
-                      'Shards and cards are engines, and taps fill Rally. The '
-                      'skill trees changed, so you got back '
-                      '${meta.engineRefund} Shards for every node you had.',
+                      'Skill trees changed. You got back '
+                      '${meta.engineRefund} Shards.',
                 ),
                 const SizedBox(height: 12),
               ],
@@ -555,20 +554,18 @@ class PlayTab extends StatelessWidget {
                 color: const Color(0xFFFF9800),
                 title: 'Deck ${meta.deck.length} / ${DeckRules.deckSize}',
                 subtitle: meta.deckReady
-                    ? '+ ${meta.hero.signature.name} · '
-                          '${meta.collection.length} cards collected'
+                    ? '${meta.collection.length} cards'
                     : 'Add cards to start a run',
                 onTap: () => game.openTab(HomeTab.deck),
               ),
               const SizedBox(height: 20),
-              const _SmallHeading('Or try the Challenge Road'),
+              const _SmallHeading('Challenge Road'),
               _LoadoutTile(
                 icon: Icons.flag,
                 color: _roadColor,
                 title: '${nextChallenge.number}. ${nextChallenge.name}',
                 subtitle:
-                    '${ChallengeDef.levels} monsters · ${meta.totalStars} / '
-                    '${ChallengeCatalog.maxStars} stars',
+                    '${meta.totalStars} / ${ChallengeCatalog.maxStars} stars',
                 trailing: _Stars(meta.challengeStars(nextChallenge)),
                 onTap: () => game.openTab(HomeTab.road),
               ),
@@ -606,14 +603,6 @@ class _RunCard extends StatelessWidget {
           size: 30,
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: 4),
-        Text(
-          meta.checkpoint == 0
-              ? 'Beat the boss every 20 stages to save a checkpoint.'
-              : 'Checkpoint saved at stage ${meta.checkpoint}.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: Palette.textSoft),
-        ),
         const SizedBox(height: 6),
         // A smaller hero on short screens keeps Start run in view.
         HeroPortrait(
@@ -622,14 +611,6 @@ class _RunCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         WorldTrack(meta: meta),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _BigStat('Best stage', '${meta.bestStage}')),
-            const SizedBox(width: 10),
-            Expanded(child: _BigStat('Runs', '${meta.runs}')),
-          ],
-        ),
         const SizedBox(height: 16),
         ChunkyButton(
           key: const Key('startRun'),
@@ -675,7 +656,7 @@ class WorldTrack extends StatelessWidget {
           Row(
             children: [
               Text(
-                'Stages $start-${start + length - 1}',
+                'Best ${meta.bestStage}',
                 style: const TextStyle(fontSize: 13, color: Palette.textSoft),
               ),
               const Spacer(),
@@ -731,7 +712,7 @@ class WorldTrack extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Next boss: stage $nextBoss drops ${drop.shards} Shards'
+            'Boss $nextBoss: ${drop.shards} Shards'
             '${prize == null ? '' : ' + $prize'}',
             key: const Key('nextDrop'),
             textAlign: TextAlign.center,
@@ -811,34 +792,6 @@ class HeroImage extends StatelessWidget {
         BlendMode.srcATop,
       ),
       child: image,
-    );
-  }
-}
-
-class _BigStat extends StatelessWidget {
-  const _BigStat(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: insetDecoration(),
-      child: Column(
-        children: [
-          OutlinedText(value, size: 26),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Palette.textMuted,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -963,18 +916,11 @@ class _HowToPlay extends StatelessWidget {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: const [
             Text(
-              '• Your build fights for you: auto attacks, companions, '
-              'coins and cards. Run ends at 0 HP.\n'
-              '• Tapping is a bonus: taps fill Rally, which speeds up your '
-              'whole build for a few seconds.\n'
-              '• Tap goblins, stars and orbs when they pop up.\n'
-              '• Cards: tap a glowing one, or switch on AUTO.\n'
-              '• A boss waits every 20 stages. Beat it to save a checkpoint: '
-              'your next run starts right after it.\n'
-              '• After each boss, pick 1 free upgrade. A World is 100 '
-              'stages; upgrades reset when a new World begins.\n'
-              '• Rest stops (stages 10, 30, 50...) heal you.\n'
-              '• Kills bank Shards. Spend them on armor, allies and skills.',
+              '• Your build fights for you. Taps add a little damage.\n'
+              '• Tap glowing cards, or turn on auto-play.\n'
+              '• Tap goblins and orbs when they pop up.\n'
+              '• Bosses every 20 stages save a checkpoint and give a pick.\n'
+              '• Shards buy armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
           ],
@@ -1012,30 +958,14 @@ class RunControlsOverlay extends StatelessWidget {
                 valueListenable: game.metaChanged,
                 builder: (context, _, _) {
                   final on = game.meta.autoPlayCards;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ChunkyIconButton(
-                        key: const Key('autoPlayToggle'),
-                        onPressed: () => game.setAutoPlayCards(!on),
-                        tooltip: on
-                            ? 'Cards play themselves (tap to play by hand)'
-                            : 'Play cards by hand (tap for auto-play)',
-                        icon: on
-                            ? Icons.smart_toy_rounded
-                            : Icons.back_hand_rounded,
-                        color: on ? ChunkyColor.green : ChunkyColor.blue,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        on ? 'AUTO' : 'HAND',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontFamily: Fonts.display,
-                          shadows: kOutline,
-                        ),
-                      ),
-                    ],
+                  return ChunkyIconButton(
+                    key: const Key('autoPlayToggle'),
+                    onPressed: () => game.setAutoPlayCards(!on),
+                    tooltip: on ? 'Auto-play: on' : 'Auto-play: off',
+                    icon: on
+                        ? Icons.smart_toy_rounded
+                        : Icons.back_hand_rounded,
+                    color: on ? ChunkyColor.green : ChunkyColor.blue,
                   );
                 },
               ),
@@ -1199,7 +1129,7 @@ class StageClearOverlay extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$word ${run.stage} cleared!',
+                  '$word ${run.stage} cleared',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 30,
@@ -1209,7 +1139,7 @@ class StageClearOverlay extends StatelessWidget {
                 ),
                 if (run.clearedWorld)
                   Text(
-                    'World cleared! Upgrades reset for the next World.',
+                    'World cleared!',
                     key: const Key('worldCleared'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 16, shadows: kOutline),
@@ -1220,8 +1150,7 @@ class StageClearOverlay extends StatelessWidget {
                 ],
                 if (run.nextHealsAfterBoss)
                   Text(
-                    'Boss down! You rest and heal '
-                    '${(run.balance.bossHealFraction * 100).round()}%.',
+                    'Healed ${(run.balance.bossHealFraction * 100).round()}%',
                     key: const Key('bossHeal'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 16, shadows: kOutline),
@@ -1285,7 +1214,7 @@ class _BossRewardCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Checkpoint saved at stage ${reward.drop.stage}!',
+            'Checkpoint saved!',
             textAlign: TextAlign.center,
             style: displayStyle(18, outline: 1.4, drop: 1.5),
           ),

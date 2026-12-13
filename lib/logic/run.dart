@@ -136,9 +136,6 @@ enum SpotlightKind {
   /// A treasure goblin: tap it for a pile of gold.
   goblin('Treasure goblin', 'Tap for gold!'),
 
-  /// A rally star: tap it to fire a Rally at once.
-  star('Rally star', 'Tap to Rally!'),
-
   /// A power orb: tap it for a huge hit.
   orb('Power orb', 'Tap for a big hit!');
 
@@ -409,7 +406,7 @@ class Run {
   final List<CompanionDef> _found = [];
   final Random _random;
 
-  /// Engine and Rally stats from the skill tree, hero and upgrades.
+  /// Engine stats from the skill tree, hero and upgrades.
   EngineBonus get engine => meta.skills.engine + _stats.engine;
 
   /// True: the run plays a ready card by itself ([autoPickCard]). The
@@ -903,59 +900,6 @@ class Run {
   /// Extra Power from Rage right now (0.2 = +20%).
   double get rageBonus => engine.rage * min(_rage, EngineRules.rageStacks);
 
-  // ---- Rally (0.25.0) ----
-
-  double _rallyMeter = 0;
-  double _rallyLeft = 0;
-  int _rallies = 0;
-
-  /// 0..1: how full the Rally meter is (stays empty during a Rally).
-  double get rallyMeter => _rallyMeter;
-
-  /// True while a Rally makes every engine run faster.
-  bool get rallyActive => _rallyLeft > 0;
-
-  /// Seconds left of the current Rally.
-  double get rallyLeft => _rallyLeft;
-
-  /// Rallies fired this run.
-  int get rallies => _rallies;
-
-  /// Seconds one Rally lasts.
-  double get rallySeconds => balance.rallySeconds + engine.rallySeconds;
-
-  /// How much one tap fills the meter.
-  double get rallyPerTap => balance.rallyTaps <= 0
-      ? 0
-      : max(0.0, 1 + engine.rallyFill) / balance.rallyTaps;
-
-  /// How fast the engines run right now (Rally doubles it).
-  double get engineHaste => rallyActive ? balance.rallyHaste : 1;
-
-  /// Adds [share] to the Rally meter (taps, Rally cards). A full meter
-  /// fires a Rally. Does nothing during a Rally.
-  void _fillRally(double share) {
-    if (rallyActive || share <= 0) return;
-    _rallyMeter += share;
-    if (_rallyMeter >= 1) _startRally();
-  }
-
-  void _startRally() {
-    _rallyMeter = 0;
-    _rallyLeft = rallySeconds;
-    _rallies++;
-    _rallyStarted = true;
-  }
-
-  bool _rallyStarted = false;
-
-  /// True once after a Rally fired (for the screen's flash). Clears it.
-  bool takeRallyStarted() {
-    final r = _rallyStarted;
-    _rallyStarted = false;
-    return r;
-  }
-
   // ---- Damage split and DPS (0.25.0) ----
 
   int _tapDealt = 0;
@@ -1103,7 +1047,6 @@ class Run {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
     _healPerTap();
-    _fillRally(rallyPerTap);
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -1639,19 +1582,16 @@ class Run {
     _fightSeconds += dt;
     _monsterSeconds += dt;
     _tickDps(dt);
-    // Rally: every engine runs faster for a while.
-    final haste = dt * engineHaste;
-    if (_rallyLeft > 0) _rallyLeft = max(0, _rallyLeft - dt);
     _tickSpotlight(dt);
-    _tickCards(dt, haste);
+    _tickCards(dt);
     if (_isOver || _idle) return MonsterAttack.none;
     _tickAutoPlay();
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickCompanion(haste);
+    _tickCompanion(dt);
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickAutoAttack(haste);
+    _tickAutoAttack(dt);
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickBarrage(haste);
+    _tickBarrage(dt);
     if (_isOver || _idle) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
@@ -2036,7 +1976,6 @@ class Run {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
     _healPerTap();
-    _fillRally(rallyPerTap);
     // A weak spot hit is worth a big share of Power, not of a tap.
     final roll = _roll(power, forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
@@ -2203,7 +2142,6 @@ class Run {
   /// Does what [card] does (played from hand slot [slot]).
   CardPlay _resolveCard(PlayCard card, int slot) {
     final power = cardPower(card);
-    if (card.rally > 0) _fillRally(card.rally * power);
 
     var goldGained = 0;
     if (card.gold > 0) goldGained += (card.gold * power).round();
@@ -2340,10 +2278,9 @@ class Run {
     return hit;
   }
 
-  /// Buffs run out, burns tick and summons act. The card timer runs
-  /// [haste] seconds (faster during a Rally).
-  void _tickCards(double dt, double haste) {
-    _cardWait = max(0, _cardWait - haste);
+  /// Buffs run out, burns tick and summons act.
+  void _tickCards(double dt) {
+    _cardWait = max(0, _cardWait - dt);
     var changed = false;
     for (final b in [..._buffs]) {
       if (b.def.healPerSecond > 0) {
@@ -2528,10 +2465,6 @@ class Run {
         _dust += gold;
         _dustEarned += gold;
         return SpotlightResult(kind: spot.kind, gold: gold);
-      case SpotlightKind.star:
-        _rallyMeter = 0;
-        _startRally();
-        return SpotlightResult(kind: spot.kind);
       case SpotlightKind.orb:
         final roll = _roll(power * 4, forceCrit: true);
         _onCrit();
@@ -2555,7 +2488,4 @@ class Run {
   void showSpotlight(SpotlightKind kind) {
     _spot = Spotlight(kind, 0.5, -0.4, balance.spotlightSeconds);
   }
-
-  /// Fills the Rally meter to [share] (tests and screenshot builds).
-  void debugSetRally(double share) => _rallyMeter = share.clamp(0.0, 0.999);
 }

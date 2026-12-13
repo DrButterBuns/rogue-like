@@ -148,7 +148,6 @@ class PlayCard {
     this.goldShareCap = 0,
     this.bounty = 0,
     this.shards = 0,
-    this.rally = 0,
     this.heroId,
   });
 
@@ -187,8 +186,6 @@ class PlayCard {
   final double burnSeconds;
 
   /// The monster does nothing for this long.
-  /// Fills this share of the Rally meter (0.3 = 30%).
-  final double rally;
 
   final double freezeSeconds;
 
@@ -684,8 +681,7 @@ class DeckCatalog {
     name: 'Storm Edge',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    text: 'Rally +30%. 4s: every 3rd tap hits twice, 2nd crits.',
-    rally: 0.3,
+    text: '4s: every 3rd tap hits twice, 2nd crits.',
     buff: BuffDef(
       seconds: 4,
       bonus: CardDef(id: 'storm_edge', echoEvery: 3, echoAlwaysCrits: true),
@@ -715,8 +711,7 @@ class DeckCatalog {
     name: 'Static Charge',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    text: 'Rally +40%. 4s: every 5th tap deals 6x.',
-    rally: 0.4,
+    text: '4s: every 5th tap deals 6x.',
     buff: BuffDef(
       seconds: 4,
       bonus: CardDef(id: 'static_charge', burstEvery: 5, burstMultiplier: 6),

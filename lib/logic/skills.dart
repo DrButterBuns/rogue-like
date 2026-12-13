@@ -24,7 +24,7 @@ enum SkillBranch {
   marksman('Marksman', 'Crits', 'ranger'),
   trapper('Trapper', 'Control', 'ranger'),
   windrunner('Windrunner', 'Blades: auto attacks', 'ranger'),
-  fury('Fury', 'Rally and rage', 'berserker'),
+  fury('Fury', 'Taps and rage', 'berserker'),
   bloodthirst('Bloodthirst', 'Healing', 'berserker'),
   juggernaut('Juggernaut', 'Toughness and cards', 'berserker'),
   pack('Pack', 'Pack: companion power', 'beastcaller'),
@@ -199,7 +199,7 @@ class SkillNode {
   /// +0.25 means 25% more damage to bosses.
   final double bossDamageBonus;
 
-  /// Engine and Rally stats (0.25.0).
+  /// Engine stats (0.25.0).
   final EngineBonus engine;
 
   /// The hero this node belongs to.
@@ -747,12 +747,11 @@ class SkillCatalog {
   static const carnage = SkillNode(
     id: 'carnage',
     name: 'Carnage',
-    description:
-        'Extra damage from a kill carries over. Rally fills 25% faster.',
+    description: 'Extra damage from a kill carries over. Taps +25%.',
     branch: SkillBranch.fury,
     tier: 4,
     overkill: true,
-    engine: EngineBonus(rallyFill: 0.25),
+    engine: EngineBonus(tapBonus: 0.25),
   );
   static const seeingRed = SkillNode(
     id: 'seeing_red',
@@ -768,12 +767,12 @@ class SkillCatalog {
   static const warcry = SkillNode(
     id: 'warcry',
     name: 'Warcry',
-    description: '+35% damage, first hit deals triple. Rally lasts 3s longer.',
+    description: '+35% damage, first hit deals triple. Rage +2% per hit.',
     branch: SkillBranch.fury,
     tier: 6,
     damageBonus: 0.35,
     firstHitBonus: 2.0,
-    engine: EngineBonus(rallySeconds: 3),
+    engine: EngineBonus(rage: 0.02),
   );
 
   // Bloodthirst: heal by killing.
@@ -1310,6 +1309,6 @@ class SkillBonuses {
   final double attackSlow;
   final double bossDamageBonus;
 
-  /// Engine and Rally stats, all nodes added up.
+  /// Engine stats, all nodes added up.
   final EngineBonus engine;
 }

@@ -35,7 +35,7 @@ void main() {
     await tester.tap(find.text('Heroes'));
     await tester.pump();
     expect(find.text('Striker'), findsOneWidget);
-    expect(find.text('Reach stage 10 to unlock'), findsNothing);
+    expect(find.text('Stage 10'), findsNothing);
 
     // Tough Skin is the first Survivor node.
     final toughSkin = find.text(SkillCatalog.toughSkin.name);

@@ -62,64 +62,6 @@ void main() {
     });
   });
 
-  group('Rally', () {
-    test('taps fill the meter; a full meter speeds every engine up', () {
-      final r = run();
-      for (var i = 0; i < quiet.rallyTaps - 1; i++) {
-        r.tap();
-      }
-      expect(r.rallyActive, isFalse);
-      expect(r.engineHaste, 1);
-      r.tap();
-      expect(r.rallyActive, isTrue);
-      expect(r.takeRallyStarted(), isTrue);
-      expect(r.takeRallyStarted(), isFalse);
-      expect(r.engineHaste, quiet.rallyHaste);
-      expect(r.rallyMeter, 0);
-      // Taps during a Rally don't fill the next one.
-      r.tap();
-      expect(r.rallyMeter, 0);
-      r.tick(quiet.rallySeconds + 0.01);
-      expect(r.rallyActive, isFalse);
-      expect(r.rallies, 1);
-    });
-
-    test('Rally fill and length come from the build', () {
-      final r = run(engine: const EngineBonus(rallyFill: 0.5, rallySeconds: 3));
-      expect(r.rallyPerTap, closeTo(1.5 / quiet.rallyTaps, 1e-9));
-      expect(r.rallySeconds, quiet.rallySeconds + 3);
-      r.debugSetRally(0.99);
-      r.tap();
-      expect(r.rallyLeft, quiet.rallySeconds + 3);
-    });
-
-    test('a Rally makes auto attacks come faster', () {
-      const b = Balance(
-        baseTapDamage: 100,
-        baseMonsterHp: 1000000,
-        hpGrowthPerStage: 1,
-        bossEvery: 0,
-        surpriseEvery: 0,
-        damageSpread: 0,
-        critChance: 0,
-        monsterAttackSeconds: 1000,
-        spotlightEvery: 0,
-        autoAttackSeconds: 2,
-      );
-      final calm = run(balance: b);
-      final rally = run(balance: b)..debugSetRally(0.999);
-      rally.tap();
-      for (var i = 0; i < 160; i++) {
-        calm.tick(0.05);
-        rally.tick(0.05);
-      }
-      expect(
-        rally.takeAutoAttacks().length,
-        greaterThan(calm.takeAutoAttacks().length),
-      );
-    });
-  });
-
   group('Blades', () {
     const b = Balance(
       baseTapDamage: 100,
@@ -314,12 +256,6 @@ void main() {
       expect(r.dust, gold + r.goblinGold);
       expect(r.spotlight, isNull);
       expect(r.spotlightsTapped, 1);
-    });
-
-    test('a star starts a Rally', () {
-      final r = run()..showSpotlight(SpotlightKind.star);
-      r.tapSpotlight();
-      expect(r.rallyActive, isTrue);
     });
 
     test('an orb crits for 4x Power', () {

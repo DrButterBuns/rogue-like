@@ -54,10 +54,6 @@ class _DeckTabState extends State<DeckTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _TabIntro(
-                'Pick ${DeckRules.deckSize} cards. Hold '
-                '${DeckRules.handSize} in a run and play one every 3 seconds.',
-              ),
               Row(
                 children: [
                   Expanded(
@@ -91,11 +87,6 @@ class _DeckTabState extends State<DeckTab> {
                   DeckCardTile(card: heroCard),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${heroCard.name} is always in ${meta.hero.name}\'s deck.',
-                style: TextStyle(fontSize: 13, color: Palette.textSoft),
-              ),
               if (_note case final note?)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -108,8 +99,6 @@ class _DeckTabState extends State<DeckTab> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 16),
-              const _CardPowerHelp(),
               const SizedBox(height: 16),
               const OutlinedText('Card packs', size: 20),
               const SizedBox(height: 6),
@@ -124,11 +113,6 @@ class _DeckTabState extends State<DeckTab> {
               OutlinedText(
                 'Collection $owned / ${DeckCatalog.collectible.length}',
                 size: 20,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Bosses sometimes drop new cards.',
-                style: TextStyle(fontSize: 13, color: Palette.textSoft),
               ),
               const SizedBox(height: 8),
               _TypeFilter(
@@ -238,47 +222,7 @@ class DeckCardTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(5, 5, 6, 0),
-              child: Row(
-                children: [
-                  // Rarity gem (cards have no cost since 0.24.0).
-                  Container(
-                    width: 18,
-                    height: 18,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: locked
-                          ? const Color(0xFF2F3E8F)
-                          : Color(card.rarity.color),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Palette.ink, width: 2),
-                    ),
-                    child: locked
-                        ? Text(
-                            '?',
-                            style: displayStyle(11, outline: 1, drop: 0),
-                          )
-                        : null,
-                  ),
-                  const Spacer(),
-                  Text(
-                    locked
-                        ? card.rarity.label.toUpperCase()
-                        : card.isHeroCard
-                        ? 'HERO'
-                        : card.type.label.toUpperCase(),
-                    style: const TextStyle(
-                      fontFamily: Fonts.display,
-                      fontSize: 10,
-                      color: Colors.white,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
@@ -344,60 +288,6 @@ class DeckCardTile extends StatelessWidget {
                   size: 15,
                   color: Colors.white,
                 ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// What run upgrades do for each card type.
-class _CardPowerHelp extends StatelessWidget {
-  const _CardPowerHelp();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: insetDecoration(radius: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Shop upgrades in a run power up card types:',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          for (final t in DeckType.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Row(
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: Color(t.color),
-                      borderRadius: BorderRadius.circular(3),
-                      border: Border.all(color: Palette.ink, width: 1.5),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${t.label}: ',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      'more ${t.powerMeans}',
-                      style: TextStyle(fontSize: 13, color: Palette.textSoft),
-                    ),
-                  ),
-                ],
               ),
             ),
         ],
@@ -488,13 +378,6 @@ class _PackTile extends StatelessWidget {
                 Text(
                   '${pack.cards} cards · up to ${best.label}',
                   style: TextStyle(fontSize: 13, color: color),
-                ),
-                Text(
-                  [
-                    for (final r in pack.weights.keys)
-                      '${r.label} ${(pack.chanceOf(r) * 100).round()}%',
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: Palette.textSoft),
                 ),
               ],
             ),

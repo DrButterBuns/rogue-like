@@ -105,9 +105,9 @@ void main() {
       expect(meta.buySkill(SkillCatalog.heavyHands), isTrue);
       expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));
       meta.selectHero(HeroCatalog.berserker);
-      // Heavy Hands +12% (the Berserker's own bonus is Rally and Rage).
+      // Heavy Hands +12% (the Berserker's own bonus is taps and Rage).
       expect(meta.skillBonuses.damageBonus, closeTo(0.12, 1e-9));
-      expect(meta.skillBonuses.engine.rallyFill, closeTo(0.5, 1e-9));
+      expect(meta.skillBonuses.engine.tapBonus, closeTo(1.25, 1e-9));
       expect(meta.respecSkills(), SkillCatalog.heavyHands.cost);
       expect(meta.skills, [SkillCatalog.sharpEdge]);
       final saved = MetaProgress.fromJson(meta.toJson());
@@ -148,7 +148,7 @@ void main() {
       final b = runAs(HeroCatalog.berserker);
       expect(b.playerMaxHp, 120);
       expect(b.power, closeTo(10, 1e-9));
-      expect(b.tapDamage, closeTo(15, 1e-9));
+      expect(b.tapDamage, closeTo(20, 1e-9));
       expect(b.monsterDamage, 12);
     });
 

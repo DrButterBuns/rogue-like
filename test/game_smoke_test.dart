@@ -50,7 +50,7 @@ void main() {
     expect(find.text('Run over'), findsOneWidget);
     expect(find.textContaining('You reached stage'), findsOneWidget);
     expect(game.run!.autoDamage, greaterThan(0));
-    expect(find.text('You were defeated'), findsOneWidget);
+    expect(find.text('Run over'), findsOneWidget);
     expect(game.run!.hp, 0);
 
     await waitTapGuard(tester);

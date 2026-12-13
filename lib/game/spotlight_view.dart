@@ -8,7 +8,7 @@ import 'package:flutter/painting.dart';
 import '../logic/run.dart';
 import '../ui/style.dart';
 
-/// A spotlight event (0.25.0): a treasure goblin, rally star or power orb
+/// A spotlight event (0.25.0): a treasure goblin or power orb
 /// that pops up near the monster for a few seconds. Tapping it is the
 /// best use of a tap; ignoring it costs nothing. The game moves it and
 /// sets [spot] every frame.
@@ -47,7 +47,6 @@ class SpotlightView extends PositionComponent with TapCallbacks {
 
   static Color colorOf(SpotlightKind kind) => switch (kind) {
     SpotlightKind.goblin => const Color(0xFFFFCA28),
-    SpotlightKind.star => const Color(0xFFFF7043),
     SpotlightKind.orb => const Color(0xFFB388FF),
   };
 
@@ -84,24 +83,6 @@ class SpotlightView extends PositionComponent with TapCallbacks {
         final sack = Offset(c.dx + r * 0.7, c.dy + r * 0.6);
         canvas.drawCircle(sack, r * 0.45, Paint()..color = Palette.ink);
         canvas.drawCircle(sack, r * 0.38, Paint()..color = color);
-      case SpotlightKind.star:
-        final path = Path();
-        for (var i = 0; i < 10; i++) {
-          final a = -pi / 2 + i * pi / 5 + _time;
-          final rr = i.isEven ? r * 1.15 : r * 0.5;
-          final p = Offset(c.dx + cos(a) * rr, c.dy + sin(a) * rr);
-          i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-        }
-        path.close();
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = Palette.ink
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 6
-            ..strokeJoin = StrokeJoin.round,
-        );
-        canvas.drawPath(path, Paint()..color = color);
       case SpotlightKind.orb:
         canvas.drawCircle(c, r, Paint()..color = Palette.ink);
         canvas.drawCircle(c, r - 3, Paint()..color = color);

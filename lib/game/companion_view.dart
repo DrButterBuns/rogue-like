@@ -118,7 +118,7 @@ class CompanionView extends PositionComponent {
 
     _nameText.render(
       canvas,
-      slot == 0 ? '${def.name} Lv ${companion.level}' : 'Lv ${companion.level}',
+      'Lv ${companion.level}',
       Vector2(r, -2),
       anchor: Anchor.bottomCenter,
     );

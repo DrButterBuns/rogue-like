@@ -106,7 +106,7 @@ void main() {
       expect(run.cardWait, DeckRules.playCooldown);
       expect(run.canPlay(0), isFalse);
       expect(run.playCard(0), isNull);
-      // A few taps don't speed it up (a full Rally meter would).
+      // Taps don't speed it up.
       for (var i = 0; i < 20; i++) {
         run.tap();
       }
