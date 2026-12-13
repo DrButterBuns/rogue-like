@@ -149,6 +149,16 @@ What changed:
 - **The run shop sells upgrades** (the old basic cards, 20 of them): run stats plus a boost to one card type ("Spell cards +15%"). Upgrades that fit your deck show up 3x as often and are tagged. Price is 12 x 1.16 per upgrade owned.
 - Pacing checked with `tool/pacing_report.dart` at 20 and 45 minutes a day: within a few days of 0.20.
 
+## 0.23: playtest fixes
+
+- **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-ups that show up mid-tapping (that button, the shop, Run over, Challenge result) ignore taps for a moment.
+- **No more freeze locks:** each freeze on the same monster lasts half as long as the one before (Frost Nova, Blizzard). Shields from Guard cards no longer stack; a new one replaces a smaller one.
+- **Gold:** extra gold from kills (upgrades, buffs, armor, skills, companion) caps at +100%. Crit gold (Midas Touch, Philosopher's Stone) pays at most 5 per monster.
+- **Shards path:** Shard Harvest (+2 Shards) and Soul Lantern (+6) deck cards, and the Shard Dust upgrade (+6% run Shards). Endless runs only.
+- **Challenge Road:** replays pay no Shards; only the first clear (now 30 + 8 per challenge) and first 3 stars. Endless runs pay more to make up for it: floor(stage^1.3 / 2.5) + 15 per boss.
+- **Inventory:** a Your build panel shows what a new run starts with.
+- Shorter text on the shop, deck, allies, armory, road and how-to sections.
+
 ## Run it on your phone (from the iMac)
 
 You do this setup once.

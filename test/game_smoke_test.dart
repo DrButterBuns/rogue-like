@@ -4,6 +4,8 @@ import 'package:rogue_like/game/tapper_game.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'smoke_helpers.dart';
+
 void main() {
   testWidgets('start a run, tap the monster, get defeated', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -30,8 +32,9 @@ void main() {
 
     // Stand still until the monster wins (100 HP, 6 damage every 3s). The
     // hero's auto attack clears a few stages on its own first.
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 60 && !game.run!.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));
+      await pressNextStage(tester);
     }
     expect(game.run!.isOver, isTrue);
     expect(find.text('Run over'), findsOneWidget);
@@ -40,6 +43,7 @@ void main() {
     expect(find.text('You were defeated'), findsOneWidget);
     expect(game.run!.hp, 0);
 
+    await waitTapGuard(tester);
     await tester.ensureVisible(find.text('Try again'));
     await tester.tap(find.text('Try again'));
     await tester.pump();

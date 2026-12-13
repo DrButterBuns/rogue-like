@@ -8,6 +8,8 @@ import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'smoke_helpers.dart';
+
 void main() {
   testWidgets('open the road, beat challenge 1, get the prize, go next', (
     tester,
@@ -47,6 +49,8 @@ void main() {
     while (!run.isOver && guard++ < 20000) {
       if (run.inShop) {
         game.leaveShop();
+      } else if (run.awaitingNext) {
+        game.nextStage();
       } else {
         run.tap();
       }
@@ -57,6 +61,7 @@ void main() {
     expect(find.text('Challenge cleared!'), findsOneWidget);
     expect(find.text('You opened a Wooden Chest'), findsOneWidget);
     expect(find.text('First clear prize'), findsOneWidget);
+    await waitTapGuard(tester);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(

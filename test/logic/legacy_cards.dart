@@ -1,4 +1,4 @@
-// The rule-changing deck cards the run shop sold before 0.21.0. Deck
+// The rule-changing deck cards the run shop sold before 0.23.0. Deck
 // cards are now collected outside runs (lib/logic/deck.dart), but their
 // stats still run through CardStats as buff bonuses, so these tests keep
 // checking the stat engine with them (given with Run.grantCard).
