@@ -9,10 +9,13 @@
 /// - taps [SimPlayer.tapsPerSecond] times a second, and reacts to boss
 ///   specials (stops tapping during Thorn Bloom, taps Ember Breath's weak
 ///   spot after about a second);
-/// - in the shop, buys the dearest deck card it can afford while a slot is
-///   free, then basic cards with what is left; never sells or rerolls,
-///   and skips Shard cards (0.21.0; tool/strategy_report.dart plays a
-///   Shard build);
+/// - plays a deck card as soon as the charge meter holds its cost, leftmost
+///   first, but keeps Guard cards for when it is hurt (under 70% HP)
+///   unless the whole hand is Guard cards;
+/// - in the shop, buys upgrades for its deck's card types first, then any
+///   others, while gold lasts; never rerolls;
+/// - builds its deck from the rarest cards it owns, and buys a Card Pack
+///   when nothing else is worth saving for (or a Big Pack once rich);
 /// - between runs, saves for the cheapest next skill node or companion
 ///   level; when neither is open, buys an armor shop piece rarer than
 ///   what it wears, and when there is none of those, the best chest it
@@ -24,7 +27,7 @@ library;
 import 'dart:math';
 
 import 'armor.dart';
-import 'cards.dart';
+import 'deck.dart';
 import 'challenges.dart';
 import 'companions.dart';
 import 'enemies.dart';
@@ -72,6 +75,7 @@ class SimRun {
     required this.bonusShards,
     required this.timedOut,
     required this.found,
+    this.cardsFound = const [],
   });
 
   /// Stage the run ended on.
@@ -88,6 +92,7 @@ class SimRun {
   final int bonusShards;
   final bool timedOut;
   final List<CompanionDef> found;
+  final List<PlayCard> cardsFound;
 }
 
 /// Plays one run with the model player's shop habits.
@@ -95,7 +100,6 @@ SimRun simulateRun(
   Run run, {
   SimPlayer player = const SimPlayer(),
   double dt = 0.05,
-  void Function(Run run)? shopPolicy,
 }) {
   final tapEvery = 1 / player.tapsPerSecond;
   var tapClock = 0.0;
@@ -103,7 +107,7 @@ SimRun simulateRun(
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
       shops++;
-      (shopPolicy ?? _shop)(run);
+      _shop(run);
       run.leaveShop();
       continue;
     }
@@ -127,6 +131,7 @@ SimRun simulateRun(
       }
       run.tap();
     }
+    if (!run.isOver && !run.inShop) _playCards(run);
     if (!run.isOver && !run.inShop) run.tick(dt);
   }
   return SimRun(
@@ -141,37 +146,34 @@ SimRun simulateRun(
     bonusShards: run.bonusShards,
     timedOut: !run.isOver,
     found: run.companionsFound,
+    cardsFound: run.cardsFound,
   );
 }
 
-/// Cards that only bring gold (a model player buys them last).
-bool _goldOnly(CardDef c) =>
-    (c.goldBonus > 0 ||
-        c.savingsBoost > 0 ||
-        c.doubleGoldEvery > 0 ||
-        c.bossGoldBonus > 0 ||
-        c.critGold > 0 ||
-        c.restGold > 0) &&
-    c.damageBonus <= 0;
+/// Plays deck cards the way the model player does.
+void _playCards(Run run) {
+  final hand = run.hand;
+  final hurt = run.hp < run.playerMaxHp * 0.7;
+  final allGuard = hand.nonNulls.every((c) => c.type == DeckType.guard);
+  for (var i = 0; i < hand.length; i++) {
+    final c = hand[i];
+    if (c == null || !run.canPlay(i)) continue;
+    if (c.type == DeckType.guard && !hurt && !allGuard) continue;
+    run.playCard(i);
+    return;
+  }
+}
 
 void _shop(Run run) {
   final shop = run.shop!;
-  // Fighting cards before pure gold cards, dearest first, while there is
-  // room.
-  int rank(int i) =>
-      shop.offers[i].price + (_goldOnly(shop.offers[i].card) ? 0 : 1000);
-  while (!run.slotsFull) {
-    final offers = [
-      for (var i = 0; i < shop.offers.length; i++)
-        if (!shop.offers[i].sold &&
-            shop.offers[i].price <= run.gold &&
-            !shop.offers[i].card.paysShards)
-          i,
-    ]..sort((a, b) => rank(b).compareTo(rank(a)));
-    if (offers.isEmpty || !run.buy(offers.first)) break;
-  }
-  for (var i = 0; i < shop.basicOffers.length; i++) {
-    if (!shop.basicOffers[i].card.paysShards) run.buyBasic(i);
+  final order = [for (var i = 0; i < shop.offers.length; i++) i]
+    ..sort((a, b) {
+      final fa = shop.fitsDeck(shop.offers[a].card) ? 0 : 1;
+      final fb = shop.fitsDeck(shop.offers[b].card) ? 0 : 1;
+      return fa.compareTo(fb);
+    });
+  for (final i in order) {
+    run.buy(i);
   }
 }
 
@@ -259,6 +261,10 @@ class SimCareer {
     for (final c in r.found) {
       meta.unlockCompanion(c);
     }
+    for (final c in r.cardsFound) {
+      meta.addCard(c);
+    }
+    _buildDeck();
   }
 
   void _playEndless() {
@@ -266,6 +272,9 @@ class SimCareer {
     final r = simulateRun(
       Run(
         meta: meta.bonuses,
+        hero: meta.hero,
+        deck: meta.deckForRun,
+        findableCards: meta.lockedCards,
         companion: meta.companionForRun,
         findableCompanions: meta.lockedCompanions,
         random: random,
@@ -289,6 +298,8 @@ class SimCareer {
       Run(
         balance: c.balance,
         meta: meta.bonuses,
+        hero: meta.hero,
+        deck: meta.deckForRun,
         companion: c.allowsCompanion ? meta.companionForRun : null,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
@@ -322,7 +333,10 @@ class SimCareer {
 
   /// Spends Shards on the cheapest useful thing until nothing is
   /// affordable.
+  bool _packBought = false;
+
   void _spend() {
+    _packBought = false;
     while (true) {
       final options = <(int, void Function())>[];
       // Skill tree: the next node of each branch.
@@ -369,6 +383,18 @@ class SimCareer {
           }
         }
       }
+      // Card packs: bought with Shards well over what the cheapest skill
+      // or companion level needs (one pack per spending trip).
+      final target = options.isEmpty ? 0 : options.map((o) => o.$1).reduce(min);
+      if (!_packBought && meta.lockedCards.isNotEmpty) {
+        final pack = meta.shards - target >= CardPack.big.cost * 3
+            ? CardPack.big
+            : CardPack.basic;
+        if (meta.shards - target >= pack.cost * 2) {
+          options.add((0, () => meta.openPack(pack, random)));
+          _packBought = true;
+        }
+      }
       final affordable = [
         for (final o in options)
           if (o.$1 <= meta.shards) o,
@@ -377,8 +403,22 @@ class SimCareer {
       final before = meta.shards;
       affordable.first.$2();
       if (meta.shards >= before) return; // Nothing was bought.
+      _buildDeck();
       shardsSpent += before - meta.shards;
       skillDay.putIfAbsent(meta.skills.length, () => days);
+    }
+  }
+
+  /// The model player's deck: its rarest cards (catalog order breaks
+  /// ties).
+  void _buildDeck() {
+    final best = [...meta.collection]
+      ..sort((a, b) => b.rarity.index.compareTo(a.rarity.index));
+    for (final c in meta.deck) {
+      meta.removeFromDeck(c);
+    }
+    for (final c in best.take(DeckRules.deckSize)) {
+      meta.addToDeck(c);
     }
   }
 
@@ -395,7 +435,7 @@ class SimCareer {
     final c = meta.activeCompanion;
     return 'day $days: best stage ${meta.bestStage}, '
         'road ${meta.challengesBeaten}/20 (${meta.totalStars}*), '
-        'skills ${meta.skills.length}/${SkillCatalog.knight.length}, '
+        'skills ${meta.skills.length}/${SkillCatalog.knight.length}, cards ${meta.collection.length}, '
         'armor ${meta.armor.length}/${ArmorCatalog.all.length}, '
         'companion ${c == null ? '-' : '${c.name} L${meta.companionLevel(c)}'}, '
         'shards earned $shardsEarned, runs $endlessRuns+$challengeAttempts';

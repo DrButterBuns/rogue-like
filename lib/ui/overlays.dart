@@ -7,6 +7,7 @@ import '../game/companion_view.dart';
 import '../game/tapper_game.dart';
 import '../logic/armor.dart';
 import '../logic/cards.dart';
+import '../logic/deck.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/heroes.dart';
@@ -20,6 +21,7 @@ import '../version.dart';
 import 'style.dart';
 
 part 'challenge_overlays.dart';
+part 'deck_tab.dart';
 part 'home_shell.dart';
 part 'inventory_tab.dart';
 
@@ -108,8 +110,8 @@ class RunOverOverlay extends StatelessWidget {
         _Stat('Damage taken', '${run.damageTaken}'),
         _Stat('Gold earned', '${run.goldEarned}'),
         _Stat('Auto attack damage', '${run.autoDamage}'),
-        _Stat('Deck cards', '${run.cards.length}'),
-        _Stat('Basic cards', '${run.basicCards.length}'),
+        _Stat('Cards played', '${run.cardsPlayed}'),
+        _Stat('Upgrades bought', '${run.upgrades.length}'),
         if (run.bonusShards > 0) _Stat('Shard Cache', '+${run.bonusShards}'),
         _Stat('Best stage', '${game.bestStage}'),
         _Stat('Shards', '${game.meta.shards}'),
@@ -209,54 +211,25 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     ),
                   const SizedBox(height: 16),
                   _SectionTitle(
-                    'Deck cards',
-                    'Up to ${run.cardSlots}, one of each.',
+                    'Upgrades',
+                    'Stats plus a card-type boost. Price rises.',
                   ),
                   for (final (i, offer) in shop.offers.indexed)
                     _OfferTile(
                       offer: offer,
-                      canAfford: offer.price <= run.gold,
-                      slotsFull: run.slotsFull,
+                      price: run.upgradePrice,
+                      fits:
+                          offer.card.boostType != null &&
+                          run.deckTypes.contains(offer.card.boostType),
+                      canAfford: run.upgradePrice <= run.gold,
                       onBuy: () => setState(() => run.buy(i)),
                     ),
-                  if (shop.abilityOffer case final offer?) ...[
-                    const SizedBox(height: 8),
-                    _SectionTitle(
-                      'Special ability',
-                      'Fills as you fight. Tap it when full.',
-                    ),
-                    _OfferTile(
-                      offer: offer,
-                      canAfford: run.abilityCard == null
-                          ? offer.price <= run.gold
-                          : offer.price <=
-                                run.gold +
-                                    run.sellValue(
-                                      run.cards.indexOf(run.abilityCard!),
-                                    ),
-                      slotsFull: run.abilityCard == null && run.slotsFull,
-                      verb: run.abilityCard == null ? 'Buy' : 'Swap',
-                      onBuy: () => setState(run.buyAbility),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  _SectionTitle(
-                    'Basic cards',
-                    'No limit. Each costs a bit more.',
-                  ),
-                  for (final (i, offer) in shop.basicOffers.indexed)
-                    _OfferTile(
-                      offer: offer,
-                      price: run.basicPrice,
-                      canAfford: run.basicPrice <= run.gold,
-                      slotsFull: false,
-                      onBuy: () => setState(() => run.buyBasic(i)),
-                    ),
+                  _CardPowerRow(run: run),
                   const SizedBox(height: 8),
                   ChunkyButton(
                     label: shop.rerollCost == 0
-                        ? 'Reroll cards (free)'
-                        : 'Reroll cards (${shop.rerollCost} gold)',
+                        ? 'Reroll upgrades (free)'
+                        : 'Reroll upgrades (${shop.rerollCost} gold)',
                     icon: Icons.refresh_rounded,
                     color: ChunkyColor.blue,
                     onPressed: shop.rerollCost <= run.gold
@@ -275,29 +248,16 @@ class _ShopOverlayState extends State<ShopOverlay> {
                     height: 60,
                     fontSize: 24,
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Your deck ${run.cards.length} / ${run.cardSlots}'
-                    '${run.slotsFull ? ' (full: sell one to buy)' : ''}',
-                    style: TextStyle(fontSize: 14, color: Palette.textSoft),
-                  ),
-                  const SizedBox(height: 6),
-                  for (final (i, card) in run.cards.indexed)
-                    _OwnedCardRow(
-                      card: card,
-                      sellValue: run.sellValue(i),
-                      onSell: () => setState(() => run.sell(i)),
-                    ),
-                  if (run.basicCards.isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                  if (run.upgrades.isNotEmpty) ...[
+                    const SizedBox(height: 20),
                     Text(
-                      'Basic cards (${run.basicCards.length})',
+                      'Your upgrades (${run.upgrades.length})',
                       style: TextStyle(fontSize: 14, color: Palette.textSoft),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       [
-                        for (final g in groupCards(run.basicCards))
+                        for (final g in groupCards(run.upgrades))
                           g.count > 1
                               ? '${g.card.name} x${g.count}'
                               : g.card.name,
@@ -310,6 +270,45 @@ class _ShopOverlayState extends State<ShopOverlay> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The power each card type in the deck has from upgrades so far, so the
+/// shop shows what buying does for the deck.
+class _CardPowerRow extends StatelessWidget {
+  const _CardPowerRow({required this.run});
+
+  final Run run;
+
+  @override
+  Widget build(BuildContext context) {
+    final types = [
+      for (final t in DeckType.values)
+        if (run.deckTypes.contains(t)) t,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final t in types)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: Color(t.color),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Palette.ink, width: 2),
+              ),
+              child: Text(
+                '${t.label} +${(run.powerOf(t) * 100).round()}%',
+                style: displayStyle(13, outline: 1.2, drop: 1),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -545,7 +544,7 @@ class _HeroCard extends StatelessWidget {
           for (final p in hero.perks)
             Text('• $p', style: const TextStyle(fontSize: 14)),
           Text(
-            '• Starts with ${sig.name}: ${sig.description}',
+            '• Hero card ${sig.name}, always in the deck: ${sig.text}',
             style: const TextStyle(fontSize: 14),
           ),
           if (!unlocked)
@@ -1392,69 +1391,7 @@ class _ArmorTile extends StatelessWidget {
   }
 }
 
-Color _rarityColor(Rarity r) => switch (r) {
-  Rarity.common => const Color(0xFFB0BEC5),
-  Rarity.uncommon => const Color(0xFF4FC3F7),
-  Rarity.rare => const Color(0xFFFFB74D),
-};
-
 /// A card the hero owns, with a button to sell it for gold.
-class _OwnedCardRow extends StatelessWidget {
-  const _OwnedCardRow({
-    required this.card,
-    required this.sellValue,
-    required this.onSell,
-  });
-
-  final CardDef card;
-  final int sellValue;
-  final VoidCallback onSell;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E3A9E),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _rarityColor(card.rarity)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  card.name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontFamily: Fonts.display,
-                  ),
-                ),
-                Text(
-                  card.description,
-                  style: TextStyle(fontSize: 12, color: Palette.textSoft),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 40,
-            child: OutlinedButton(
-              onPressed: onSell,
-              child: Text('Sell $sellValue'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The rest stop this shop is at: what its surprises gave.
 class _RestStopBanner extends StatelessWidget {
   const _RestStopBanner({required this.rest, this.word = 'Stage'});
 
@@ -1558,33 +1495,25 @@ class _SectionTitle extends StatelessWidget {
 class _OfferTile extends StatelessWidget {
   const _OfferTile({
     required this.offer,
-    this.price,
+    required this.price,
+    required this.fits,
     required this.canAfford,
-    required this.slotsFull,
     required this.onBuy,
-    this.verb = 'Buy',
   });
 
   final ShopOffer offer;
+  final int price;
 
-  /// 'Buy', or 'Swap' for an ability that replaces the one held.
-  final String verb;
-
-  /// Overrides [ShopOffer.price] (basic cards, whose price is live).
-  final int? price;
+  /// The upgrade boosts a card type in the deck.
+  final bool fits;
   final bool canAfford;
-  final bool slotsFull;
   final VoidCallback onBuy;
 
   @override
   Widget build(BuildContext context) {
     final card = offer.card;
-    final cost = price ?? offer.price;
-    final color = card.ability != null
-        ? Color(card.ability!.color)
-        : card.isBasic
-        ? const Color(0xFF90A4AE)
-        : _rarityColor(card.rarity);
+    final type = card.boostType;
+    final color = type == null ? const Color(0xFF90A4AE) : Color(type.color);
     return Opacity(
       opacity: offer.sold ? 0.45 : 1,
       child: Container(
@@ -1594,7 +1523,7 @@ class _OfferTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // A coloured header in the card's rarity or ability colour.
+            // A coloured header in the color of the card type it boosts.
             Container(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
               decoration: BoxDecoration(
@@ -1617,14 +1546,35 @@ class _OfferTile extends StatelessWidget {
                       style: displayStyle(19, outline: 1.6, drop: 2),
                     ),
                   ),
-                  Text(
-                    card.label,
-                    style: const TextStyle(
-                      fontFamily: Fonts.display,
-                      fontSize: 12,
-                      color: Palette.ink,
+                  if (fits)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFE766),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Palette.ink, width: 1.5),
+                      ),
+                      child: const Text(
+                        'Fits your deck',
+                        style: TextStyle(
+                          fontFamily: Fonts.display,
+                          fontSize: 11,
+                          color: Palette.ink,
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      card.label,
+                      style: const TextStyle(
+                        fontFamily: Fonts.display,
+                        fontSize: 12,
+                        color: Palette.ink,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -1644,13 +1594,13 @@ class _OfferTile extends StatelessWidget {
                             color: Color(0xFF26315F),
                           ),
                         ),
-                        if (card.comboHint case final hint?)
+                        if (card.boostText case final boost?)
                           Text(
-                            hint,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF1C7FA6),
+                            boost,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: Color.lerp(color, Palette.ink, 0.35),
                             ),
                           ),
                       ],
@@ -1660,14 +1610,8 @@ class _OfferTile extends StatelessWidget {
                   SizedBox(
                     width: 96,
                     child: ChunkyButton(
-                      label: offer.sold
-                          ? 'Bought'
-                          : slotsFull
-                          ? 'Full $cost'
-                          : '$verb $cost',
-                      onPressed: !offer.sold && canAfford && !slotsFull
-                          ? onBuy
-                          : null,
+                      label: offer.sold ? 'Bought' : 'Buy $price',
+                      onPressed: !offer.sold && canAfford ? onBuy : null,
                       height: 44,
                       fontSize: 16,
                       radius: 14,

@@ -45,8 +45,7 @@ void main() {
     expect(run.surprises, hasLength(1));
     expect(find.text('Stage 5: Rest stop'), findsOneWidget);
     expect(find.text('Surprise: ${rest.rewards.single.title}'), findsOneWidget);
-    expect(find.text('Deck cards'), findsOneWidget);
-    expect(find.text('Basic cards'), findsOneWidget);
+    expect(find.text('Upgrades'), findsOneWidget);
 
     // The run is paused while shopping.
     final hp = run.hp;
@@ -56,16 +55,16 @@ void main() {
     expect(run.attackTimer, attackTimer);
     expect(run.isOver, isFalse);
 
-    // Buy a basic card: 12 gold, and the next one costs more.
-    final basicsBefore = run.basicCards.length;
-    final price = run.basicPrice;
+    // Buy an upgrade: the next one costs more.
+    final basicsBefore = run.upgrades.length;
+    final price = run.upgradePrice;
     expect(price, lessThanOrEqualTo(run.gold));
     await tester.ensureVisible(find.text('Buy $price').last);
     await tester.tap(find.text('Buy $price').last);
     await tester.pump();
-    expect(run.basicCards, hasLength(basicsBefore + 1));
+    expect(run.upgrades, hasLength(basicsBefore + 1));
     expect(find.text('Bought'), findsOneWidget);
-    expect(run.basicPrice, greaterThan(price));
+    expect(run.upgradePrice, greaterThan(price));
 
     await tester.ensureVisible(find.text('Fight stage 6'));
     await tester.tap(find.text('Fight stage 6'));

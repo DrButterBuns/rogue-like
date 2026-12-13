@@ -29,7 +29,14 @@ void main() {
     // Opens on Play, with every tab in the bar.
     expect(game.homeTab.value, HomeTab.play);
     expect(find.text('Start run'), findsOneWidget);
-    for (final label in ['Armory', 'Inventory', 'Play', 'Allies', 'Heroes']) {
+    for (final label in [
+      'Armory',
+      'Items',
+      'Deck',
+      'Play',
+      'Allies',
+      'Heroes',
+    ]) {
       expect(find.text(label), findsWidgets);
     }
     expect(find.text('Road'), findsNothing);
@@ -52,7 +59,7 @@ void main() {
     await tester.pump();
     expect(game.homeTab.value, HomeTab.play);
 
-    await tester.tap(find.text('Inventory'));
+    await tester.tap(find.text('Items'));
     await tester.pump();
     expect(game.homeTab.value, HomeTab.inventory);
     expect(find.text('Equipped'), findsOneWidget);

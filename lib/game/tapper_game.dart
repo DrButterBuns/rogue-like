@@ -6,16 +6,16 @@ import 'package:flutter/services.dart';
 
 import '../data/meta_store.dart';
 import '../logic/armor.dart';
-import '../logic/cards.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
+import '../logic/deck.dart';
 import '../logic/enemies.dart';
 import '../logic/heroes.dart';
 import '../logic/meta.dart';
 import '../logic/run.dart';
 import '../logic/skills.dart';
-import 'ability_button.dart';
 import 'ability_flash.dart';
+import 'card_hand.dart';
 import 'companion_view.dart';
 import 'damage_number.dart';
 import 'gold_popup.dart';
@@ -40,7 +40,7 @@ class TapperGame extends FlameGame {
   /// The pause menu (Resume / Give up).
   static const pauseOverlay = 'pause';
 
-  /// The "Next stage" button after a kill (0.21.0).
+  /// The "Next stage" button after a kill (0.23.0).
   static const stageClearOverlay = 'stageClear';
 
   /// Every screen that is not part of a fight.
@@ -99,9 +99,9 @@ class TapperGame extends FlameGame {
     challengeProvider: () => _challenge,
   );
   late final CompanionView _companion = CompanionView(runProvider: () => _run);
-  late final AbilityButton _abilityButton = AbilityButton(
+  late final CardHand _cardHand = CardHand(
     runProvider: () => _run,
-    onFired: fireAbility,
+    onPlay: playCard,
   );
   int _tapCount = 0;
 
@@ -120,7 +120,7 @@ class TapperGame extends FlameGame {
     add(_weakSpot);
     add(_hud);
     add(_companion);
-    add(_abilityButton);
+    add(_cardHand);
     _layout();
   }
 
@@ -131,24 +131,27 @@ class TapperGame extends FlameGame {
   }
 
   void _layout() {
-    // Leave room under the monster for its HP bar and the hero's HP bar.
-    final side = min(size.x * 0.7, size.y * 0.45);
+    // Leave room under the monster for its HP bar, the hero's HP bar and
+    // the hand of cards.
+    final side = min(size.x * 0.66, size.y * 0.4);
     _monster
       ..size = Vector2.all(side)
-      ..position = Vector2(size.x / 2, size.y * 0.5);
+      ..position = Vector2(size.x / 2, size.y * 0.44);
     _hud.monsterBottom = _monster.position.y + side / 2;
     _hud.monsterTop = _monster.position.y - side / 2;
     // Bottom left, just above the hero's HP bar (see Hud).
-    final heroY = size.y - 52 - 64;
+    final heroY = Hud.heroBarY(size.y);
     final barLeft = size.x * 0.1;
     _companion
       ..size = Vector2.all(48)
       ..position = Vector2(barLeft + 30, heroY - 46);
-    // Bottom right, mirroring the companion.
-    _abilityButton.position = Vector2(
-      size.x - barLeft - _abilityButton.size.x / 2 + 6,
-      heroY - _abilityButton.size.y / 2 - 14,
-    );
+    // The hand of cards along the bottom.
+    _cardHand
+      ..size = Vector2(min(size.x - 24, 460), CardHand.totalHeight)
+      ..position = Vector2(
+        (size.x - min(size.x - 24, 460)) / 2,
+        size.y - CardHand.totalHeight - Hud.bottomMargin,
+      );
   }
 
   /// The challenge being played, or null in the endless run.
@@ -160,43 +163,49 @@ class TapperGame extends FlameGame {
 
   /// Starts a fresh endless run (from the start or run-over screen).
   void startRun() {
+    // Runs need a full deck: send the player to build one.
+    if (!meta.deckReady) {
+      openTab(HomeTab.deck);
+      return;
+    }
     _challenge = null;
     final debug = _debugStart();
     final run = Run(
       meta: meta.bonuses,
-      // A debug ability replaces the hero's own one.
-      hero: debug.ability == null ? meta.hero : null,
+      hero: meta.hero,
+      deck: [
+        ...debug.cards,
+        ...meta.deckForRun,
+      ].take(max(DeckRules.deckSize, debug.cards.length)),
+      findableCards: meta.lockedCards,
       companion: meta.companionForRun,
       findableCompanions: meta.lockedCompanions,
       firstStage: debug.stage,
       onlyEnemy: debug.enemy,
       autoAdvance: false,
     );
-    if (debug.ability case final card?) {
-      run.grantCard(card);
-      if (debug.charged) run.fillAbility();
-    }
+    if (debug.charged) run.fillCharge();
     _begin(run);
   }
 
   /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
   /// starts runs on that stage and `?enemy=twin_slime` fights only that
-  /// monster. `?ability=meteor` starts with that ability card, and
-  /// `&charged=1` with its meter full. Real builds ignore the URL.
-  static ({int stage, EnemyDef? enemy, CardDef? ability, bool charged})
+  /// monster. `?cards=meteor,frost_nova` puts those cards on top of the
+  /// deck, and `&charged=1` starts with the charge meter full. Real builds
+  /// ignore the URL.
+  static ({int stage, EnemyDef? enemy, List<PlayCard> cards, bool charged})
   _debugStart() {
     if (!const bool.fromEnvironment('DEBUG_TOOLS')) {
-      return (stage: 1, enemy: null, ability: null, charged: false);
+      return (stage: 1, enemy: null, cards: const [], charged: false);
     }
     final q = Uri.base.queryParameters;
-    final id = q['ability'];
     return (
       stage: max(1, int.tryParse(q['stage'] ?? '') ?? 1),
       enemy: EnemyCatalog.byId(q['enemy'] ?? ''),
-      ability: [
-        ...CardCatalog.abilities,
-        ...CardCatalog.signatures,
-      ].where((c) => c.id == id).firstOrNull,
+      cards: [
+        for (final id in (q['cards'] ?? '').split(','))
+          ?DeckCatalog.byId(id.trim()),
+      ],
       charged: q['charged'] == '1',
     );
   }
@@ -205,6 +214,10 @@ class TapperGame extends FlameGame {
   /// still locked.
   void startChallenge(ChallengeDef c) {
     if (!meta.challengeUnlocked(c)) return;
+    if (!meta.deckReady) {
+      openTab(HomeTab.deck);
+      return;
+    }
     _challenge = c;
     lastChallenge = null;
     _begin(
@@ -212,6 +225,7 @@ class TapperGame extends FlameGame {
         balance: c.balance,
         meta: meta.bonuses,
         hero: meta.hero,
+        deck: meta.deckForRun,
         companion: c.allowsCompanion ? meta.companionForRun : null,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
@@ -276,7 +290,9 @@ class TapperGame extends FlameGame {
     _run = run;
     _ended = false;
     _findsHandled = 0;
+    _cardFindsHandled = 0;
     lastRunFound = const [];
+    lastRunCards = const [];
     _monster.showEnemy(run.enemy);
     children.whereType<DamageNumber>().forEach((d) => d.removeFromParent());
     children.whereType<GoldPopup>().forEach((g) => g.removeFromParent());
@@ -336,6 +352,7 @@ class TapperGame extends FlameGame {
   /// Unlocks companions freed by bosses as soon as they are found, so they
   /// are kept even if the tab closes mid-run.
   void _handleFinds(Run run) {
+    _handleCardFinds(run);
     final found = run.companionsFound;
     if (found.length == _findsHandled) return;
     for (final c in found.skip(_findsHandled)) {
@@ -354,6 +371,56 @@ class TapperGame extends FlameGame {
     lastRunFound = found;
     metaChanged.value++;
     store.save(meta);
+  }
+
+  int _cardFindsHandled = 0;
+
+  /// Cards dropped by bosses during the run that just ended.
+  List<PlayCard> lastRunCards = const [];
+
+  /// Adds cards dropped by bosses to the collection as soon as they drop.
+  void _handleCardFinds(Run run) {
+    final found = run.cardsFound;
+    if (found.length == _cardFindsHandled) return;
+    for (final c in found.skip(_cardFindsHandled)) {
+      meta.addCard(c);
+      add(
+        HurtNumber(
+          text: 'New card: ${c.name}!',
+          position: Vector2(size.x / 2, size.y * 0.18),
+          color: Color(c.rarity.color),
+          fontSize: 24,
+          lifetime: 2.4,
+        ),
+      );
+    }
+    _cardFindsHandled = found.length;
+    lastRunCards = found;
+    metaChanged.value++;
+    store.save(meta);
+  }
+
+  /// Puts [card] in the deck, or takes it out if it is in, and saves.
+  /// False if it can't go in (not owned, or the deck is full).
+  bool toggleDeckCard(PlayCard card) {
+    final ok = meta.inDeck(card)
+        ? meta.removeFromDeck(card)
+        : meta.addToDeck(card);
+    if (ok) {
+      metaChanged.value++;
+      store.save(meta);
+    }
+    return ok;
+  }
+
+  /// Buys and opens [pack] with Shards and saves. Null if too expensive.
+  PackOpening? openPack(CardPack pack) {
+    final opening = meta.openPack(pack, random);
+    if (opening != null) {
+      metaChanged.value++;
+      store.save(meta);
+    }
+    return opening;
   }
 
   /// Shows a kill (by tap or by the companion): gold, then the shop or the
@@ -462,14 +529,14 @@ class TapperGame extends FlameGame {
           add(
             HurtNumber(
               text: e.text,
-              position: Vector2(size.x / 2, size.y - 140),
+              position: Vector2(size.x / 2, Hud.heroBarY(size.y) - 20),
             ),
           );
           if (e.revived) {
             add(
               HurtNumber(
                 text: 'Phoenix Feather!',
-                position: Vector2(size.x / 2, size.y - 180),
+                position: Vector2(size.x / 2, Hud.heroBarY(size.y) - 60),
                 blocked: true,
               ),
             );
@@ -554,42 +621,55 @@ class TapperGame extends FlameGame {
     }
   }
 
-  /// Fires the special ability (the button only calls this when it is
-  /// charged).
-  void fireAbility() {
+  /// Plays the card in hand [slot] (the hand only calls this when its
+  /// cost is covered).
+  void playCard(int slot) {
     final run = _run;
     if (run == null || run.isOver || run.inShop || isPaused) return;
-    final result = run.useAbility();
+    final result = run.playCard(slot);
     if (result == null) return;
-    final a = result.ability;
+    final card = result.card;
+    final color = Color(card.type.color);
     HapticFeedback.heavyImpact();
     add(
       AbilityFlash(
         position: _monster.position.clone(),
         radius: _monster.size.x * 0.5,
-        color: Color(a.color),
+        color: color,
       ),
     );
     add(
       HurtNumber(
-        text: '${a.label}!',
+        text: '${card.name}!',
         position: Vector2(size.x / 2, size.y * 0.25),
-        color: Color(a.color),
-        fontSize: 34,
-        lifetime: 1.3,
+        color: color,
+        fontSize: 32,
+        lifetime: 1.2,
       ),
     );
     if (result.healed > 0) {
       add(
         HurtNumber(
           text: '+${result.healed}',
-          position: Vector2(size.x / 2, size.y - 140),
+          position: Vector2(size.x / 2, Hud.heroBarY(size.y) - 20),
           color: const Color(0xFF81C784),
           fontSize: 26,
         ),
       );
     }
+    if (result.goldGained > 0) {
+      add(
+        HurtNumber(
+          text: '+${result.goldGained} gold',
+          position: Vector2(90, 70),
+          color: const Color(0xFFFFCA28),
+          fontSize: 22,
+        ),
+      );
+    }
     _showEnemyEvents(run);
+    _showCompanionActions(run);
+    _showAutoAttacks(run);
     if (result.damage > 0) {
       add(
         DamageNumber(
@@ -605,6 +685,42 @@ class TapperGame extends FlameGame {
       _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
     } else if (result.damage > 0) {
       _monster.hit(isCrit: true);
+    }
+  }
+
+  /// Burn ticks and summon hits.
+  void _showCardHits(Run run) {
+    for (final h in run.takeCardHits()) {
+      if (h.healed > 0) {
+        add(
+          HurtNumber(
+            text: '+${h.healed}',
+            position: Vector2(size.x / 2, Hud.heroBarY(size.y) - 20),
+            color: const Color(0xFF81C784),
+            fontSize: 20,
+          ),
+        );
+      }
+      if (h.damage <= 0) continue;
+      add(
+        HurtNumber(
+          text: '${h.damage}',
+          position:
+              _monster.position +
+              Vector2(
+                (h.isBurn ? 0.0 : -0.3) * _monster.size.x,
+                (h.isBurn ? -0.3 : 0.25) * _monster.size.y,
+              ),
+          color: Color(h.source.type.color),
+          fontSize: 20,
+          lifetime: 0.7,
+        ),
+      );
+      if (h.killed) {
+        _showKill(run, gold: h.gold, shopOpened: h.shopOpened);
+      } else if (!h.isBurn) {
+        _monster.hit(isCrit: false);
+      }
     }
   }
 
@@ -641,11 +757,12 @@ class TapperGame extends FlameGame {
     final attack = run.tick(dt);
     _showCompanionActions(run);
     _showAutoAttacks(run);
+    _showCardHits(run);
     _showEnemyEvents(run);
     _syncMonster(run);
     if (attack.happened) {
       _monster.attack();
-      final at = Vector2(size.x / 2, size.y - 140);
+      final at = Vector2(size.x / 2, Hud.heroBarY(size.y) - 20);
       if (attack.hits > 0) {
         _hud.hurtFlash = 0.15;
         HapticFeedback.heavyImpact();
@@ -752,7 +869,7 @@ class TapperGame extends FlameGame {
         add(
           HurtNumber(
             text: '+${action.amount}',
-            position: Vector2(size.x / 2, size.y - 140),
+            position: Vector2(size.x / 2, Hud.heroBarY(size.y) - 20),
             color: const Color(0xFF81C784),
             fontSize: 24,
           ),
@@ -785,6 +902,7 @@ enum HomeTab {
   armory,
   inventory,
   play,
+  deck,
   companions,
   skills,
 

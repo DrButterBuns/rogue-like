@@ -140,16 +140,24 @@ What changed:
 - New heroes' trees are 3 branches x 6 tiers (18 skills) with the same tier prices and stage gates as the Knight's. Skills only work for the hero they belong to; respec is per hero.
 - Placeholder art: the new heroes use the knight sprite tinted in their color.
 
-## 0.21: playtest fixes
+## 0.22: Deck building
 
-- **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-up screens (that button, the shop, Run over, Challenge result) ignore taps for a moment after they appear, so stray taps can't buy or restart anything.
-- **Abilities can't be chained:** the meter doesn't fill while Frost Nova's freeze, Frenzy or Aegis blocks are still going.
-- **Gold:** extra gold from kills is capped at +100% (all sources). Golden Touch now pays 1 gold per crit, at most 5 per monster. Lucky Coin is +5%.
-- **Shard cards:** Shard Pouch (+1 Shard per 3 kills), Soul Lantern (+10 Shards per boss), Philosopher's Stone (+50% run Shards, -25% gold) and the basic Shard Dust (+6% run Shards). Endless runs only.
-- **Challenge Road:** replays pay no Shards; only the first clear and first 3 stars do (first-clear prize now 30 + 8 per challenge, 3 stars 10 + 4).
+- **Decks replace ability cards and the 6 run card slots.** On the new **Deck** tab you pick **10 different cards** from your collection. Your hero's card (Shield Bash, Volley, Rampage or Wild Call) always comes along as an 11th card.
+- **In a run you hold 3 cards.** Taps fill one charge bar (+1 per tap, +2 per auto attack). A card glows once the bar covers its cost; **tap it to play it**. It goes to the bottom of the deck and the next card is drawn into its place.
+- **65 cards** (`lib/logic/deck.dart`): 6 types (Attack, Spell, Guard, Buff, Summon, Gold) and 5 rarities plus hero cards. The old Meteor, Frost Nova, Aegis, Frenzy and Shatter are now deck cards.
+- **Collecting cards:** Shard packs on the Deck tab (Card Pack 40, Big Pack 120, Royal Pack 300; duplicates turn into Shards), a 25% chance for a boss to drop a card you don't own, and a card for the first clear of each Challenge Road level. New saves start with 12 commons (10 in the deck); existing saves also get the 5 old ability cards.
+- **The run shop sells upgrades** (the old basic cards, 20 of them): run stats plus a boost to one card type ("Spell cards +15%"). Upgrades that fit your deck show up 3x as often and are tagged. Price is 12 x 1.16 per upgrade owned.
+- Pacing checked with `tool/pacing_report.dart` at 20 and 45 minutes a day: within a few days of 0.20.
+
+## 0.23: playtest fixes
+
+- **Next stage button:** after a kill the run waits on "Stage N cleared!" until you press Next stage (or Go to shop / Fight the boss). Pop-ups that show up mid-tapping (that button, the shop, Run over, Challenge result) ignore taps for a moment.
+- **No more freeze locks:** each freeze on the same monster lasts half as long as the one before (Frost Nova, Blizzard). Shields from Guard cards no longer stack; a new one replaces a smaller one.
+- **Gold:** extra gold from kills (upgrades, buffs, armor, skills, companion) caps at +100%. Crit gold (Midas Touch, Philosopher's Stone) pays at most 5 per monster.
+- **Shards path:** Shard Harvest (+2 Shards) and Soul Lantern (+6) deck cards, and the Shard Dust upgrade (+6% run Shards). Endless runs only.
+- **Challenge Road:** replays pay no Shards; only the first clear (now 30 + 8 per challenge) and first 3 stars. Endless runs pay more to make up for it: floor(stage^1.3 / 2.5) + 15 per boss.
 - **Inventory:** a Your build panel shows what a new run starts with.
-- Shorter text on the shop, skills, allies, armory, road and how-to sections.
-- `dart run tool/strategy_report.dart [day] [runs] [taps/s]` compares build strategies on the same saves.
+- Shorter text on the shop, deck, allies, armory, road and how-to sections.
 
 ## Run it on your phone (from the iMac)
 

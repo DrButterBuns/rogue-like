@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Presses the Next stage button if it is showing (0.21.0: the run waits
+/// Presses the Next stage button if it is showing (0.23.0: the run waits
 /// on a cleared stage). Waits out its tap guard first. True if pressed.
 Future<bool> pressNextStage(WidgetTester tester) async {
   final next = find.byKey(const Key('nextStage'));

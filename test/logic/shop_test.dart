@@ -3,8 +3,8 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/run.dart';
-import 'package:rogue_like/logic/shop.dart';
 
 /// No randomness, no bosses: every tap deals 10, every monster has 10 HP and
 /// drops 20 gold, and a shop opens after every 2nd stage.
@@ -117,12 +117,16 @@ void main() {
       }
     });
 
-    test('offers the configured number of different cards', () {
+    test('offers the configured number of different upgrades', () {
       for (var seed = 0; seed < 50; seed++) {
         final run = runAtShop(seed: seed);
         final ids = run.shop!.offers.map((o) => o.card.id).toList();
-        expect(ids, hasLength(3));
-        expect(ids.toSet(), hasLength(3));
+        expect(ids, hasLength(4));
+        expect(ids.toSet(), hasLength(4));
+        expect(
+          run.shop!.offers.every((o) => CardCatalog.basics.contains(o.card)),
+          isTrue,
+        );
       }
     });
   });
@@ -134,14 +138,15 @@ void main() {
       expect(run.lastSavings, 4);
       expect(run.gold, 44);
       expect(run.goldEarned, 44);
-      final offer = run.shop!.offers.firstWhere((o) => o.price <= 44);
-      final index = run.shop!.offers.indexOf(offer);
-      expect(run.buy(index), isTrue);
-      expect(run.gold, 44 - offer.price);
+      final offer = run.shop!.offers.first;
+      expect(run.upgradePrice, 12);
+      expect(run.buy(0), isTrue);
+      expect(run.gold, 44 - 12);
       expect(offer.sold, isTrue);
-      expect(run.cards, [offer.card]);
+      expect(run.upgrades, [offer.card]);
+      expect(run.upgradePrice, 14);
       // Can't buy the same offer twice.
-      expect(run.buy(index), isFalse);
+      expect(run.buy(0), isFalse);
     });
 
     test('is refused without enough gold', () {
@@ -163,7 +168,7 @@ void main() {
       expect(run.gold, 2);
       expect(run.buy(0), isFalse);
       expect(run.gold, 2);
-      expect(run.cards, isEmpty);
+      expect(run.upgrades, isEmpty);
     });
 
     test('is refused when no shop is open', () {
@@ -177,7 +182,7 @@ void main() {
       run.buy(0);
       final fresh = Run(balance: simple);
       expect(fresh.gold, 0);
-      expect(fresh.cards, isEmpty);
+      expect(fresh.upgrades, isEmpty);
     });
   });
 
@@ -229,97 +234,26 @@ void main() {
     });
   });
 
-  group('prices and rarity', () {
-    test('first shop uses the base price, later shops cost more', () {
-      const b = Balance.standard;
-      expect(b.cardPrice(30, 1), 30);
-      expect(b.cardPrice(30, 2), 32);
-      expect(b.cardPrice(85, 5), 105);
-    });
-
-    test('offers carry the price for this shop', () {
-      final shop = Shop(
-        number: 3,
-        balance: Balance.standard,
-        random: Random(3),
-        owned: const [],
-      );
-      for (final o in shop.offers) {
-        expect(o.price, Balance.standard.cardPrice(o.card.rarity.basePrice, 3));
-      }
-    });
-
-    test('rare cards get more likely deeper in the run', () {
-      Shop at(int n) => Shop(
-        number: n,
-        balance: Balance.standard,
-        random: Random(0),
-        owned: const [],
-      );
-      final first = at(1).rarityWeights;
-      final later = at(5).rarityWeights;
-      expect(later[Rarity.rare]!, greaterThan(first[Rarity.rare]!));
-      expect(later[Rarity.common]!, lessThan(first[Rarity.common]!));
-      expect(first.values.reduce((a, b) => a + b), closeTo(100, 1e-9));
-      expect(at(50).rarityWeights[Rarity.common]!, greaterThan(0));
-    });
-
-    test('every shop offers deck cards and basic cards', () {
+  group('fits the deck', () {
+    test('upgrades for card types in the deck come up more often', () {
+      var attack = 0, spell = 0;
       for (var seed = 0; seed < 200; seed++) {
-        final shop = Shop(
-          number: 1,
-          balance: Balance.standard,
+        final run = Run(
+          balance: simple,
+          deck: const [DeckCatalog.quickJab, DeckCatalog.heavyBlow],
           random: Random(seed),
-          owned: const [],
         );
-        expect(shop.offers, hasLength(3));
-        expect(shop.offers.every((o) => !o.card.isBasic), isTrue);
-        expect(shop.basicOffers, hasLength(2));
-        expect(shop.basicOffers.every((o) => o.card.isBasic), isTrue);
-      }
-    });
-
-    test('the first shop always has a card the player can afford', () {
-      // Since 0.11.0 the first shop is at the stage 5 rest stop, after 4
-      // kills (about 44 gold), so a basic card is what is always affordable.
-      for (var seed = 0; seed < 200; seed++) {
-        final run = Run(random: Random(seed));
         while (!run.inShop) {
           run.tap();
         }
-        expect(
-          run.shop!.offers.any((o) => o.price <= run.gold) ||
-              run.basicPrice <= run.gold,
-          isTrue,
-          reason: 'seed $seed, gold ${run.gold}',
-        );
+        expect(run.shop!.deckTypes, {DeckType.attack});
+        for (final o in run.shop!.offers) {
+          if (o.card.boostType == DeckType.attack) attack++;
+          if (o.card.boostType == DeckType.spell) spell++;
+        }
       }
-    });
-
-    test('unique cards the player owns are not offered again', () {
-      for (var seed = 0; seed < 100; seed++) {
-        final shop = Shop(
-          number: 1,
-          balance: Balance.standard,
-          random: Random(seed),
-          owned: const [CardCatalog.echoStrike],
-        );
-        expect(
-          shop.offers.map((o) => o.card),
-          isNot(contains(CardCatalog.echoStrike)),
-        );
-      }
-    });
-
-    test('a tiny catalog offers what it has', () {
-      final shop = Shop(
-        number: 1,
-        balance: Balance.standard,
-        random: Random(0),
-        owned: const [],
-        catalog: const [CardCatalog.whetstone],
-      );
-      expect(shop.offers.single.card, CardCatalog.whetstone);
+      // 3 attack and 3 spell upgrades exist; attack ones weigh 3x.
+      expect(attack, greaterThan(spell * 2));
     });
   });
 }

@@ -64,7 +64,7 @@ void main() {
     expect(after.shards, 25 - wooden.cost);
 
     // The Inventory shows it worn, with Take off; Wear puts it back on.
-    await tester.tap(find.text('Inventory'));
+    await tester.tap(find.text('Items'));
     await tester.pump();
     expect(find.text('Equipped'), findsOneWidget);
     expect(find.text('Energy Potion'), findsOneWidget);

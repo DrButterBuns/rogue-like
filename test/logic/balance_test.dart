@@ -53,11 +53,11 @@ void main() {
     }
   });
 
-  test('basic card prices rise with every basic card owned', () {
+  test('upgrade prices rise with every upgrade owned', () {
     expect(b.basicPrice(0), 12);
-    expect(b.basicPrice(1), 15);
+    expect(b.basicPrice(1), 14);
     expect(b.basicPrice(4), greaterThan(b.basicPrice(3)));
-    expect(b.basicPrice(10), greaterThan(100));
+    expect(b.basicPrice(10), greaterThan(45));
   });
 
   test('a boss can be turned off', () {

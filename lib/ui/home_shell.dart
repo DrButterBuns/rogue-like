@@ -41,6 +41,7 @@ class HomeOverlay extends StatelessWidget {
                     HomeTab.play => PlayTab(game: game),
                     HomeTab.armory => ArmoryTab(game: game),
                     HomeTab.inventory => InventoryTab(game: game),
+                    HomeTab.deck => DeckTab(game: game),
                     HomeTab.companions => CompanionsTab(game: game),
                     HomeTab.skills => SkillsTab(game: game),
                     HomeTab.road => RoadTab(game: game),
@@ -60,6 +61,7 @@ String _tabTitle(HomeTab tab) => switch (tab) {
   HomeTab.play => 'Roguelike Tapper',
   HomeTab.armory => 'Armory',
   HomeTab.inventory => 'Inventory',
+  HomeTab.deck => 'Deck',
   HomeTab.companions => 'Companions',
   HomeTab.skills => 'Heroes',
   HomeTab.road => 'Challenge Road',
@@ -170,6 +172,7 @@ class _BottomNav extends StatelessWidget {
         // A dot means "you can afford something here".
         final armoryDot = ChestCatalog.all.any(meta.canBuyChest);
         final companionDot = CompanionCatalog.all.any(meta.canBuyCompanion);
+        final deckDot = !meta.deckReady || CardPack.all.any(meta.canBuyPack);
         final skillDot = meta.hero.nodes.any(
           (n) => meta.skillState(n) == SkillState.available,
         );
@@ -205,8 +208,9 @@ class _BottomNav extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     item(HomeTab.armory, Icons.shield, 'Armory', armoryDot),
-                    item(HomeTab.inventory, Icons.backpack, 'Inventory', false),
+                    item(HomeTab.inventory, Icons.backpack, 'Items', false),
                     item(HomeTab.play, Icons.play_arrow_rounded, 'Play', false),
+                    item(HomeTab.deck, Icons.style_rounded, 'Deck', deckDot),
                     item(
                       HomeTab.companions,
                       Icons.pets,
@@ -534,6 +538,17 @@ class PlayTab extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _LoadoutTile(
+                icon: Icons.style_rounded,
+                color: const Color(0xFFFF9800),
+                title: 'Deck ${meta.deck.length} / ${DeckRules.deckSize}',
+                subtitle: meta.deckReady
+                    ? '+ ${meta.hero.signature.name} · '
+                          '${meta.collection.length} cards collected'
+                    : 'Add cards to start a run',
+                onTap: () => game.openTab(HomeTab.deck),
+              ),
               const SizedBox(height: 20),
               const _SmallHeading('Or try the Challenge Road'),
               _LoadoutTile(
@@ -601,11 +616,11 @@ class _RunCard extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         ChunkyButton(
-          label: 'Start run',
-          icon: Icons.play_arrow_rounded,
+          label: meta.deckReady ? 'Start run' : 'Build your deck',
+          icon: meta.deckReady ? Icons.play_arrow_rounded : Icons.style_rounded,
           onPressed: game.startRun,
           height: 70,
-          fontSize: 32,
+          fontSize: meta.deckReady ? 32 : 26,
           radius: 22,
         ),
       ],
@@ -834,9 +849,9 @@ class _HowToPlay extends StatelessWidget {
           children: const [
             Text(
               '• Tap the monster. Run ends at 0 HP.\n'
-              '• Shops after every 5th and 10th stage.\n'
+              '• Tapping fills the charge bar. Tap a glowing card to play it.\n'
+              '• Shops sell upgrades. Buy ones that fit your deck.\n'
               '• Bosses: do what the yellow prompt says.\n'
-              '• Abilities: tap the button when it says TAP!\n'
               '• Spend Shards on armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
@@ -941,7 +956,7 @@ class PauseOverlay extends StatelessWidget {
 }
 
 /// Ignores taps for [delay] after it first shows, and fades in over that
-/// time (0.21.0). Wraps screens that pop up while the player is tapping
+/// time (0.23.0). Wraps screens that pop up while the player is tapping
 /// the monster (Next stage, shop, run over), so a stray tap can't press a
 /// button the player never saw.
 class TapGuard extends StatefulWidget {
@@ -990,7 +1005,7 @@ class _TapGuardState extends State<TapGuard> {
 }
 
 /// After a kill: the stage is cleared and nothing happens until the
-/// player presses Next (0.21.0, replaces moving on by itself).
+/// player presses Next (0.23.0, replaces moving on by itself).
 class StageClearOverlay extends StatelessWidget {
   const StageClearOverlay({super.key, required this.game});
 

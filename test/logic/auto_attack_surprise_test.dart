@@ -1,9 +1,13 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'legacy_cards.dart';
+
 import 'package:rogue_like/logic/armor.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/cards.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
@@ -139,14 +143,14 @@ void main() {
 
     test('Twin Strikes: the auto attack hits twice and comes faster', () {
       final run = shopping();
-      buyCard(run, CardCatalog.twinStrikes);
+      buyCard(run, Legacy.twinStrikes);
       expect(run.autoAttackHits, 2);
       expect(run.autoAttackSeconds, closeTo(3 / 1.2, 1e-9));
     });
 
     test('Lucky Streak: every 5th kill pays double gold', () {
       final run = shopping(); // 1 kill so far
-      buyCard(run, CardCatalog.luckyStreak);
+      buyCard(run, Legacy.luckyStreak);
       final golds = <int>[];
       for (var i = 0; i < 9; i++) {
         run.leaveShop();
@@ -176,7 +180,7 @@ void main() {
         random: Random(4),
       );
       run.tap();
-      buyCard(run, CardCatalog.packTactics);
+      buyCard(run, Legacy.packTactics);
       run.leaveShop();
       run.takeCompanionActions();
       run.tap(); // a crit
@@ -252,10 +256,10 @@ void main() {
           case Surprise.treasure:
             expect(run.goldEarned, greaterThanOrEqualTo(80));
           case Surprise.smith:
-            expect(run.cards, hasLength(1));
-            expect(run.sellValue(0), 0);
+            expect(run.upgrades, hasLength(1));
+            expect(run.charge, DeckRules.chargeMax);
           case Surprise.tinker:
-            expect(run.basicCards, hasLength(SurpriseTuning.tinkerCards));
+            expect(run.upgrades, hasLength(SurpriseTuning.tinkerCards));
           case Surprise.spring:
             expect(run.playerMaxHp, 110);
             expect(run.hp, 110);

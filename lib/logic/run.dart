@@ -3,6 +3,7 @@ import 'dart:math';
 import 'balance.dart';
 import 'cards.dart';
 import 'companions.dart';
+import 'deck.dart';
 import 'enemies.dart';
 import 'heroes.dart';
 import 'meta.dart';
@@ -48,29 +49,99 @@ class TapResult {
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
 
-/// What firing a special ability did (see [Run.useAbility]).
-class AbilityResult {
-  const AbilityResult({
-    required this.ability,
+/// What playing a deck card did right away (see [Run.playCard]). Burns
+/// and summons report later through [Run.takeCardHits].
+class CardPlay {
+  const CardPlay({
+    required this.card,
     this.damage = 0,
+    this.isCrit = false,
     this.healed = 0,
+    this.goldGained = 0,
     this.killed = false,
     this.gold = 0,
     this.shopOpened = false,
     this.companionFound,
   });
 
-  final Ability ability;
+  final PlayCard card;
 
-  /// Damage dealt (Meteor, Shatter).
+  /// Damage of all its hits together.
   final int damage;
+  final bool isCrit;
 
-  /// HP restored (Aegis).
+  /// HP restored.
   final int healed;
+
+  /// Gold the card itself paid (Gold cards).
+  final int goldGained;
   final bool killed;
+
+  /// Gold from the kill.
   final int gold;
   final bool shopOpened;
   final CompanionDef? companionFound;
+}
+
+/// Damage from a burn or a summon, or a summon's heal, during a tick.
+class CardHit {
+  const CardHit({
+    required this.source,
+    this.damage = 0,
+    this.healed = 0,
+    this.isBurn = false,
+    this.killed = false,
+    this.gold = 0,
+    this.shopOpened = false,
+  });
+
+  /// The card behind it.
+  final PlayCard source;
+  final int damage;
+  final int healed;
+  final bool isBurn;
+  final bool killed;
+  final int gold;
+  final bool shopOpened;
+}
+
+/// A buff running on the hero.
+class ActiveBuff {
+  ActiveBuff(this.card, this.def, this.seconds);
+
+  final PlayCard card;
+  final BuffDef def;
+
+  /// Seconds left.
+  double seconds;
+}
+
+/// A burn on the current monster.
+class ActiveBurn {
+  ActiveBurn(this.card, this.perTick, this.seconds);
+
+  final PlayCard card;
+
+  /// Damage every [DeckRules.burnTick].
+  final int perTick;
+  double seconds;
+  double timer = DeckRules.burnTick;
+}
+
+/// A summon fighting for a while.
+class ActiveSummon {
+  ActiveSummon(this.card, this.def, this.hit, this.heal)
+    : seconds = def.seconds,
+      timer = def.every;
+
+  final PlayCard card;
+  final SummonDef def;
+
+  /// Damage and heal of one action, worked out when it was played.
+  final double hit;
+  final double heal;
+  double seconds;
+  double timer;
 }
 
 /// One of the hero's own attacks (every few seconds, on top of tapping).
@@ -152,8 +223,10 @@ class Run {
     Iterable<CompanionDef> findableCompanions = const [],
     this.finalStage,
     this.onlyEnemy,
-    this.autoAdvance = true,
     this.hero,
+    this.autoAdvance = true,
+    Iterable<PlayCard> deck = const [],
+    Iterable<PlayCard> findableCards = const [],
     int firstStage = 1,
     Random? random,
   }) : _random = random ?? Random(),
@@ -165,26 +238,19 @@ class Run {
              speed: meta.skills.companionSpeed,
            ) ??
            const CompanionStats(),
-       _findable = [...findableCompanions] {
+       _findable = [...findableCompanions],
+       _findableCards = [...findableCards] {
     _companionTimer = companionStats.actionSeconds;
     _autoTimer = autoAttackSeconds;
     _gold = meta.startingGold;
     _hp = playerMaxHp;
     _startStage(firstStage);
-    if (hero case final h?) {
-      _addCard(h.signature, paid: 0);
-      _charge = abilityChargeNeeded * min(1.0, meta.skills.startCharge);
-    }
+    _dealDeck(deck);
+    _charge = DeckRules.chargeMax * min(1.0, meta.skills.startCharge);
   }
 
-  /// True: a kill moves straight on to the next monster (tests, the
-  /// simulator). False (the real game, 0.21.0): the run waits on a
-  /// cleared stage until [nextStage], so the player can take a breath and
-  /// stray taps can't land in the shop.
-  final bool autoAdvance;
-
   /// The hero playing this run, or null (tests). The hero's stats and tree
-  /// come in through [meta]; this only hands them their signature ability.
+  /// come in through [meta]; this only adds their hero card to the deck.
   final HeroDef? hero;
 
   /// Every stage uses this monster or boss (tests and tools). Null rolls
@@ -277,7 +343,6 @@ class Run {
   int _goldEarned = 0;
   int _shopsVisited = 0;
   Shop? _shop;
-  final List<CardDef> _cards = [];
   final List<CardDef> _basics = [];
   double _autoTimer = 0;
   int _autoDamage = 0;
@@ -289,83 +354,122 @@ class Run {
   int _bonusShards = 0;
   final List<SurpriseReward> _surprises = [];
 
-  // Special abilities (0.17.0).
+  // Deck cards (0.22.0).
   double _charge = 0;
+  final List<PlayCard?> _hand = [];
+  final List<PlayCard> _drawPile = [];
+  final List<ActiveBuff> _buffs = [];
+  final List<ActiveBurn> _burns = [];
+  final List<ActiveSummon> _summons = [];
+  final List<CardHit> _cardHits = [];
+  final List<PlayCard> _findableCards;
+  final List<PlayCard> _cardsFound = [];
   double _frozen = 0;
-  double _frenzy = 0;
-  double _rampage = 0;
-  int _aegis = 0;
-  int _abilitiesUsed = 0;
 
-  /// Golden Touch gold paid on the current monster (capped).
+  /// Freezes on the current monster so far: each one lasts half as long
+  /// as the one before (0.23.0, so freeze cards can't lock a monster).
+  int _freezes = 0;
+
+  /// Crit gold (Midas Touch and friends) paid on the current monster.
   int _critGoldThisMonster = 0;
+  int _shield = 0;
+  double _shieldCounter = 0;
+  double _bounty = 0;
+  int _cardsPlayed = 0;
 
-  /// The ability card held, or null. At most one at a time.
-  CardDef? get abilityCard {
-    for (final c in _cards) {
-      if (c.isAbility) return c;
+  /// Shuffles [deck] (and the hero's card) into the draw pile and deals the
+  /// first hand. The hero's own card always starts in hand.
+  void _dealDeck(Iterable<PlayCard> deck) {
+    final cards = [...deck]..shuffle(_random);
+    // The hero's own card is always in the deck, and starts in hand.
+    final own = hero?.signature;
+    if (own != null) {
+      cards.remove(own);
+      cards.insert(0, own);
     }
-    return null;
+    _drawPile.addAll(cards);
+    for (var i = 0; i < DeckRules.handSize; i++) {
+      _hand.add(_drawPile.isEmpty ? null : _drawPile.removeAt(0));
+    }
   }
 
-  /// The ability held, or null.
-  Ability? get ability => abilityCard?.ability;
+  /// The cards in hand, left to right (null = empty slot, when the deck
+  /// has fewer cards than the hand holds).
+  List<PlayCard?> get hand => List.unmodifiable(_hand);
 
-  /// Charge built up so far (0 to [abilityChargeNeeded]).
-  double get abilityCharge => _charge;
+  /// The draw pile, top first. Played cards go to the bottom.
+  List<PlayCard> get drawPile => List.unmodifiable(_drawPile);
 
-  /// Charge the held ability needs (0 without one).
-  int get abilityChargeNeeded => ability?.charge ?? 0;
+  /// The card drawn next, or null.
+  PlayCard? get nextCard => _drawPile.firstOrNull;
 
-  /// 0..1, how full the ability meter is.
-  double get abilityProgress => abilityChargeNeeded == 0
-      ? 0
-      : (_charge / abilityChargeNeeded).clamp(0.0, 1.0);
+  /// Every card in this run's deck (hand and pile).
+  List<PlayCard> get deck => [..._hand.nonNulls, ..._drawPile];
 
-  /// True when the ability can be fired.
-  bool get abilityReady =>
-      ability != null && _charge >= abilityChargeNeeded && !_isOver && !_idle;
+  /// Card types in the deck (the shop favours upgrades for these).
+  Set<DeckType> get deckTypes => {for (final c in deck) c.type};
 
-  /// Seconds the monster stays frozen (Frost Nova).
+  /// Charge in the meter (0 to [DeckRules.chargeMax]).
+  double get charge => _charge;
+
+  /// 0..1, how full the charge meter is.
+  double get chargeProgress => _charge / DeckRules.chargeMax;
+
+  /// True if the card in hand slot [i] can be played now.
+  bool canPlay(int i) {
+    if (i < 0 || i >= _hand.length || _isOver || _idle) return false;
+    final c = _hand[i];
+    return c != null && _charge >= c.cost;
+  }
+
+  /// How much faster cards charge (skills and upgrades).
+  double get chargeRate => meta.skills.chargeRate + _stats.chargeRate;
+
+  /// Extra power of [t] cards from upgrades (0.15 = +15%).
+  double powerOf(DeckType t) => _stats.powerOf(t);
+
+  /// Cards played this run.
+  int get cardsPlayed => _cardsPlayed;
+
+  /// Cards a boss dropped this run (add them to the collection).
+  List<PlayCard> get cardsFound => List.unmodifiable(_cardsFound);
+
+  /// Buffs running now.
+  List<ActiveBuff> get buffs => List.unmodifiable(_buffs);
+
+  /// Burns on the monster now.
+  List<ActiveBurn> get burns => List.unmodifiable(_burns);
+
+  /// Summons fighting now.
+  List<ActiveSummon> get summons => List.unmodifiable(_summons);
+
+  /// Seconds the monster stays frozen.
   double get frozenSeconds => _frozen;
   bool get isFrozen => _frozen > 0;
 
-  /// Seconds of Frenzy left.
-  double get frenzySeconds => _frenzy;
-  bool get frenzyActive => _frenzy > 0;
+  /// Hits the hero's shield will still block (Guard cards).
+  int get shieldLeft => _shield;
 
-  /// Seconds of Rampage left (Berserker).
-  double get rampageSeconds => _rampage;
-  bool get rampageActive => _rampage > 0;
+  /// True while a buff makes the hero take no damage (Immortal).
+  bool get invulnerable => _buffs.any((b) => b.def.invulnerable);
 
-  /// Hits the Aegis will still block.
-  int get aegisLeft => _aegis;
+  /// Tap and auto attack damage multiplier from buffs (Frenzy).
+  double get buffDamageMult => _buffs.fold(1.0, (m, b) => m * b.def.damageMult);
 
-  /// Abilities fired this run.
-  int get abilitiesUsed => _abilitiesUsed;
+  /// Auto attack speed multiplier from buffs (Haste).
+  double get buffAutoSpeedMult =>
+      _buffs.fold(1.0, (m, b) => m * b.def.autoSpeedMult);
 
-  /// True while the held ability's own effect is still going (frozen
-  /// monster, Frenzy, Rampage, Aegis or Shield Bash blocks left). The meter doesn't fill then, so
-  /// an ability can't be fired again before the last one wears off
-  /// (0.21.0: Frost Nova could freeze a monster forever).
-  bool get abilityEffectActive => switch (ability) {
-    Ability.frostNova => _frozen > 0,
-    Ability.frenzy => _frenzy > 0,
-    Ability.aegis || Ability.shieldBash => _aegis > 0,
-    Ability.rampage => _rampage > 0,
-    _ => false,
-  };
+  /// The current monster pays this much more gold (Bounty Mark).
+  double get bounty => _bounty;
 
   void _addCharge(double amount) {
-    if (ability == null || abilityEffectActive) return;
     _charge = min(
-      abilityChargeNeeded.toDouble(),
-      _charge + amount * (1 + meta.skills.chargeRate),
+      DeckRules.chargeMax.toDouble(),
+      _charge + amount * (1 + chargeRate),
     );
   }
 
-  /// What was paid for each of [_cards], for selling.
-  final List<int> _paid = [];
   CardStats _stats = CardStats.none;
   int _streak = 0;
   int _lastSavings = 0;
@@ -476,21 +580,12 @@ class Run {
   /// All gold picked up this run, spent or not.
   int get goldEarned => _goldEarned;
 
-  /// Deck cards held, in the order they were bought (at most [cardSlots]).
-  List<CardDef> get cards => List.unmodifiable(_cards);
+  /// Upgrades bought (or found) this run, in order.
+  List<CardDef> get upgrades => List.unmodifiable(_basics);
 
-  /// Basic cards bought this run (no limit), in order.
-  List<CardDef> get basicCards => List.unmodifiable(_basics);
-
-  /// Most deck cards the hero can hold ([Balance.cardSlots]).
-  int get cardSlots => balance.cardSlots;
-
-  /// True when buying a deck card needs a sale first.
-  bool get slotsFull => _cards.length >= cardSlots;
-
-  /// What the next basic card costs. Rises with every basic card owned.
-  int get basicPrice =>
-      _shop?.basicPrice(_basics.length) ?? balance.basicPrice(_basics.length);
+  /// What the next upgrade costs. Rises with every upgrade owned.
+  int get upgradePrice =>
+      _shop?.upgradePrice(_basics.length) ?? balance.basicPrice(_basics.length);
 
   /// The share of max HP healed at every rest stop (Pilgrim's Map,
   /// Campfire).
@@ -509,25 +604,21 @@ class Run {
   /// Surprise rewards this run, in order.
   List<SurpriseReward> get surprises => List.unmodifiable(_surprises);
 
-  /// Extra Shards paid when this run ends: Shard Cache surprises plus
-  /// Shard cards (0.21.0).
+  /// Extra Shards paid when this run ends (Shard Cache).
   int get bonusShards => _bonusShards + cardShards;
 
-  /// Shards the Shard cards add when the run ends. Challenge runs pay no
-  /// run Shards, so the cards don't show there.
+  /// Shards from Shard cards and Shard Dust, paid when the run ends.
+  /// Challenge runs pay no run Shards (0.23.0).
   int get cardShards {
     if (finalStage != null) return 0;
-    final perKills = _stats.shardsPerKills > 0
-        ? _kills ~/ _stats.shardsPerKills
-        : 0;
     final base = shardsForRun(
       stageReached: _stage,
       bossesKilled: _bossesKilled,
     );
-    return perKills +
-        _stats.shardsPerBoss * _bossesKilled +
-        (base * _stats.runShardBonus).round();
+    return _playedShards + (base * _stats.runShardBonus).round();
   }
+
+  int _playedShards = 0;
 
   /// How much faster the hero auto attacks, after the cap (0.2 = 20%).
   double get autoAttackSpeed => min(
@@ -537,9 +628,7 @@ class Run {
 
   /// Seconds between the hero's auto attacks.
   double get autoAttackSeconds =>
-      balance.autoAttackSeconds /
-      (1 + autoAttackSpeed) /
-      (frenzyActive ? 2 : 1);
+      balance.autoAttackSeconds / (1 + autoAttackSpeed) / buffAutoSpeedMult;
 
   /// Seconds until the next auto attack.
   double get autoAttackTimer => _autoTimer;
@@ -562,9 +651,6 @@ class Run {
 
   /// Damage the auto attack dealt this run.
   int get autoDamage => _autoDamage;
-
-  /// Gold that selling the card at [index] of [cards] pays.
-  int sellValue(int index) => (_paid[index] * balance.sellFraction).floor();
 
   /// Kills in a row without taking a hit (Momentum).
   int get streak => _streak;
@@ -594,6 +680,12 @@ class Run {
   Shop? get shop => _shop;
   bool get inShop => _shop != null;
 
+  /// True: a kill moves straight on to the next monster (tests, the
+  /// simulator). False (the real game, 0.23.0): the run waits on a
+  /// cleared stage until [nextStage], so the player can take a breath and
+  /// stray taps can't land in the shop.
+  final bool autoAdvance;
+
   /// True while the run waits on a cleared stage for [nextStage].
   bool get awaitingNext => _cleared;
   bool _cleared = false;
@@ -605,6 +697,15 @@ class Run {
 
   /// Shop open or stage cleared: nothing fights.
   bool get _idle => _shop != null || _cleared;
+
+  /// Moves on from a cleared stage (the "Next stage" button). True if the
+  /// shop opened. Does nothing unless [awaitingNext].
+  bool nextStage() {
+    if (!_cleared || _isOver) return false;
+    _cleared = false;
+    _autoTimer = autoAttackSeconds;
+    return _advance();
+  }
 
   double get critChance => min(
     1.0,
@@ -629,9 +730,7 @@ class Run {
         (1 + meta.damageBonus);
     if (isBoss) dmg *= 1 + _stats.bossDamageBonus + meta.bossDamageBonus;
     if (executeActive) dmg *= 1 + executeBonus;
-    if (frenzyActive) dmg *= AbilityTuning.frenzyDamage;
-    if (rampageActive) dmg *= AbilityTuning.rampageDamage;
-    return dmg;
+    return dmg * buffDamageMult;
   }
 
   /// Extra damage against a monster low on HP (Executioner skill,
@@ -680,7 +779,10 @@ class Run {
     _blocksLeft = blocksPerStage;
     _firstHitPending = true;
     _frozen = 0;
+    _freezes = 0;
     _critGoldThisMonster = 0;
+    _bounty = 0;
+    _burns.clear();
   }
 
   /// Blocks at the start of every stage (Buckler, Iron Guard). They don't
@@ -711,10 +813,8 @@ class Run {
   TapResult tap() {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
-    _addCharge(1);
-    if (rampageActive) {
-      _heal((playerMaxHp * AbilityTuning.rampageHealPct / 100).round());
-    }
+    _addCharge(DeckRules.tapCharge);
+    _healPerTap();
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -783,10 +883,10 @@ class Run {
       _heal(max(1, (playerMaxHp * _stats.critHeal).round()));
     }
     if (_stats.critGold > 0 &&
-        _critGoldThisMonster < CardStats.maxCritGoldPerMonster) {
+        _critGoldThisMonster < Balance.maxCritGoldPerMonster) {
       final gold = min(
         _stats.critGold,
-        CardStats.maxCritGoldPerMonster - _critGoldThisMonster,
+        Balance.maxCritGoldPerMonster - _critGoldThisMonster,
       );
       _critGoldThisMonster += gold;
       _gold += gold;
@@ -818,9 +918,10 @@ class Run {
         found = _findable.removeAt(_random.nextInt(_findable.length));
         _found.add(found);
       }
+      _rollCardFind();
     }
     final cleared = _stage;
-    var gold = goldForKill(cleared);
+    var gold = (goldForKill(cleared) * (1 + _bounty)).round();
     final every = _stats.doubleGoldEvery;
     if (every > 0 && _kills % every == 0) gold *= 2;
     _gold += gold;
@@ -842,15 +943,6 @@ class Run {
     return (gold: gold, shopOpened: _advance(), found: found);
   }
 
-  /// Moves on from a cleared stage (the "Next stage" button). True if the
-  /// shop opened. Does nothing unless [awaitingNext].
-  bool nextStage() {
-    if (!_cleared || _isOver) return false;
-    _cleared = false;
-    _autoTimer = autoAttackSeconds;
-    return _advance();
-  }
-
   /// Starts the stage after the one just cleared, walking through a rest
   /// stop and opening the shop when one is due. True if the shop opened.
   bool _advance() {
@@ -868,16 +960,13 @@ class Run {
       _gold += _lastSavings;
       _goldEarned += _lastSavings;
       _shop = Shop(
-        catalog: _deckCatalog,
-        basics: _basicCatalog,
         number: _shopsVisited,
         balance: balance,
         random: _random,
-        owned: _cards,
+        deckTypes: deckTypes,
         priceDiscount: meta.skills.cardDiscount,
         freeRerolls: meta.skills.freeRerolls,
-        extraOffers: meta.skills.extraShopOffers,
-        extraBasicOffers: meta.skills.extraBasicOffers,
+        extraOffers: meta.skills.extraShopOffers + meta.skills.extraBasicOffers,
         restStop: restStop,
       );
       _heal((playerMaxHp * balance.shopHealFraction).round());
@@ -905,36 +994,12 @@ class Run {
     );
   }
 
-  /// Deck cards the shop and the Smith can offer. Shard cards are left
-  /// out of challenge runs, where they would pay nothing.
-  List<CardDef> get _deckCatalog => finalStage == null
-      ? CardCatalog.deck
-      : [
-          for (final c in CardCatalog.deck)
-            if (!c.paysShards) c,
-        ];
-
-  List<CardDef> get _basicCatalog => finalStage == null
-      ? CardCatalog.basics
-      : [
-          for (final c in CardCatalog.basics)
-            if (!c.paysShards) c,
-        ];
-
   /// Picks and applies a random surprise reward (every one is good).
   SurpriseReward _rollSurprise() {
     var kind = Surprise.values[_random.nextInt(Surprise.values.length)];
-    // Challenge runs pay no run Shards: no Shard Cache or Shard cards.
+    // Challenge runs pay no run Shards: no Shard Cache there (0.23.0).
     while (finalStage != null && kind == Surprise.shardCache) {
       kind = Surprise.values[_random.nextInt(Surprise.values.length)];
-    }
-    final deckLeft = [
-      for (final c in _deckCatalog)
-        if (!_cards.contains(c)) c,
-    ];
-    // No room or nothing left for the Smith: hand out basics instead.
-    if (kind == Surprise.smith && (slotsFull || deckLeft.isEmpty)) {
-      kind = Surprise.tinker;
     }
     final SurpriseReward reward;
     switch (kind) {
@@ -946,17 +1011,25 @@ class Run {
           'Found ${SurpriseTuning.treasureGold} gold.',
         );
       case Surprise.smith:
-        final card = deckLeft[_random.nextInt(deckLeft.length)];
+        // An upgrade for a card type in the deck, and a full charge meter.
+        final types = deckTypes;
+        final fits = [
+          for (final c in CardCatalog.basics)
+            if (c.boostType != null && types.contains(c.boostType)) c,
+        ];
+        final pool = fits.isEmpty ? CardCatalog.basics : fits;
+        final card = pool[_random.nextInt(pool.length)];
         _addCard(card, paid: 0);
+        _charge = DeckRules.chargeMax.toDouble();
         reward = SurpriseReward(
           kind,
-          'Gave you ${card.name} for free.',
+          'Gave you ${card.name} for free, and filled your charge.',
           cards: [card],
         );
       case Surprise.tinker:
         final given = [
           for (var i = 0; i < SurpriseTuning.tinkerCards; i++)
-            _basicCatalog[_random.nextInt(_basicCatalog.length)],
+            CardCatalog.basics[_random.nextInt(CardCatalog.basics.length)],
         ];
         for (final c in given) {
           _addCard(c, paid: 0);
@@ -1000,19 +1073,19 @@ class Run {
 
   static String _pct(double v) => '${(v * 100).round()}%';
 
-  /// Adds a card (deck or basic) and updates stats and HP.
+  /// Adds an upgrade and updates stats and HP.
   void _addCard(CardDef card, {required int paid}) {
     final oldMax = playerMaxHp;
-    if (card.isBasic) {
-      _basics.add(card);
-    } else {
-      _cards.add(card);
-      _paid.add(paid);
-    }
-    _stats = CardStats.of([..._cards, ..._basics]);
+    _basics.add(card);
+    _restat();
     // Extra max HP comes in full, so a Vital Charm also heals.
     if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
     _hp = max(1, min(_hp, playerMaxHp));
+  }
+
+  /// Adds up the upgrades and the running buffs.
+  void _restat() {
+    _stats = CardStats.of([..._basics, for (final b in _buffs) ?b.def.bonus]);
   }
 
   /// Chance a boss kill frees a companion (Beast Lure raises it).
@@ -1021,14 +1094,14 @@ class Run {
     balance.companionFindChance * (1 + meta.skills.companionFindBonus),
   );
 
-  /// Extra gold from kills, all sources added up, after the cap
-  /// ([Balance.maxGoldBonus]). Philosopher's Stone can push it below 0.
+  /// Gold for killing the monster on [stage], with card and armor bonuses.
+  /// Extra gold from kills, all sources added up (upgrades, buffs, armor,
+  /// skills, companion), after the cap ([Balance.maxGoldBonus]).
   double get goldBonus => min(
     Balance.maxGoldBonus,
     _stats.goldBonus + meta.goldBonus + companionStats.goldBonus,
   );
 
-  /// Gold for killing the monster on [stage], with card and armor bonuses.
   int goldForKill(int stage) => max(
     1,
     (balance.goldForStage(stage) *
@@ -1039,50 +1112,20 @@ class Run {
         .round(),
   );
 
-  /// Buys the shop offer at [index]. Returns false if it can't be bought
-  /// (sold, too expensive, or every card slot is full).
+  /// Buys the upgrade offer at [index] for [upgradePrice]. Each offer
+  /// sells once per shop (rerolls bring new ones). Returns false if it
+  /// can't be bought.
   bool buy(int index) {
     final shop = _shop;
     if (shop == null || index < 0 || index >= shop.offers.length) {
       return false;
     }
     final offer = shop.offers[index];
-    if (offer.sold || offer.price > _gold || slotsFull) return false;
-    _gold -= offer.price;
-    offer.sold = true;
-    _addCard(offer.card, paid: offer.price);
-    return true;
-  }
-
-  /// Buys the basic card offer at [index] for [basicPrice]. Each basic
-  /// offer sells once per shop (rerolls bring new ones). Returns false if
-  /// it can't be bought.
-  bool buyBasic(int index) {
-    final shop = _shop;
-    if (shop == null || index < 0 || index >= shop.basicOffers.length) {
-      return false;
-    }
-    final offer = shop.basicOffers[index];
-    final price = basicPrice;
+    final price = upgradePrice;
     if (offer.sold || price > _gold) return false;
     _gold -= price;
     offer.sold = true;
     _addCard(offer.card, paid: price);
-    return true;
-  }
-
-  /// Sells the card at [index] of [cards] for [sellValue], freeing its
-  /// slot. Only in the shop. Returns false if it can't be sold.
-  bool sell(int index) {
-    if (_shop == null || index < 0 || index >= _cards.length) return false;
-    final value = sellValue(index);
-    // A new ability starts its meter from empty.
-    if (_cards[index].isAbility) _charge = 0;
-    _cards.removeAt(index);
-    _paid.removeAt(index);
-    _gold += value;
-    _stats = CardStats.of([..._cards, ..._basics]);
-    _hp = max(1, min(_hp, playerMaxHp));
     return true;
   }
 
@@ -1091,7 +1134,7 @@ class Run {
     final shop = _shop;
     if (shop == null || shop.rerollCost > _gold) return false;
     _gold -= shop.rerollCost;
-    shop.reroll([..._cards, ..._basics]);
+    shop.reroll();
     return true;
   }
 
@@ -1174,7 +1217,7 @@ class Run {
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
   /// times tap damage. Crits count like tap crits.
   void _autoAttack({bool charge = true}) {
-    if (charge) _addCharge(AbilityTuning.autoCharge.toDouble());
+    if (charge) _addCharge(DeckRules.autoCharge);
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
@@ -1229,8 +1272,8 @@ class Run {
     if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
-    if (_frenzy > 0) _frenzy = max(0, _frenzy - dt);
-    if (_rampage > 0) _rampage = max(0, _rampage - dt);
+    _tickCards(dt);
+    if (_isOver || _idle) return MonsterAttack.none;
     _tickCompanion(dt);
     if (_idle) return MonsterAttack.none;
     _tickAutoAttack(dt);
@@ -1252,9 +1295,32 @@ class Run {
     while (!_isOver && !frozen && _attackTimer <= attackTime) {
       attackTime -= _attackTimer;
       _attackTimer = attackSeconds;
-      if (_aegis > 0) {
-        _aegis--;
+      if (invulnerable) {
         blocked++;
+        continue;
+      }
+      if (_shield > 0) {
+        _shield--;
+        blocked++;
+        final strike = _shieldCounter;
+        if (_shield == 0) _shieldCounter = 0;
+        if (strike > 0) {
+          final hit = max(1, (tapDamage * strike).round());
+          counter += _hitMonster(hit).landed;
+          if (_monsterHp <= 0 && !_trySplit()) {
+            final kill = _killMonster();
+            return MonsterAttack(
+              hits: hits,
+              damage: damage,
+              blocked: blocked,
+              revived: revived,
+              counterDamage: counter,
+              counterKilled: true,
+              gold: kill.gold,
+              shopOpened: kill.shopOpened,
+            );
+          }
+        }
         continue;
       }
       if (_blocksLeft > 0) {
@@ -1486,7 +1552,7 @@ class Run {
             : EnemyTuning.breathMultiplier;
         final dmg = min(max(1, (monsterDamage * mult).round()), _hp);
         _endSpecial();
-        if (_useAegis()) return;
+        if (_useShield()) return;
         _streak = 0;
         final revived = _hurtHero(dmg);
         _enemyEvents.add(
@@ -1535,7 +1601,7 @@ class Run {
           max(1, (monsterDamage * EnemyTuning.thornShare).round()),
           _hp,
         );
-        if (_useAegis()) return;
+        if (_useShield()) return;
         _streak = 0;
         final revived = _hurtHero(dmg);
         _enemyEvents.add(
@@ -1564,10 +1630,8 @@ class Run {
   TapResult tapWeakSpot() {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
-    _addCharge(1);
-    if (rampageActive) {
-      _heal((playerMaxHp * AbilityTuning.rampageHealPct / 100).round());
-    }
+    _addCharge(DeckRules.tapCharge);
+    _healPerTap();
     final roll = rollDamage(forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
     _endSpecial(countered: 'Weak spot!');
@@ -1587,129 +1651,293 @@ class Run {
     );
   }
 
-  // ---- Special abilities (0.17.0) ----
+  // ---- Deck cards (0.22.0) ----
 
-  /// Gives the hero [card] for free (tests and screenshot builds).
+  /// Gives the hero upgrade [card] for free (tests and screenshot builds).
   void grantCard(CardDef card) => _addCard(card, paid: 0);
 
-  /// Fills the ability meter (tests and screenshot builds).
-  void fillAbility() => _addCharge(abilityChargeNeeded.toDouble());
+  /// Fills the charge meter (tests and screenshot builds).
+  void fillCharge() => _charge = DeckRules.chargeMax.toDouble();
 
-  /// Spends one Aegis block on a special's hit. True if it was blocked.
-  bool _useAegis() {
-    if (_aegis <= 0) return false;
-    _aegis--;
-    _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Aegis!'));
+  /// Burns and summons since the last call, for the screen. Clears the
+  /// list.
+  List<CardHit> takeCardHits() {
+    final out = [..._cardHits];
+    _cardHits.clear();
+    return out;
+  }
+
+  /// Spends a shield block (or Immortal) on a special's hit. True if it was
+  /// blocked.
+  bool _useShield() {
+    if (invulnerable) {
+      _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Immune!'));
+      return true;
+    }
+    if (_shield <= 0) return false;
+    _shield--;
+    if (_shield == 0) _shieldCounter = 0;
+    _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Blocked!'));
     return true;
   }
 
-  /// Buys the shop's ability offer. A held ability is sold first (for
-  /// [sellValue]), so this swaps one for the other. Returns false if it
-  /// can't be bought.
-  bool buyAbility() {
-    final offer = _shop?.abilityOffer;
-    if (offer == null || offer.sold) return false;
-    final held = _cards.indexWhere((c) => c.isAbility);
-    final refund = held >= 0 ? sellValue(held) : 0;
-    if (offer.price > _gold + refund) return false;
-    if (held < 0 && slotsFull) return false;
-    if (held >= 0) sell(held);
-    _gold -= offer.price;
-    offer.sold = true;
-    _addCard(offer.card, paid: offer.price);
-    return true;
+  /// Fractions of HP from slow heals, kept until they add up to 1.
+  double _healCarry = 0;
+
+  void _healShare(double share) {
+    _healCarry += playerMaxHp * share;
+    final whole = _healCarry.floor();
+    if (whole > 0) {
+      _healCarry -= whole;
+      _heal(whole);
+    }
   }
 
-  /// Fires the held ability once its meter is full. Null if it isn't
-  /// ready. The meter starts over from empty.
-  AbilityResult? useAbility() {
-    final a = ability;
-    if (a == null || !abilityReady) return null;
-    _charge = 0;
-    _abilitiesUsed++;
-    switch (a) {
-      case Ability.meteor:
-        return _abilityHit(
-          a,
-          max(1, (tapDamage * AbilityTuning.meteorDamage).round()),
+  void _healPerTap() {
+    for (final b in _buffs) {
+      if (b.def.healPerTap > 0) _healShare(b.def.healPerTap);
+    }
+  }
+
+  /// A boss may drop a card the player doesn't own yet (rarity rolled like
+  /// a Card Pack).
+  void _rollCardFind() {
+    if (_findableCards.isEmpty) return;
+    if (_random.nextDouble() >= DeckRules.bossCardChance) return;
+    final rarity = CardPack.basic.rollRarity(_random);
+    final ofRarity = [
+      for (final c in _findableCards)
+        if (c.rarity == rarity) c,
+    ];
+    final pool = ofRarity.isEmpty ? _findableCards : ofRarity;
+    final card = pool[_random.nextInt(pool.length)];
+    _findableCards.remove(card);
+    _cardsFound.add(card);
+  }
+
+  /// 1 + the upgrade power of [c]'s type.
+  double cardPower(PlayCard c) => 1 + powerOf(c.type);
+
+  /// Multiplier on [c]'s buff time: buffs last longer with Spell, Guard,
+  /// Buff and Gold power.
+  double _timeScale(PlayCard c) => switch (c.type) {
+    DeckType.spell ||
+    DeckType.guard ||
+    DeckType.buff ||
+    DeckType.gold => cardPower(c),
+    DeckType.attack || DeckType.summon => 1,
+  };
+
+  /// Plays the card in hand slot [i] if the charge meter holds its cost.
+  /// The card goes to the bottom of the deck and the top card takes its
+  /// place. Null if it can't be played.
+  CardPlay? playCard(int i) {
+    if (!canPlay(i)) return null;
+    final card = _hand[i]!;
+    _charge -= card.cost;
+    _cardsPlayed++;
+    _drawPile.add(card);
+    _hand[i] = _drawPile.removeAt(0);
+
+    final power = cardPower(card);
+    if (card.chargeBack > 0) _addCharge(card.chargeBack.toDouble());
+
+    var goldGained = 0;
+    if (card.gold > 0) goldGained += (card.gold * power).round();
+    if (card.goldShare > 0) {
+      goldGained += (min(card.goldShareCap, _gold * card.goldShare) * power)
+          .round();
+    }
+    _gold += goldGained;
+    _goldEarned += goldGained;
+    if (card.bounty > 0) _bounty = max(_bounty, card.bounty * power);
+    if (card.shards > 0) _playedShards += (card.shards * power).round();
+
+    final before = _hp;
+    if (card.heal > 0) _heal(max(1, (playerMaxHp * card.heal * power).round()));
+    if (card.blocks > 0) {
+      // Shields don't stack: a new one replaces a smaller one (0.23.0).
+      _shield = max(_shield, card.blocks);
+      _shieldCounter = max(_shieldCounter, card.blockCounter * power);
+    }
+    if (card.buff case final b?) {
+      final seconds = b.seconds * _timeScale(card);
+      final same = _buffs.where((x) => x.card == card).firstOrNull;
+      if (same != null) {
+        same.seconds = max(same.seconds, seconds);
+      } else {
+        _buffs.add(ActiveBuff(card, b, seconds));
+        final oldMax = playerMaxHp;
+        _restat();
+        if (playerMaxHp > oldMax) _hp += playerMaxHp - oldMax;
+      }
+      // A faster auto attack starts now, not after the old wait.
+      _autoTimer = min(_autoTimer, autoAttackSeconds);
+    }
+    if (card.freezeSeconds > 0) {
+      final seconds =
+          card.freezeSeconds * _timeScale(card) * pow(0.5, _freezes);
+      _freezes++;
+      _frozen = max(_frozen, seconds);
+      if (_special != null) _endSpecial(countered: 'Frozen solid!');
+      _attackTimer = attackSeconds;
+    }
+    if (card.stuns) _attackTimer = attackSeconds;
+    if (card.burn > 0) {
+      _burns.add(
+        ActiveBurn(
+          card,
+          max(1, (tapDamage * card.burn * power * DeckRules.burnTick).round()),
+          card.burnSeconds,
+        ),
+      );
+    }
+    if (card.summon case final s?) {
+      _summons.add(ActiveSummon(card, s, s.hit * power, s.heal * power));
+    }
+    if (card.breaks) {
+      if (_armorLeft > 0) {
+        _armorLeft = 0;
+        _enemyEvents.add(
+          const EnemyEvent(EnemyEventKind.armorBroken, 'Shell shattered!'),
         );
-      case Ability.shatter:
-        if (_armorLeft > 0) {
-          _armorLeft = 0;
-          _enemyEvents.add(
-            const EnemyEvent(EnemyEventKind.armorBroken, 'Shell shattered!'),
-          );
-        }
-        if (_special != null) {
-          _special!.shieldHp = 0;
-          _endSpecial(countered: 'Shattered!');
-        }
-        return _abilityHit(
-          a,
-          max(1, (tapDamage * AbilityTuning.shatterDamage).round()),
-        );
-      case Ability.frostNova:
-        _frozen = AbilityTuning.frostSeconds.toDouble();
-        if (_special != null) _endSpecial(countered: 'Frozen solid!');
-        _attackTimer = attackSeconds;
-        return AbilityResult(ability: a);
-      case Ability.aegis:
-        _aegis = AbilityTuning.aegisBlocks;
-        final before = _hp;
-        _heal((playerMaxHp * AbilityTuning.aegisHealPct / 100).round());
-        return AbilityResult(ability: a, healed: _hp - before);
-      case Ability.frenzy:
-        _frenzy = AbilityTuning.frenzySeconds.toDouble();
-        // The faster auto attack starts now, not after the old wait.
-        _autoTimer = min(_autoTimer, autoAttackSeconds);
-        return AbilityResult(ability: a);
-      case Ability.shieldBash:
-        _aegis = max(_aegis, AbilityTuning.bashBlocks);
-        return _abilityHit(
-          a,
-          max(1, (tapDamage * AbilityTuning.bashDamage).round()),
-        );
-      case Ability.volley:
-        // The shots show up through takeAutoAttacks like normal ones, and
-        // stop at the first kill (one volley, one monster).
-        final stageBefore = _stage;
-        for (var i = 0; i < AbilityTuning.volleyShots; i++) {
-          if (_isOver || _idle || _stage != stageBefore) break;
-          _autoAttack(charge: false);
-        }
-        return AbilityResult(ability: a);
-      case Ability.rampage:
-        _rampage = AbilityTuning.rampageSeconds.toDouble();
-        return AbilityResult(ability: a);
-      case Ability.wildCall:
-        if (!companionStats.acts) {
-          return _abilityHit(
-            a,
-            max(1, (tapDamage * AbilityTuning.wildCallBite).round()),
-          );
-        }
-        final stageBefore = _stage;
-        for (var i = 0; i < AbilityTuning.wildCallActions; i++) {
-          if (_isOver || _idle || _stage != stageBefore) break;
+      }
+      if (_special case final sp?) {
+        sp.shieldHp = 0;
+        _endSpecial(countered: 'Shattered!');
+      }
+    }
+    final healed = _hp - before;
+
+    // Companion calls (Whistle, Wild Call). No companion: a spirit bites.
+    var damage = 0;
+    var crit = false;
+    if (card.companionActions > 0) {
+      if (companionStats.acts) {
+        for (var n = 0; n < card.companionActions; n++) {
           _companionAct();
         }
-        return AbilityResult(ability: a);
+      } else {
+        damage += _hitMonster(
+          max(1, (tapDamage * card.spiritBite * power).round()),
+        ).landed;
+      }
+    }
+    for (var n = 0; n < card.autoShots && !_isOver && !_idle; n++) {
+      _autoAttack(charge: false);
+    }
+    // Hits come last: a kill moves the run on (and may open the shop).
+    if (card.damage > 0 && !_isOver && !_idle) {
+      final fresh = _monsterHp >= _monsterMaxHp;
+      for (var n = 0; n < card.hits; n++) {
+        var mult = card.damage * power;
+        if (fresh) mult *= 1 + card.freshMult;
+        if (isBoss) mult *= 1 + card.bossMult;
+        if (_monsterHp < _monsterMaxHp * DeckRules.executeBelow) {
+          mult *= 1 + card.executeMult;
+        }
+        final roll = rollDamage(forceCrit: card.alwaysCrit);
+        if (roll.isCrit) {
+          crit = true;
+          _onCrit();
+        }
+        damage += _hitMonster(max(1, (roll.damage * mult).round())).landed;
+        if (_monsterHp <= 0) break;
+      }
+    }
+    if (_monsterHp <= 0 && !_isOver && !_idle && !_trySplit()) {
+      final kill = _killMonster();
+      return CardPlay(
+        card: card,
+        damage: damage,
+        isCrit: crit,
+        healed: healed,
+        goldGained: goldGained,
+        killed: true,
+        gold: kill.gold,
+        shopOpened: kill.shopOpened,
+        companionFound: kill.found,
+      );
+    }
+    return CardPlay(
+      card: card,
+      damage: damage,
+      isCrit: crit,
+      healed: healed,
+      goldGained: goldGained,
+    );
+  }
+
+  /// Buffs run out, burns tick and summons act.
+  void _tickCards(double dt) {
+    var changed = false;
+    for (final b in [..._buffs]) {
+      if (b.def.healPerSecond > 0) {
+        _healShare(b.def.healPerSecond * min(dt, b.seconds));
+      }
+      b.seconds -= dt;
+      if (b.seconds <= 0) {
+        _buffs.remove(b);
+        changed = true;
+      }
+    }
+    if (changed) {
+      _restat();
+      _hp = max(1, min(_hp, playerMaxHp));
+    }
+    for (final burn in [..._burns]) {
+      // A kill clears the burns (they stay on the monster they hit).
+      if (!_burns.contains(burn)) continue;
+      burn.timer -= dt;
+      while (burn.timer <= 0 && burn.seconds > 0) {
+        burn.timer += DeckRules.burnTick;
+        burn.seconds -= DeckRules.burnTick;
+        if (_cardStrike(burn.card, burn.perTick, isBurn: true)) return;
+        if (!_burns.contains(burn)) break;
+      }
+      if (burn.seconds <= 0) _burns.remove(burn);
+    }
+    for (final s in [..._summons]) {
+      s.seconds -= dt;
+      s.timer -= dt;
+      while (s.timer <= 0) {
+        s.timer += s.def.every;
+        if (s.heal > 0) {
+          final before = _hp;
+          _heal(max(1, (playerMaxHp * s.heal).round()));
+          if (_hp > before) {
+            _cardHits.add(CardHit(source: s.card, healed: _hp - before));
+          }
+        }
+        if (s.hit > 0 &&
+            _cardStrike(s.card, max(1, (tapDamage * s.hit).round()))) {
+          return;
+        }
+      }
+      if (s.seconds <= 0) _summons.remove(s);
     }
   }
 
-  AbilityResult _abilityHit(Ability a, int damage) {
-    final hit = _hitMonster(damage);
-    if (_monsterHp > 0 || _trySplit()) {
-      return AbilityResult(ability: a, damage: hit.landed);
+  /// A burn or summon hits the monster. True if the kill opened the shop
+  /// or ended the run (stop ticking).
+  bool _cardStrike(PlayCard card, int amount, {bool isBurn = false}) {
+    if (_isOver || _idle) return true;
+    final hit = _hitMonster(amount);
+    if (_monsterHp <= 0 && !_trySplit()) {
+      final kill = _killMonster();
+      _cardHits.add(
+        CardHit(
+          source: card,
+          damage: hit.landed,
+          isBurn: isBurn,
+          killed: true,
+          gold: kill.gold,
+          shopOpened: kill.shopOpened,
+        ),
+      );
+      return _isOver || _idle;
     }
-    final kill = _killMonster();
-    return AbilityResult(
-      ability: a,
-      damage: hit.landed,
-      killed: true,
-      gold: kill.gold,
-      shopOpened: kill.shopOpened,
-      companionFound: kill.found,
-    );
+    _cardHits.add(CardHit(source: card, damage: hit.landed, isBurn: isBurn));
+    return false;
   }
 }
