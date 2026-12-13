@@ -25,10 +25,10 @@ void main() {
   final magpie = CompanionCatalog.goldMagpie;
 
   group('catalog', () {
-    test('four companions with distinct roles and unique ids', () {
-      expect(CompanionCatalog.all, hasLength(4));
+    test('five companions, four roles, unique ids', () {
+      expect(CompanionCatalog.all, hasLength(5));
       expect(CompanionCatalog.all.map((c) => c.role).toSet(), hasLength(4));
-      expect(CompanionCatalog.all.map((c) => c.id).toSet(), hasLength(4));
+      expect(CompanionCatalog.all.map((c) => c.id).toSet(), hasLength(5));
     });
 
     test('effects grow with level', () {
@@ -126,7 +126,7 @@ void main() {
       });
       expect(loaded.shards, 12 + 5 + 6);
       expect(loaded.activeCompanion, isNull);
-      expect(loaded.lockedCompanions, hasLength(4));
+      expect(loaded.lockedCompanions, hasLength(5));
     });
 
     test('junk companion data is ignored', () {
@@ -163,6 +163,8 @@ void main() {
     test('a companion kill moves to the next stage and pays gold', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 2,
@@ -182,6 +184,8 @@ void main() {
     test('a companion kill can open the shop, which pauses everything', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 1,
@@ -200,6 +204,8 @@ void main() {
     test('Moss Sprite heals every 4 seconds, never above max', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterDamage: 20,
@@ -215,6 +221,8 @@ void main() {
 
       final full = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           monsterAttackSeconds: 100,
@@ -243,20 +251,33 @@ void main() {
         companion: ActiveCompanion(magpie, 1),
         random: _FixedRandom(0.5),
       );
-      final g = const Balance().goldForStage(4);
+      final g = const Balance(tapShare: 1, spotlightEvery: 0).goldForStage(4);
       expect(base.goldForKill(4), g.round());
       expect(run.goldForKill(4), (g * 1.2).round());
     });
 
-    test('passive companions never act', () {
+    test('the healer never deals damage', () {
       final run = Run(
-        companion: ActiveCompanion(owl, 1),
+        balance: const Balance(autoAttackSeconds: 0, spotlightEvery: 0),
+        companion: ActiveCompanion(sprite, 1),
         random: _FixedRandom(0.5),
       );
       final hp = run.monsterHp;
       run.tick(2.5);
       expect(run.monsterHp, hp);
-      expect(run.takeCompanionActions(), isEmpty);
+    });
+
+    test('owl and magpie now attack too', () {
+      for (final c in [owl, magpie]) {
+        final run = Run(
+          balance: const Balance(autoAttackSeconds: 0, spotlightEvery: 0),
+          companion: ActiveCompanion(c, 1),
+          random: _FixedRandom(0.5),
+        );
+        final hp = run.monsterHp;
+        run.tick(3.01);
+        expect(run.monsterHp, lessThan(hp), reason: c.id);
+      }
     });
   });
 
@@ -264,6 +285,8 @@ void main() {
     Run bossRun(double roll, List<CompanionDef> findable) {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           bossEvery: 1,

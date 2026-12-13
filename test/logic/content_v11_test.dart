@@ -16,6 +16,8 @@ import 'helpers.dart';
 /// Every tap deals exactly 10, monsters have 1000 HP, shop after stage 1,
 /// rerolls are free.
 const flat = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   rerollBaseCost: 0,
   rerollCostStep: 0,
@@ -47,6 +49,8 @@ Run runWith(
 
 /// Kills go in one tap; stage 5 is the first rest stop.
 const fast = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 1,
@@ -68,8 +72,8 @@ MetaBonuses withSkills(List<SkillNode> nodes) =>
 
 void main() {
   group('catalog', () {
-    test('21 upgrades with unique ids', () {
-      expect(CardCatalog.basics, hasLength(21));
+    test('26 upgrades with unique ids', () {
+      expect(CardCatalog.basics, hasLength(26));
       final ids = {for (final c in CardCatalog.all) c.id};
       expect(ids, hasLength(CardCatalog.all.length));
       expect(CardCatalog.basics.every((c) => c.isBasic), isTrue);
@@ -150,6 +154,8 @@ void main() {
 
     test('Bounty Hunter: bosses pay double gold', () {
       const withBosses = Balance(
+        tapShare: 1,
+        spotlightEvery: 0,
         autoAttackSeconds: 0,
         rerollBaseCost: 0,
         rerollCostStep: 0,
@@ -171,6 +177,8 @@ void main() {
 
     test('Golden Touch: crits pay 2 gold', () {
       const alwaysCrit = Balance(
+        tapShare: 1,
+        spotlightEvery: 0,
         autoAttackSeconds: 0,
         rerollBaseCost: 0,
         rerollCostStep: 0,

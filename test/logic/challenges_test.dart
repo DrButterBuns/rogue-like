@@ -176,7 +176,7 @@ void main() {
       expect(ChallengeModifier.noRest.apply(b).isSurpriseStage(15), isFalse);
       expect(ChallengeModifier.noRest.apply(b).shopAfterStage(5), isFalse);
       expect(ChallengeModifier.noRest.apply(b).shopAfterStage(10), isTrue);
-      expect(ChallengeModifier.heavyArms.apply(b).autoAttackSeconds, 4.5);
+      expect(ChallengeModifier.heavyArms.apply(b).autoAttackSeconds, 3.0);
       expect(ChallengeModifier.dullBlades.apply(b).critChance, 0);
       expect(all[6].allowsCompanion, isFalse);
       expect(all[0].allowsCompanion, isTrue);

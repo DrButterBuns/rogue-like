@@ -26,7 +26,7 @@ enum ChallengeModifier {
     'No rest stops: levels 5, 15 and 25 are fights. Shops open only after '
         'bosses.',
   ),
-  alone('Alone', 'Your companion stays home.'),
+  alone('Alone', 'Only your lead companion comes along.'),
   heavyArms('Heavy Arms', 'Your auto attack is 50% slower.'),
   dullBlades(
     'Dull Blades',
@@ -137,7 +137,13 @@ class ChallengeDef {
   }
 
   /// False if the companion stays home ([ChallengeModifier.alone]).
+  /// False with Alone: only the lead companion comes (0.25.0; before,
+  /// no companion came at all).
   bool get allowsCompanion => !modifiers.contains(ChallengeModifier.alone);
+
+  /// The companions [party] that come along on this challenge.
+  List<T> partyFor<T>(List<T> party) =>
+      allowsCompanion ? party : party.take(1).toList();
 
   /// Stars for a finished attempt: 0 if lost, else 1 + one per goal met.
   static int starsFor({
@@ -167,7 +173,7 @@ class StarMilestone {
 }
 
 class ChallengeCatalog {
-  /// Stage offset of each challenge (0.13.0). Fitted with the pacing
+  /// Stage offset of each challenge (refitted in 0.25.0 for engines). Fitted with the pacing
   /// simulator (tool/fit_road.dart) so a model player who plays 45 minutes
   /// a day first beats challenge n around day [targetDays][n - 1]: three
   /// on day 1, ten in the first week and a half, the last one after about
@@ -175,25 +181,25 @@ class ChallengeCatalog {
   /// challenge with harsh twists (No Rest, Alone).
   static const offsets = [
     0,
+    1,
     3,
     4,
-    6,
     5,
-    7,
-    8,
+    9,
     9,
     10,
-    9,
-    12,
-    11,
-    12,
     13,
-    14,
-    15,
-    16,
-    16,
+    11,
     17,
     16,
+    16,
+    19,
+    19,
+    21,
+    21,
+    21,
+    24,
+    21,
   ];
 
   /// The day a 45-minute-a-day model player should first beat each

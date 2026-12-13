@@ -157,6 +157,10 @@ abstract final class EnemyTuning {
   static const weakSpotMultiplier = 3.0;
   static const breathMultiplier = 2.0;
 
+  /// Ember Breath: damage (in Powers) that breaks the breath without
+  /// touching the weak spot (0.25.0).
+  static const breathPower = 8;
+
   /// Brood Shield: how long it lasts, its HP in tap-damages, and the
   /// share of max HP the boss heals if it holds.
   static const shieldSeconds = 5.0;
@@ -270,9 +274,9 @@ abstract final class EnemyCatalog {
     color: 0xFF8A8079,
     looks: 'A hulking golem of cracked grey stone.',
     mechanic:
-        'Ground Slam: winds up a huge slam. Tap ${EnemyTuning.slamTaps} '
-        'times before it lands to stagger it.',
-    counter: 'Tap fast during the wind-up.',
+        'Ground Slam: winds up a huge slam. Hit it for '
+        '${EnemyTuning.slamTaps}x Power before it lands to stagger it.',
+    counter: 'Burst it during the wind-up; taps help.',
     tag: 'Ground Slam: tap to stagger',
     move: BossMove.groundSlam,
   );
@@ -284,8 +288,9 @@ abstract final class EnemyCatalog {
     looks: 'A coiled red wyrm with glowing scales.',
     mechanic:
         'Ember Breath: a weak spot glows before it breathes fire. Tap the '
-        'spot for a big crit and to stop the breath.',
-    counter: 'Watch for the glowing spot and tap it, not the body.',
+        'spot for a big crit and to stop the breath, or hit it for '
+        '${EnemyTuning.breathPower}x Power to break it.',
+    counter: 'Tap the glowing spot, or burst the boss down.',
     tag: 'Ember Breath: tap the weak spot',
     move: BossMove.emberBreath,
   );
@@ -375,6 +380,10 @@ class BossSpecial {
   /// Ground Slam: taps needed and taps so far.
   final int tapsNeeded;
   int taps = 0;
+
+  /// Ground Slam: damage dealt to the boss while it lasts (any source
+  /// staggers it, 0.25.0).
+  int damage = 0;
 
   /// Brood Shield: shield HP.
   final int shieldMax;

@@ -22,6 +22,7 @@ import 'gold_popup.dart';
 import 'hurt_number.dart';
 import 'hud.dart';
 import 'monster.dart';
+import 'spotlight_view.dart';
 import 'weak_spot.dart';
 
 /// The Flame side of the game. All the rules live in [Run]; this class only
@@ -98,7 +99,12 @@ class TapperGame extends FlameGame {
     runProvider: () => _run,
     challengeProvider: () => _challenge,
   );
-  late final CompanionView _companion = CompanionView(runProvider: () => _run);
+  late final List<CompanionView> _companions = [
+    for (var i = 0; i < 3; i++) CompanionView(runProvider: () => _run, slot: i),
+  ];
+  late final SpotlightView _spotlight = SpotlightView(
+    onTapped: _onSpotlightTapped,
+  );
   late final CardHand _cardHand = CardHand(
     runProvider: () => _run,
     onPlay: playCard,
@@ -114,12 +120,15 @@ class TapperGame extends FlameGame {
     meta = await store.load();
     // An old save had its upgrades turned into Shards: save now so the
     // refund is kept and never paid twice.
-    if (meta.upgradeRefund > 0) await store.save(meta);
+    if (meta.upgradeRefund > 0 || meta.engineRefund > 0) {
+      await store.save(meta);
+    }
     metaChanged.value++;
     add(_monster);
     add(_weakSpot);
     add(_hud);
-    add(_companion);
+    _companions.forEach(add);
+    add(_spotlight);
     add(_cardHand);
     _layout();
   }
@@ -142,9 +151,15 @@ class TapperGame extends FlameGame {
     // Bottom left, just above the hero's HP bar (see Hud).
     final heroY = Hud.heroBarY(size.y);
     final barLeft = size.x * 0.1;
-    _companion
-      ..size = Vector2.all(48)
-      ..position = Vector2(barLeft + 30, heroY - 46);
+    for (var i = 0; i < _companions.length; i++) {
+      final s = i == 0 ? 48.0 : 38.0;
+      _companions[i]
+        ..size = Vector2.all(s)
+        ..position = Vector2(
+          barLeft + 30 + (i == 0 ? 0 : 30 + i * 44),
+          heroY - 46 + (i == 0 ? 0 : 6),
+        );
+    }
     // The hand of cards along the bottom.
     _cardHand
       ..size = Vector2(min(size.x - 24, 460), CardHand.totalHeight)
@@ -178,7 +193,8 @@ class TapperGame extends FlameGame {
         ...meta.deckForRun,
       ].take(max(DeckRules.deckSize, debug.cards.length)),
       findableCards: meta.lockedCards,
-      companion: meta.companionForRun,
+      companions: meta.partyForRun,
+      autoPlayCards: meta.autoPlayCards,
       findableCompanions: meta.lockedCompanions,
       firstStage: debug.stage,
       onlyEnemy: debug.enemy,
@@ -226,7 +242,8 @@ class TapperGame extends FlameGame {
         meta: meta.bonuses,
         hero: meta.hero,
         deck: meta.deckForRun,
-        companion: c.allowsCompanion ? meta.companionForRun : null,
+        companions: c.partyFor(meta.partyForRun),
+        autoPlayCards: meta.autoPlayCards,
         findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
         autoAdvance: false,
@@ -628,6 +645,11 @@ class TapperGame extends FlameGame {
     if (run == null || run.isOver || run.inShop || isPaused) return;
     final result = run.playCard(slot);
     if (result == null) return;
+    _showCardPlay(run, result);
+  }
+
+  /// Shows a played card (by the player or by auto-play).
+  void _showCardPlay(Run run, CardPlay result) {
     final card = result.card;
     final color = Color(card.type.color);
     HapticFeedback.heavyImpact();
@@ -640,7 +662,7 @@ class TapperGame extends FlameGame {
     );
     add(
       HurtNumber(
-        text: '${card.name}!',
+        text: result.echoed ? '${card.name} x2!' : '${card.name}!',
         position: Vector2(size.x / 2, size.y * 0.25),
         color: color,
         fontSize: 32,
@@ -755,9 +777,15 @@ class TapperGame extends FlameGame {
       return;
     }
     final attack = run.tick(dt);
+    for (final play in run.takeAutoPlays()) {
+      _showCardPlay(run, play);
+    }
     _showCompanionActions(run);
     _showAutoAttacks(run);
+    _showCoinThrows(run);
     _showCardHits(run);
+    _showRally(run);
+    _syncSpotlight(run);
     _showEnemyEvents(run);
     _syncMonster(run);
     if (attack.happened) {
@@ -840,6 +868,115 @@ class TapperGame extends FlameGame {
     overlays.add(runOverOverlay);
   }
 
+  /// Coin Barrage throws (Hoard engine).
+  void _showCoinThrows(Run run) {
+    for (final t in run.takeCoinThrows()) {
+      add(
+        HurtNumber(
+          text: '${t.damage}',
+          position:
+              _monster.position +
+              Vector2(-_monster.size.x * 0.05, -_monster.size.y * 0.3),
+          color: const Color(0xFFFFCA28),
+          fontSize: t.isCrit ? 26 : 21,
+          lifetime: 0.7,
+        ),
+      );
+      if (t.killed) {
+        _showKill(run, gold: t.gold, shopOpened: t.shopOpened);
+      } else {
+        _monster.hit(isCrit: t.isCrit);
+      }
+    }
+  }
+
+  /// A Rally just fired: a big shout and a flash.
+  void _showRally(Run run) {
+    if (!run.takeRallyStarted()) return;
+    HapticFeedback.heavyImpact();
+    add(
+      AbilityFlash(
+        position: _monster.position.clone(),
+        radius: _monster.size.x * 0.6,
+        color: const Color(0xFFFF7043),
+      ),
+    );
+    add(
+      HurtNumber(
+        text: 'RALLY!',
+        position: Vector2(size.x / 2, size.y * 0.3),
+        color: const Color(0xFFFF7043),
+        fontSize: 40,
+        lifetime: 1.4,
+      ),
+    );
+  }
+
+  /// Moves the spotlight event (if any) next to the monster.
+  void _syncSpotlight(Run run) {
+    final spot = run.spotlight;
+    _spotlight.spot = spot;
+    if (spot == null) return;
+    final half = _monster.size.x * 0.62;
+    _spotlight.position =
+        _monster.position + Vector2(spot.x * half, spot.y * half);
+  }
+
+  void _onSpotlightTapped() {
+    final run = _run;
+    if (run == null || run.isOver || run.inShop || isPaused) return;
+    final at = _spotlight.position.clone();
+    final result = run.tapSpotlight();
+    if (result == null) return;
+    HapticFeedback.mediumImpact();
+    _spotlight.spot = null;
+    switch (result.kind) {
+      case SpotlightKind.goblin:
+        add(
+          HurtNumber(
+            text: '+${result.gold} gold!',
+            position: at,
+            color: const Color(0xFFFFCA28),
+            fontSize: 28,
+            lifetime: 1.2,
+          ),
+        );
+      case SpotlightKind.star:
+        _showRally(run);
+      case SpotlightKind.orb:
+        add(
+          DamageNumber(
+            damage: result.damage,
+            isCrit: true,
+            isEcho: false,
+            position: at,
+            drift: 0,
+          ),
+        );
+        if (result.killed) {
+          _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
+        } else {
+          _monster.hit(isCrit: true);
+        }
+    }
+  }
+
+  /// Turns card auto-play on or off (this run and the next ones) and
+  /// saves.
+  void setAutoPlayCards(bool on) {
+    meta.autoPlayCards = on;
+    _run?.autoPlayCards = on;
+    metaChanged.value++;
+    store.save(meta);
+  }
+
+  /// Adds [c] to the party or takes it out, and saves.
+  void toggleCompanion(CompanionDef c) {
+    meta.toggleCompanion(c);
+    metaChanged.value++;
+    store.save(meta);
+  }
+
   void _showAutoAttacks(Run run) {
     for (final a in run.takeAutoAttacks()) {
       add(
@@ -865,7 +1002,7 @@ class TapperGame extends FlameGame {
   void _showCompanionActions(Run run) {
     for (final action in run.takeCompanionActions()) {
       if (action.isHeal) {
-        _companion.glow();
+        _companions[action.slot.clamp(0, 2)].glow();
         add(
           HurtNumber(
             text: '+${action.amount}',
@@ -876,7 +1013,7 @@ class TapperGame extends FlameGame {
         );
         continue;
       }
-      _companion.pounce();
+      _companions[action.slot.clamp(0, 2)].pounce();
       add(
         HurtNumber(
           text: '${action.amount}',

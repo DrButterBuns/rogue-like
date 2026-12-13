@@ -5,7 +5,7 @@ void main() {
   const b = Balance.standard;
 
   test('stage 1 monster has the base HP', () {
-    expect(b.monsterHpForStage(1), 60);
+    expect(b.monsterHpForStage(1), 45);
   });
 
   test('normal monster HP grows every stage', () {
@@ -62,6 +62,8 @@ void main() {
 
   test('a boss can be turned off', () {
     const noBoss = Balance(
+      tapShare: 1,
+      spotlightEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       bossEvery: 0,

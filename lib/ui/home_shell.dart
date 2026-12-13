@@ -508,6 +508,17 @@ class PlayTab extends StatelessWidget {
                 _RefundNote(meta.upgradeRefund),
                 const SizedBox(height: 12),
               ],
+              if (meta.engineRefund > 0) ...[
+                _RefundNote(
+                  meta.engineRefund,
+                  text:
+                      'Builds now do the fighting: auto attacks, companions, '
+                      'gold and cards are engines, and taps fill Rally. The '
+                      'skill trees changed, so you got back '
+                      '${meta.engineRefund} Shards for every node you had.',
+                ),
+                const SizedBox(height: 12),
+              ],
               _RunCard(game: game),
               const SizedBox(height: 20),
               const _SmallHeading('Loadout'),
@@ -848,10 +859,13 @@ class _HowToPlay extends StatelessWidget {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: const [
             Text(
-              '• Tap the monster. Run ends at 0 HP.\n'
-              '• Play a glowing card every 3 seconds. Tap it to play it.\n'
-              '• Shops sell upgrades. Buy ones that fit your deck.\n'
-              '• Bosses: do what the yellow prompt says.\n'
+              '• Your build fights for you: auto attacks, companions, '
+              'coins and cards. Run ends at 0 HP.\n'
+              '• Tapping is a bonus: taps fill Rally, which speeds up your '
+              'whole build for a few seconds.\n'
+              '• Tap goblins, stars and orbs when they pop up.\n'
+              '• Cards: tap a glowing one, or switch on AUTO.\n'
+              '• Shops sell upgrades. Buy ones that fit your build.\n'
               '• Spend Shards on armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),
             ),
@@ -875,10 +889,49 @@ class RunControlsOverlay extends StatelessWidget {
         alignment: Alignment.topRight,
         child: Padding(
           padding: const EdgeInsets.all(10),
-          child: ChunkyIconButton(
-            onPressed: game.pauseRun,
-            tooltip: 'Pause',
-            icon: Icons.pause_rounded,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChunkyIconButton(
+                onPressed: game.pauseRun,
+                tooltip: 'Pause',
+                icon: Icons.pause_rounded,
+              ),
+              const SizedBox(height: 10),
+              // Card auto-play (0.25.0): cards play themselves, so the
+              // build can fight hands-free.
+              ValueListenableBuilder<int>(
+                valueListenable: game.metaChanged,
+                builder: (context, _, _) {
+                  final on = game.meta.autoPlayCards;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ChunkyIconButton(
+                        key: const Key('autoPlayToggle'),
+                        onPressed: () => game.setAutoPlayCards(!on),
+                        tooltip: on
+                            ? 'Cards play themselves (tap to play by hand)'
+                            : 'Play cards by hand (tap for auto-play)',
+                        icon: on
+                            ? Icons.smart_toy_rounded
+                            : Icons.back_hand_rounded,
+                        color: on ? ChunkyColor.green : ChunkyColor.blue,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        on ? 'AUTO' : 'HAND',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontFamily: Fonts.display,
+                          shadows: kOutline,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),

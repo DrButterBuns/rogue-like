@@ -14,6 +14,7 @@ library;
 import 'dart:math';
 
 import 'deck.dart';
+import 'engines.dart';
 
 enum Rarity {
   common('Common', basePrice: 30),
@@ -98,6 +99,7 @@ class CardDef {
     this.boost = 0,
     this.allCardPower = 0,
     this.runShardBonus = 0,
+    this.engine = EngineBonus.none,
   });
 
   final String id;
@@ -117,7 +119,7 @@ class CardDef {
   String get label =>
       boostType == null ? 'Upgrade' : '${boostType!.label} upgrade';
 
-  /// +0.15 means +15% tap damage. Stacks additively.
+  /// +0.15 means +15% damage. Stacks additively.
   final double damageBonus;
 
   /// Extra damage against bosses only.
@@ -154,20 +156,20 @@ class CardDef {
   /// Monster hits fully blocked at the start of every stage.
   final int blocksPerStage;
 
-  /// A blocked hit strikes back for this many times the tap damage.
+  /// A blocked hit strikes back for this many times the damage.
   final double blockCounter;
 
-  /// +0.06 means +6% tap damage for every kill in a row without taking a
+  /// +0.06 means +6% damage for every kill in a row without taking a
   /// hit (blocked hits don't count). Up to [CardStats.maxMomentumStacks].
   final double momentumPerKill;
 
   /// The second hit of an Echo tap is always a crit.
   final bool echoAlwaysCrits;
 
-  /// +0.03 means +3% tap damage for every 10 gold carried (up to 150 gold).
+  /// +0.03 means +3% damage for every 10 gold carried (up to 150 gold).
   final double damagePerTenGold;
 
-  /// +0.04 means +4% tap damage for every different card owned.
+  /// +0.04 means +4% damage for every different card owned.
   final double damagePerCardKind;
 
   /// Share of max HP healed by every critical tap.
@@ -201,7 +203,7 @@ class CardDef {
   /// damage (Thorn Mail).
   final double thorns;
 
-  /// Extra tap damage against a monster under [CardStats.executeBelow] HP.
+  /// Extra damage against a monster under [CardStats.executeBelow] HP.
   final double executeBonus;
 
   /// +1.0 means bosses pay double gold.
@@ -223,13 +225,13 @@ class CardDef {
   final int burstEvery;
   final double burstMultiplier;
 
-  /// Extra tap damage while under [CardStats.lowHpBelow] HP.
+  /// Extra damage while under [CardStats.lowHpBelow] HP.
   final double lowHpDamage;
 
   /// 0.30 means the companion acts 30% more often.
   final double companionSpeed;
 
-  /// +0.08 means +8% tap damage for every boss killed this run.
+  /// +0.08 means +8% damage for every boss killed this run.
   final double damagePerBoss;
 
   /// The deck card type this upgrade makes stronger, by [boost]
@@ -244,6 +246,9 @@ class CardDef {
   final double runShardBonus;
 
   /// "Attack cards +15%", or null.
+  /// Engine and Rally stats (0.25.0).
+  final EngineBonus engine;
+
   String? get boostText => boostType == null
       ? null
       : '${boostType!.label} cards +${(boost * 100).round()}%';
@@ -259,7 +264,7 @@ class CardCatalog {
   static const whetstone = CardDef(
     id: 'whetstone',
     name: 'Whetstone',
-    description: '+8% tap damage.',
+    description: '+8% damage.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
@@ -381,7 +386,7 @@ class CardCatalog {
   static const battleCry = CardDef(
     id: 'battle_cry',
     name: 'Battle Cry',
-    description: '+5% tap damage and +1% crit chance.',
+    description: '+5% damage and +1% crit chance.',
     rarity: Rarity.common,
     type: CardType.hero,
     kind: CardKind.basic,
@@ -432,7 +437,7 @@ class CardCatalog {
   static const temperedSteel = CardDef(
     id: 'tempered_steel',
     name: 'Tempered Steel',
-    description: '+4% tap damage, and crits deal +0.1x more.',
+    description: '+4% damage, and crits deal +0.1x more.',
     rarity: Rarity.common,
     type: CardType.weapon,
     kind: CardKind.basic,
@@ -447,7 +452,7 @@ class CardCatalog {
   static const arcaneInk = CardDef(
     id: 'arcane_ink',
     name: 'Arcane Ink',
-    description: '+5% tap damage.',
+    description: '+5% damage.',
     type: CardType.trinket,
     damageBonus: 0.05,
     boostType: DeckType.spell,
@@ -497,13 +502,65 @@ class CardCatalog {
   static const focusCrystal = CardDef(
     id: 'focus_crystal',
     name: 'Focus Crystal',
-    description: '+3% tap damage. All cards +10% power.',
+    description: '+3% damage. All cards +10% power.',
     type: CardType.trinket,
     damageBonus: 0.03,
     allCardPower: 0.10,
   );
 
   /// Flat stats, no limit, rising price.
+  // 0.25.0 engine upgrades.
+
+  static const packTreats = CardDef(
+    id: 'pack_treats',
+    name: 'Pack Treats',
+    description: 'Every companion fights 1 level higher this run.',
+    type: CardType.trinket,
+    engine: EngineBonus(companionLevels: 1),
+    boostType: DeckType.summon,
+    boost: 0.10,
+  );
+
+  static const coinSack = CardDef(
+    id: 'coin_sack',
+    name: 'Coin Sack',
+    description: 'Coin Barrage +15% (no Barrage yet: starts a small one).',
+    type: CardType.trinket,
+    engine: EngineBonus(coinBarrage: 0.15),
+    boostType: DeckType.gold,
+    boost: 0.10,
+  );
+
+  static const cardSleeve = CardDef(
+    id: 'card_sleeve',
+    name: 'Card Sleeve',
+    description: 'The card timer runs 8% faster.',
+    type: CardType.trinket,
+    engine: EngineBonus(cardSpeed: 0.08),
+    boostType: DeckType.spell,
+    boost: 0.10,
+  );
+
+  static const whetBlade = CardDef(
+    id: 'whet_blade',
+    name: 'Honed Rhythm',
+    description: 'Momentum: each auto hit on a monster is 1% faster.',
+    type: CardType.trinket,
+    engine: EngineBonus(momentum: 0.01),
+    boostType: DeckType.attack,
+    boost: 0.10,
+  );
+
+  static const rallyHorn = CardDef(
+    id: 'rally_horn',
+    name: 'Rally Horn',
+    description: 'Rally fills 15% faster and lasts 1s longer.',
+    type: CardType.trinket,
+    engine: EngineBonus(rallyFill: 0.15, rallySeconds: 1),
+    boostType: DeckType.buff,
+    boost: 0.10,
+  );
+
   static const basics = <CardDef>[
     whetstone,
     keenEye,
@@ -526,6 +583,11 @@ class CardCatalog {
     coinPouch,
     focusCrystal,
     shardDust,
+    packTreats,
+    coinSack,
+    cardSleeve,
+    whetBlade,
+    rallyHorn,
   ];
 
   static const all = <CardDef>[...basics];
@@ -590,6 +652,7 @@ class CardStats {
     this.power = const {},
     this.allCardPower = 0,
     this.runShardBonus = 0,
+    this.engine = EngineBonus.none,
   });
 
   /// Executioner's Axe works under this share of the monster's max HP.
@@ -624,7 +687,9 @@ class CardStats {
     final power = <DeckType, double>{};
     var allCardPower = 0.0;
     var shardBonus = 0.0;
+    var engine = EngineBonus.none;
     for (final c in cards) {
+      engine = engine + c.engine;
       kinds.add(c.id);
       if (c.boostType case final t?) power[t] = (power[t] ?? 0) + c.boost;
       allCardPower += c.allCardPower;
@@ -718,6 +783,7 @@ class CardStats {
       power: power,
       allCardPower: allCardPower,
       runShardBonus: shardBonus,
+      engine: engine,
     );
   }
 
@@ -729,6 +795,9 @@ class CardStats {
   /// 0.10 means every deck card type gets +10% power.
   final double allCardPower;
   final double runShardBonus;
+
+  /// Engine and Rally stats from upgrades and buffs (0.25.0).
+  final EngineBonus engine;
 
   /// Power bonus for [t] (0 if none).
   double powerOf(DeckType t) => (power[t] ?? 0) + allCardPower;

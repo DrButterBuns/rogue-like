@@ -43,7 +43,9 @@ void main() {
             Run(
               balance: ch.balance,
               meta: m.bonuses,
-              companion: ch.allowsCompanion ? m.companionForRun : null,
+              hero: m.hero,
+              deck: m.deckForRun,
+              companions: ch.partyFor(m.partyForRun),
               finalStage: ChallengeDef.levels,
               random: random,
             ),

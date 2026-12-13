@@ -21,6 +21,7 @@ void main() {
         'bestStage': 12,
         'runs': 3,
         'skills': ['sharp_edge'],
+        'engines': 1,
       }),
     });
 
@@ -61,7 +62,7 @@ void main() {
         .state<RogueLikeAppState>(find.byType(RogueLikeApp))
         .game;
     expect(game.run!.hand.first, DeckCatalog.volley);
-    expect(game.run!.playerMaxHp, 85);
+    expect(game.run!.playerMaxHp, 90);
 
     for (var i = 0; i < 200 && !game.run!.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));

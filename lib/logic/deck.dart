@@ -110,7 +110,7 @@ class SummonDef {
   /// How long it stays.
   final double seconds;
 
-  /// Damage of one action, times tap damage.
+  /// Damage of one action, times Power.
   final double hit;
 
   /// Share of max HP one action heals.
@@ -148,6 +148,7 @@ class PlayCard {
     this.goldShareCap = 0,
     this.bounty = 0,
     this.shards = 0,
+    this.rally = 0,
     this.heroId,
   });
 
@@ -159,7 +160,7 @@ class PlayCard {
   /// What it does, short enough for a card in hand.
   final String text;
 
-  /// Damage of each hit, times tap damage (0 = no hit). Every hit rolls
+  /// Damage of each hit, times Power (0 = no hit). Every hit rolls
   /// for a crit.
   final double damage;
   final int hits;
@@ -181,11 +182,14 @@ class PlayCard {
   /// Extra damage against a monster that hasn't been hurt yet.
   final double freshMult;
 
-  /// Burn: damage per second, times tap damage, on the current monster.
+  /// Burn: damage per second, times Power, on the current monster.
   final double burn;
   final double burnSeconds;
 
   /// The monster does nothing for this long.
+  /// Fills this share of the Rally meter (0.3 = 30%).
+  final double rally;
+
   final double freezeSeconds;
 
   /// Share of max HP healed.
@@ -194,7 +198,7 @@ class PlayCard {
   /// Monster hits (and boss specials) blocked.
   final int blocks;
 
-  /// Blocked hits strike back for this times tap damage.
+  /// Blocked hits strike back for this times Power.
   final double blockCounter;
 
   final BuffDef? buff;
@@ -203,7 +207,7 @@ class PlayCard {
   /// The companion acts this many times at once...
   final int companionActions;
 
-  /// ...or, with no companion, a spirit bites for this times tap damage.
+  /// ...or, with no companion, a spirit bites for this times Power.
   final double spiritBite;
 
   /// Auto attacks fired at once (Volley).
@@ -679,7 +683,8 @@ class DeckCatalog {
     name: 'Storm Edge',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    text: '4s: every 3rd tap hits twice and the 2nd hit crits.',
+    text: 'Rally +30%. 4s: every 3rd tap hits twice, 2nd crits.',
+    rally: 0.3,
     buff: BuffDef(
       seconds: 4,
       bonus: CardDef(id: 'storm_edge', echoEvery: 3, echoAlwaysCrits: true),
@@ -709,7 +714,8 @@ class DeckCatalog {
     name: 'Static Charge',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    text: '4s: every 5th tap deals 6x.',
+    text: 'Rally +40%. 4s: every 5th tap deals 6x.',
+    rally: 0.4,
     buff: BuffDef(
       seconds: 4,
       bonus: CardDef(id: 'static_charge', burstEvery: 5, burstMultiplier: 6),

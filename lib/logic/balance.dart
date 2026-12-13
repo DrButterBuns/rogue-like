@@ -6,8 +6,8 @@ import 'dart:math';
 /// tested on any machine with `flutter test`.
 class Balance {
   const Balance({
-    this.baseMonsterHp = 60,
-    this.hpGrowthPerStage = 1.185,
+    this.baseMonsterHp = 45,
+    this.hpGrowthPerStage = 1.21,
     this.bossEvery = 10,
     this.surpriseEvery = 10,
     this.surpriseOffset = 5,
@@ -23,9 +23,9 @@ class Balance {
     this.basicOfferCount = 4,
     this.basicBasePrice = 12,
     this.basicPriceGrowth = 1.16,
-    this.autoAttackSeconds = 3,
+    this.autoAttackSeconds = 2,
     this.autoAttackDamage = 2,
-    this.maxAutoAttackSpeed = 1.0,
+    this.maxAutoAttackSpeed = 3.0,
     this.shopOfferCount = 3,
     this.priceGrowthPerShop = 0.06,
     this.rerollBaseCost = 8,
@@ -52,7 +52,36 @@ class Balance {
     this.enrageGrowthPerSecond = 0.04,
     this.enemyTraits = true,
     this.stageGrowthScale = 1,
+    this.tapShare = 0.12,
+    this.rallyTaps = 60,
+    this.rallySeconds = 8,
+    this.rallyHaste = 1.3,
+    this.spotlightEvery = 40,
+    this.spotlightSeconds = 4,
   });
+
+  // ---- Build engines and Rally (0.25.0, lib/logic/engines.dart) ----
+
+  /// A tap hits for this share of Power (before tap bonuses). Builds do
+  /// the real fighting; taps are a topping.
+  final double tapShare;
+
+  /// Taps to fill the Rally meter from empty (before Rally fill bonuses).
+  final double rallyTaps;
+
+  /// Seconds a Rally lasts (before bonuses).
+  final double rallySeconds;
+
+  /// During a Rally every engine runs this many times as fast (auto
+  /// attacks, companions, Coin Barrage, the card timer).
+  final double rallyHaste;
+
+  /// Average seconds between spotlight events (a treasure goblin, a rally
+  /// star or a power orb to tap). 0 turns them off (rule tests).
+  final double spotlightEvery;
+
+  /// Seconds a spotlight event stays before it runs away.
+  final double spotlightSeconds;
 
   /// How much one stage counts toward monster HP and damage growth (1 =
   /// every stage grows by the full [hpGrowthPerStage] and
@@ -117,8 +146,8 @@ class Balance {
   /// An auto attack hits for this many times a tap.
   final double autoAttackDamage;
 
-  /// Auto attack speed from cards, armor and skills adds up to at most this
-  /// (1.0 = twice as often).
+  /// Auto attack speed from cards, armor, skills and Momentum adds up to at
+  /// most this (3.0 = four times as often; 1.0 before 0.25.0).
   final double maxAutoAttackSpeed;
 
   /// Extra HP multiplier for boss monsters.
@@ -272,6 +301,12 @@ class Balance {
     double? enrageGrowthPerSecond,
     double? stageGrowthScale,
     bool? enemyTraits,
+    double? tapShare,
+    double? rallyTaps,
+    double? rallySeconds,
+    double? rallyHaste,
+    double? spotlightEvery,
+    double? spotlightSeconds,
   }) => Balance(
     baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
     hpGrowthPerStage: hpGrowthPerStage ?? this.hpGrowthPerStage,
@@ -321,6 +356,12 @@ class Balance {
     enrageGrowthPerSecond: enrageGrowthPerSecond ?? this.enrageGrowthPerSecond,
     enemyTraits: enemyTraits ?? this.enemyTraits,
     stageGrowthScale: stageGrowthScale ?? this.stageGrowthScale,
+    tapShare: tapShare ?? this.tapShare,
+    rallyTaps: rallyTaps ?? this.rallyTaps,
+    rallySeconds: rallySeconds ?? this.rallySeconds,
+    rallyHaste: rallyHaste ?? this.rallyHaste,
+    spotlightEvery: spotlightEvery ?? this.spotlightEvery,
+    spotlightSeconds: spotlightSeconds ?? this.spotlightSeconds,
   );
 
   /// Monster damage multiplier after [seconds] spent fighting one monster.

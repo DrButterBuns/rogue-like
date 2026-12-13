@@ -10,6 +10,8 @@ import 'package:rogue_like/logic/skills.dart';
 
 /// No spread or crits; monsters hit for 10 every second; no bosses.
 const plain = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -96,6 +98,7 @@ void main() {
       expect(old.shards, 12);
       final junk = MetaProgress.fromJson({
         'skills': ['nope', 3, 'haggler'],
+        'engines': 1,
       });
       expect(junk.skills, [SkillCatalog.haggler]);
     });
@@ -123,6 +126,8 @@ void main() {
     test('Executioner hits harder under 30% monster HP', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 100,
@@ -148,6 +153,8 @@ void main() {
     test('Overkill carries extra damage into the next monster', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 25,
@@ -213,6 +220,8 @@ void main() {
 
     test('Merchant skills: gold, discounts, free reroll, 4th card', () {
       const shopping = Balance(
+        tapShare: 1,
+        spotlightEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,

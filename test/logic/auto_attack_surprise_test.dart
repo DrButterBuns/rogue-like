@@ -18,6 +18,9 @@ import 'helpers.dart';
 /// Taps deal exactly 10, auto attacks every 3s for 2x, monsters have 1000
 /// HP and never attack.
 const idle = Balance(
+  tapShare: 1,
+  spotlightEvery: 0,
+  autoAttackSeconds: 3,
   baseMonsterHp: 1000,
   hpGrowthPerStage: 1,
   bossEvery: 0,
@@ -48,6 +51,8 @@ void main() {
     test('auto attacks can kill and pay gold', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           baseMonsterHp: 20,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -78,13 +83,13 @@ void main() {
       expect(run.autoAttackSeconds, closeTo(3 / 1.23, 1e-9));
     });
 
-    test('auto attack speed is capped at twice as fast', () {
+    test('auto attack speed is capped at four times as fast', () {
       final run = Run(
         balance: idle,
         meta: const MetaBonuses(autoAttackSpeed: 5),
       );
-      expect(run.autoAttackSpeed, 1.0);
-      expect(run.autoAttackSeconds, 1.5);
+      expect(run.autoAttackSpeed, 3.0);
+      expect(run.autoAttackSeconds, 0.75);
     });
 
     test('Quick Hands speeds up auto attacks', () {
@@ -98,6 +103,8 @@ void main() {
     test('auto attacks pause in the shop', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -120,6 +127,8 @@ void main() {
     Run shopping() {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 3,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
@@ -164,6 +173,8 @@ void main() {
     test('Pack Tactics: crits call the companion', () {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1000,
@@ -194,6 +205,8 @@ void main() {
     Run toFirstSurprise(int seed) {
       final run = Run(
         balance: const Balance(
+          tapShare: 1,
+          spotlightEvery: 0,
           autoAttackSeconds: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
@@ -239,6 +252,8 @@ void main() {
       for (var seed = 0; seed < 200; seed++) {
         final base = Run(
           balance: const Balance(
+            tapShare: 1,
+            spotlightEvery: 0,
             autoAttackSeconds: 0,
             baseMonsterHp: 10,
             hpGrowthPerStage: 1,

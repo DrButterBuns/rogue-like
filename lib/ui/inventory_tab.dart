@@ -338,9 +338,10 @@ class _BuildStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = meta.bonuses;
-    final run = Run(meta: b, companion: meta.companionForRun);
+    final run = Run(meta: b, companions: meta.partyForRun);
     final shardBonus = meta.skillBonuses.shardBonus;
     final rows = <(IconData, String, String)>[
+      (Icons.flash_on, 'Power', _num(run.power)),
       (Icons.touch_app, 'Tap damage', _num(run.tapDamage)),
       (
         Icons.bolt,
@@ -350,7 +351,7 @@ class _BuildStats extends StatelessWidget {
       (
         Icons.sports_martial_arts,
         'Auto attack',
-        '${_num(run.tapDamage * run.autoAttackPower)} every '
+        '${_num(run.power * run.autoAttackPower)} every '
             '${run.autoAttackSeconds.toStringAsFixed(1)}s',
       ),
       (Icons.favorite, 'Max HP', '${run.playerMaxHp}'),
@@ -373,8 +374,39 @@ class _BuildStats extends StatelessWidget {
       if (run.gold > 0) (Icons.savings, 'Starting gold', '${run.gold}'),
       if (shardBonus > 0)
         (Icons.diamond, 'Shards per run', '+${_pct(shardBonus)}'),
-      if (run.companion case final c?)
-        (Icons.pets, 'Companion', '${c.def.name} L${c.level}'),
+      if (run.engine.momentum > 0)
+        (
+          Icons.fast_forward,
+          'Momentum',
+          '+${_pct(run.engine.momentum)} speed per auto hit',
+        ),
+      for (final m in run.party)
+        (
+          Icons.pets,
+          'Companion',
+          '${m.companion.def.name} L${m.companion.level}',
+        ),
+      (Icons.groups, 'Companion slots', '${run.companionSlots}'),
+      if (run.hasBarrage)
+        (
+          Icons.paid,
+          'Coin Barrage',
+          '${_pct(run.engine.coinBarrage)} Power x gold, every 2s',
+        ),
+      (
+        Icons.style,
+        'Card timer',
+        '${run.cardCooldown.toStringAsFixed(1)}s'
+            '${run.cardEcho > 0 ? ', ${_pct(run.cardEcho)} echo' : ''}',
+      ),
+      (
+        Icons.campaign,
+        'Rally',
+        '${(1 / run.rallyPerTap).round()} taps, '
+            '${run.rallySeconds.toStringAsFixed(0)}s',
+      ),
+      if (run.engine.rage > 0)
+        (Icons.whatshot, 'Rage', '+${_pct(run.engine.rage)} per hit taken'),
     ];
     return Container(
       key: const Key('buildStats'),

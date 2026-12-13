@@ -66,7 +66,7 @@ class ArmorDef {
   final ArmorSlot slot;
   final ArmorRarity rarity;
 
-  /// +0.10 means +10% tap damage.
+  /// +0.10 means +10% damage (Power).
   final double damageBonus;
   final double critChanceBonus;
 
@@ -96,9 +96,9 @@ class ArmorDef {
   /// Extra damage against bosses.
   final double bossDamageBonus;
 
-  /// Each effect as a short line, e.g. ["+20% tap damage", "+2% crit chance"].
+  /// Each effect as a short line, e.g. ["+20% damage", "+2% crit chance"].
   List<String> get effects => [
-    if (damageBonus > 0) '+${_pct(damageBonus)} tap damage',
+    if (damageBonus > 0) '+${_pct(damageBonus)} damage',
     if (maxHpBonus > 0) '+${_pct(maxHpBonus)} max HP',
     if (critChanceBonus > 0) '+${_pct(critChanceBonus)} crit chance',
     if (critMultiplierBonus > 0) 'Crits deal +${critMultiplierBonus}x',
@@ -202,7 +202,7 @@ class ArmorCatalog {
       maxHpBonus: 0.75,
       attackSlow: 0.08,
     ),
-    // Gloves: tap damage and auto attack speed.
+    // Gloves: damage and auto attack speed.
     ArmorDef(
       id: 'cloth_wraps',
       name: 'Cloth Wraps',

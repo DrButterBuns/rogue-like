@@ -110,7 +110,7 @@ void main() {
             meta: meta.bonuses,
             hero: meta.hero,
             deck: meta.deckForRun,
-            companion: c.allowsCompanion ? meta.companionForRun : null,
+            companions: c.partyFor(meta.partyForRun),
             finalStage: ChallengeDef.levels,
             random: random,
           ),
@@ -136,7 +136,12 @@ void main() {
     // A late save still dies within a reasonable time.
     final meta = careers.first.meta;
     final r = simulateRun(
-      Run(meta: meta.bonuses, companion: meta.companionForRun),
+      Run(
+        meta: meta.bonuses,
+        hero: meta.hero,
+        deck: meta.deckForRun,
+        companions: meta.partyForRun,
+      ),
     );
     expect(r.timedOut, isFalse);
   });
@@ -162,10 +167,15 @@ void main() {
     expect(b.enrageFor(10), 1);
     expect(b.enrageFor(b.enrageAfterSeconds), 1);
     expect(b.enrageFor(b.enrageAfterSeconds + 10), closeTo(1.4, 1e-9));
-    const off = Balance(enrageAfterSeconds: 0);
+    const off = Balance(tapShare: 1, spotlightEvery: 0, enrageAfterSeconds: 0);
     expect(off.enrageFor(500), 1);
     final run = Run(
-      balance: const Balance(autoAttackSeconds: 0, playerBaseHp: 100000),
+      balance: const Balance(
+        tapShare: 1,
+        spotlightEvery: 0,
+        autoAttackSeconds: 0,
+        playerBaseHp: 100000,
+      ),
     );
     final calm = run.monsterDamage;
     run.tick(1);
