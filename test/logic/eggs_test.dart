@@ -7,15 +7,14 @@ import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/skills.dart';
 
-/// Always rolls [value] and picks index [index].
+/// Always rolls [value] and picks the first option.
 class _FixedRandom implements Random {
-  _FixedRandom(this.value, [this.index = 0]);
+  _FixedRandom(this.value);
   final double value;
-  final int index;
   @override
   double nextDouble() => value;
   @override
-  int nextInt(int max) => index % max;
+  int nextInt(int max) => 0;
   @override
   bool nextBool() => false;
 }
