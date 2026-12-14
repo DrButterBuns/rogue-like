@@ -13,6 +13,7 @@ Color companionColor(CompanionRole role) => switch (role) {
   CompanionRole.healer => const Color(0xFF81C784),
   CompanionRole.crit => const Color(0xFF9575CD),
   CompanionRole.gold => const Color(0xFFFFCA28),
+  CompanionRole.guard => const Color(0xFF90A4AE),
 };
 
 /// The active companion on the combat screen: a placeholder creature drawn

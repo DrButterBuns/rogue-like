@@ -11,6 +11,7 @@ import 'armor.dart';
 import 'balance.dart';
 import 'challenges.dart';
 import 'companions.dart';
+import 'eggs.dart';
 import 'deck.dart';
 import 'heroes.dart';
 import 'items.dart';
@@ -89,6 +90,10 @@ class MetaProgress {
     Iterable<String> party = const [],
     this.autoPlayCards = false,
     this.engineRefund = 0,
+    this.eggRefund = 0,
+    this.bossesSinceEgg = 0,
+    this.eggsHatched = 0,
+    this.stagesCleared = 0,
     Iterable<SkillNode> skills = const [],
     this.upgradeRefund = 0,
     Map<int, int>? challengeStars,
@@ -149,7 +154,7 @@ class MetaProgress {
     var engineRefund = 0;
     if (json['engines'] != 1 && rawSkills is List) {
       for (final id in rawSkills) {
-        engineRefund += SkillCatalog.byId('$id')?.cost ?? 0;
+        engineRefund += SkillCatalog.byId('$id')?.legacyShards ?? 0;
       }
       rawSkills = const [];
     }
@@ -205,17 +210,46 @@ class MetaProgress {
         for (final h in HeroCatalog.all)
           if (h.unlockStage > 0 && oldBest >= _legacyUnlockStage(h)) h.id,
     };
+    // 0.29.0 (Beast Eggs and Skill Points): Jared chose reset and refund.
+    // Companions and skill nodes bought with Shards are taken back and
+    // every Shard spent on them is returned once. Hero Level starts from
+    // the best stage, so there are points to spend right away.
+    final eggs = json['eggs'] == 1;
+    var eggRefund = 0;
+    var party = <String>[
+      if (rawParty is List)
+        for (final id in rawParty) '$id',
+    ];
+    String? activeId = active is String ? active : null;
+    final bestNow = worlds ? oldBest : 0;
+    var stagesCleared = max(0, intOf('stagesCleared'));
+    if (!eggs) {
+      companionLevels.forEach((id, level) {
+        eggRefund += legacyCompanionShards(id, level);
+      });
+      companionLevels.clear();
+      party = [];
+      activeId = null;
+      if (rawSkills is List) {
+        for (final id in rawSkills) {
+          eggRefund += SkillCatalog.byId('$id')?.legacyShards ?? 0;
+        }
+      }
+      rawSkills = const [];
+      stagesCleared = bestNow;
+    }
     return MetaProgress(
+      eggRefund: eggRefund,
+      bossesSinceEgg: eggs ? max(0, intOf('bossesSinceEgg')) : 0,
+      eggsHatched: eggs ? max(0, intOf('eggsHatched')) : 0,
+      stagesCleared: stagesCleared,
       heroUnlocks: heroUnlocks,
       checkpoint: worlds ? max(0, intOf('checkpoint')) : 0,
-      shards: max(0, intOf('shards')) + refund + engineRefund,
+      shards: max(0, intOf('shards')) + refund + engineRefund + eggRefund,
       engineRefund: engineRefund,
       autoPlayCards: json['autoPlayCards'] == true,
-      party: [
-        if (rawParty is List)
-          for (final id in rawParty) '$id',
-      ],
-      bestStage: worlds ? oldBest : 0,
+      party: party,
+      bestStage: bestNow,
       runs: max(0, intOf('runs')),
       armor: armorList('armor'),
       equipped: [
@@ -224,7 +258,7 @@ class MetaProgress {
       ],
       upgradeRefund: refund,
       companionLevels: companionLevels,
-      activeCompanion: active is String ? active : null,
+      activeCompanion: activeId,
       skills: [
         if (rawSkills is List)
           for (final id in rawSkills) ?SkillCatalog.byId('$id'),
@@ -235,6 +269,25 @@ class MetaProgress {
       cards: cards,
       deck: deck,
     );
+  }
+
+  /// Shards a companion at [level] cost before 0.29.0 (unlock price plus
+  /// every level bought), for the one-time refund.
+  static int legacyCompanionShards(String id, int level) {
+    const unlock = {
+      'ember_fox': 10,
+      'moss_sprite': 25,
+      'shadow_owl': 25,
+      'gold_magpie': 20,
+      'thunder_pup': 45,
+    };
+    final base = unlock[id];
+    if (base == null) return 0;
+    var total = base;
+    for (var l = 1; l < level; l++) {
+      total += (15 * pow(1.45, l - 1)).round();
+    }
+    return total;
   }
 
   // ---- Deck cards (0.22.0) ----
@@ -360,6 +413,10 @@ class MetaProgress {
   /// Shards given back this launch because the skill trees changed in
   /// 0.25.0 (0 otherwise). Shown once on the home screen.
   final int engineRefund;
+
+  /// Shards given back this launch because companions and skills stopped
+  /// costing Shards in 0.29.0 (0 otherwise). Shown once on the home screen.
+  final int eggRefund;
 
   /// True: deck cards play themselves in runs (the player's setting).
   bool autoPlayCards;
@@ -539,40 +596,77 @@ class MetaProgress {
 
   bool isCompanionMaxed(CompanionDef c) => companionLevel(c) >= c.maxLevel;
 
-  /// Shards to unlock [c] or level it up, or null if it is maxed.
-  int? companionNextCost(CompanionDef c) {
-    if (!ownsCompanion(c)) return c.unlockCost;
-    if (isCompanionMaxed(c)) return null;
-    return c.levelUpCost(companionLevel(c));
-  }
-
-  bool canBuyCompanion(CompanionDef c) {
-    final cost = companionNextCost(c);
-    return cost != null && cost <= shards;
-  }
-
-  /// Unlocks [c] (picking it if no companion is picked yet) or buys its next
-  /// level. Returns false if maxed or too expensive.
-  bool buyCompanion(CompanionDef c) {
-    final cost = companionNextCost(c);
-    if (cost == null || cost > shards) return false;
-    shards -= cost;
-    if (ownsCompanion(c)) {
-      _companionLevels[c.id] = companionLevel(c) + 1;
-    } else {
-      unlockCompanion(c);
-    }
-    return true;
-  }
-
-  /// Unlocks [c] at level 1 for free (found after a boss). Picks it if no
-  /// companion is picked yet. Returns false if it was already owned.
+  /// Unlocks [c] at level 1 (tests and the model player). Picks it if a
+  /// party slot is free. Returns false if it was already owned.
   bool unlockCompanion(CompanionDef c) {
     if (ownsCompanion(c)) return false;
     _companionLevels[c.id] = 1;
     if (_party.length < companionSlots) _party.add(c);
     return true;
   }
+
+  // ---- Beast Eggs (0.29.0) ----
+
+  /// Boss kills since the last egg (the hidden pity counter).
+  int bossesSinceEgg;
+
+  /// Eggs hatched by this save.
+  int eggsHatched;
+
+  /// A boss was just killed: maybe it drops an egg, which hatches at once.
+  /// Null when it drops nothing.
+  EggHatch? rollEgg(Random random) {
+    bossesSinceEgg++;
+    final chance = EggRules.chanceWith(skillBonuses.companionFindBonus);
+    if (bossesSinceEgg < EggRules.pity && random.nextDouble() >= chance) {
+      return null;
+    }
+    bossesSinceEgg = 0;
+    return hatchEgg(random);
+  }
+
+  /// Hatches an egg: a new companion at level 1, or a duplicate that adds
+  /// [EggRules.duplicateLevels] levels (Shards once it is maxed). New
+  /// companions don't join the party here; the hatch screen offers it.
+  EggHatch hatchEgg(Random random) {
+    final firstEgg = eggsHatched == 0;
+    eggsHatched++;
+    final pool = CompanionCatalog.ofRarity(EggRules.rollRarity(random));
+    final c = pool[random.nextInt(pool.length)];
+    final before = companionLevel(c);
+    if (before == 0) {
+      _companionLevels[c.id] = 1;
+      return EggHatch(
+        companion: c,
+        levelBefore: 0,
+        levelAfter: 1,
+        firstEgg: firstEgg,
+      );
+    }
+    if (before >= c.maxLevel) {
+      final pay = EggRules.maxedShards(c.rarity);
+      shards += pay;
+      return EggHatch(
+        companion: c,
+        levelBefore: before,
+        levelAfter: before,
+        shards: pay,
+        firstEgg: firstEgg,
+      );
+    }
+    final after = min(c.maxLevel, before + EggRules.duplicateLevels);
+    _companionLevels[c.id] = after;
+    return EggHatch(
+      companion: c,
+      levelBefore: before,
+      levelAfter: after,
+      firstEgg: firstEgg,
+    );
+  }
+
+  /// True if [c] can join the party without pushing anyone out.
+  bool hasRoomFor(CompanionDef c) =>
+      ownsCompanion(c) && !inParty(c) && party.length < companionSlots;
 
   /// Picks the lead companion for the next run (the rest of the party
   /// stays behind it). null empties the whole party. Ignored for a
@@ -647,9 +741,39 @@ class MetaProgress {
       if (_skills.contains(n)) n,
   ];
 
-  /// Shards spent on [h]'s tree (what its respec gives back).
-  int skillShardsSpent([HeroDef? h]) =>
+  /// Skill Points spent on [h]'s tree (what its respec gives back).
+  int skillPointsSpentOn([HeroDef? h]) =>
       skillsOf(h).fold(0, (sum, n) => sum + n.cost);
+
+  // ---- Hero Level and Skill Points (0.29.0) ----
+
+  /// Stages cleared in every run and challenge, ever. Drives the Hero
+  /// Level.
+  int stagesCleared;
+
+  /// The shared Hero Level: 1, plus 1 for every
+  /// [SkillPoints.stagesPerLevel] stages cleared.
+  int get heroLevel => 1 + stagesCleared ~/ SkillPoints.stagesPerLevel;
+
+  /// Stages cleared toward the next Hero Level.
+  int get heroLevelProgress => stagesCleared % SkillPoints.stagesPerLevel;
+
+  /// Skill Points earned so far (one per Hero Level past 1).
+  int get skillPointsEarned => heroLevel - 1;
+
+  /// Skill Points in owned nodes, across every hero.
+  int get skillPointsSpent => _skills.fold(0, (sum, n) => sum + n.cost);
+
+  /// Skill Points free to spend, shared by every hero.
+  int get skillPoints => max(0, skillPointsEarned - skillPointsSpent);
+
+  /// Counts [n] more stages cleared. Returns the Hero Levels gained.
+  int addStagesCleared(int n) {
+    if (n <= 0) return 0;
+    final before = heroLevel;
+    stagesCleared += n;
+    return heroLevel - before;
+  }
 
   SkillState skillState(SkillNode n) {
     if (ownsSkill(n)) return SkillState.owned;
@@ -659,25 +783,23 @@ class MetaProgress {
         .where((p) => p.tier < n.tier);
     if (!previous.every(ownsSkill)) return SkillState.needsPrevious;
     if (bestStage < n.stageNeeded) return SkillState.needsStage;
-    if (n.cost > shards) return SkillState.tooExpensive;
+    if (n.cost > skillPoints) return SkillState.tooExpensive;
     return SkillState.available;
   }
 
   /// Buys [n]. Returns false unless it is [SkillState.available].
   bool buySkill(SkillNode n) {
     if (skillState(n) != SkillState.available) return false;
-    shards -= n.cost;
     _skills.add(n);
     return true;
   }
 
-  /// Gives back every node of [h]'s tree (the picked hero's by default)
-  /// for its full cost. Other heroes keep theirs. Returns the Shards
-  /// refunded.
+  /// Gives back every node of [h]'s tree (the picked hero's by default):
+  /// its Skill Points return to the shared pool, never as Shards. Other
+  /// heroes keep theirs. Returns the points refunded.
   int respecSkills([HeroDef? h]) {
     final nodes = skillsOf(h);
     final refund = nodes.fold(0, (sum, n) => sum + n.cost);
-    shards += refund;
     _skills.removeAll(nodes);
     return refund;
   }
@@ -875,6 +997,10 @@ class MetaProgress {
     if (activeCompanion != null) 'activeCompanion': activeCompanion!.id,
     'party': [for (final c in _party) c.id],
     'engines': 1,
+    'eggs': 1,
+    'bossesSinceEgg': bossesSinceEgg,
+    'eggsHatched': eggsHatched,
+    'stagesCleared': stagesCleared,
     if (autoPlayCards) 'autoPlayCards': true,
     'skills': [for (final n in skills) n.id],
     'hero': _hero.id,

@@ -1,42 +1,45 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rogue_like/game/tapper_game.dart';
 import 'package:rogue_like/logic/companions.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('unlock Ember Fox, it is saved, picked and bites in a run', (
+  testWidgets('a hatched Ember Fox is saved, picked and bites in a run', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    // An old save from before companions existed.
+    // A save that already hatched an Ember Fox (0.29.0: eggs only).
     SharedPreferences.setMockInitialValues({
       'meta_progress_v1': jsonEncode({
+        'eggs': 1,
+        'worlds': 1,
         'shards': 40,
-        'bestStage': 7,
-        'levels': {'sharpened_edge': 1},
+        'companions': {'ember_fox': 1},
       }),
     });
 
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
     await tester.pump();
-    // The old Sharpened Edge level was refunded: +5.
-    expect(shardsChip(45), findsOneWidget);
 
     await tester.tap(find.text('Allies'));
     await tester.pump();
     final fox = CompanionCatalog.emberFox;
-    await tester.tap(find.text('Unlock ${fox.unlockCost}'));
-    await tester.pump();
     expect(find.text('Lv 1 / ${fox.maxLevel}'), findsOneWidget);
+    // Not found yet: silhouettes with hidden names.
+    expect(find.text('???'), findsNWidgets(CompanionCatalog.all.length - 1));
+    await tester.tap(find.text('Take along'));
+    await tester.pump();
     expect(find.text('Leading'), findsOneWidget);
-    expect(shardsChip(45 - fox.unlockCost), findsOneWidget);
+    expect(shardsChip(40), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(
@@ -44,7 +47,6 @@ void main() {
     );
     expect(saved.companionLevel(fox), 1);
     expect(saved.activeCompanion, fox);
-    expect(saved.shards, 45 - fox.unlockCost);
 
     // Back to the Play tab to start.
     await tester.tap(find.text('Play'));
@@ -65,10 +67,47 @@ void main() {
     expect(run.monsterHp, lessThan(hp));
     expect(run.companionDamage, greaterThan(0));
 
-    // Back on the start of the next session, the pick is still there.
     for (var i = 0; i < 120 && !run.isOver; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
+  });
+
+  testWidgets('an egg cracks open after 3 taps and the pet joins', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'meta_progress_v1': jsonEncode({
+        'eggs': 1,
+        'worlds': 1,
+        'eggsHatched': 1,
+      }),
+    });
+    await tester.pumpWidget(const RogueLikeApp());
+    await tester.pump();
+    await tester.pump();
+    final game = tester
+        .state<RogueLikeAppState>(find.byType(RogueLikeApp))
+        .game;
+    final hatch = game.meta.hatchEgg(Random(3));
+    game.pendingHatches.add(hatch);
+    game.overlays.add(TapperGame.eggOverlay);
+    await tester.pump();
+    expect(find.byKey(const Key('egg')), findsOneWidget);
+    expect(find.text(hatch.companion.name), findsNothing);
+    for (var i = 0; i < hatch.taps; i++) {
+      await tester.tap(find.byKey(const Key('egg')));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text(hatch.companion.name), findsOneWidget);
+    expect(find.text('NEW'), findsOneWidget);
+    await tester.tap(find.text('Take along'));
+    await tester.pump();
+    expect(game.meta.inParty(hatch.companion), isTrue);
+    expect(game.overlays.isActive(TapperGame.eggOverlay), isFalse);
   });
 }
 

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
 import 'package:rogue_like/logic/companions.dart';
+import 'package:rogue_like/logic/eggs.dart';
 import 'package:rogue_like/logic/heroes.dart';
 import 'package:rogue_like/logic/meta.dart';
 import 'package:rogue_like/logic/run.dart';
@@ -46,24 +47,29 @@ void main() {
   });
 
   group('buying', () {
-    test('nodes are bought in order and cost Shards', () {
-      final meta = MetaProgress(shards: 69);
+    test('nodes are bought in order and cost Skill Points', () {
+      // 0.29.0: points from the Hero Level (tiers cost 1, 1, 2...).
+      final meta = MetaProgress(
+        shards: 69,
+        stagesCleared: SkillPoints.stagesPerLevel * 2,
+      );
       expect(
         meta.skillState(SkillCatalog.keenInstinct),
         SkillState.needsPrevious,
       );
       expect(meta.buySkill(SkillCatalog.keenInstinct), isFalse);
       expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
-      expect(meta.shards, 54);
+      expect(meta.skillPoints, 1);
       expect(meta.skillState(SkillCatalog.sharpEdge), SkillState.owned);
       expect(meta.buySkill(SkillCatalog.keenInstinct), isTrue);
-      expect(meta.shards, 14);
+      expect(meta.skillPoints, 0);
+      expect(meta.shards, 69);
       expect(meta.skillState(SkillCatalog.toughSkin), SkillState.tooExpensive);
     });
 
     test('deep nodes need a best stage', () {
       final meta = MetaProgress(
-        shards: 1000,
+        stagesCleared: 1000,
         bestStage: 19,
         skills: [SkillCatalog.sharpEdge, SkillCatalog.keenInstinct],
       );
@@ -75,22 +81,26 @@ void main() {
       expect(meta.buySkill(SkillCatalog.overkill), isTrue);
     });
 
-    test('respec gives every Shard back', () {
-      final meta = MetaProgress(shards: 55);
+    test('respec gives every point back, never Shards', () {
+      final meta = MetaProgress(
+        shards: 55,
+        stagesCleared: SkillPoints.stagesPerLevel * 2,
+      );
       meta.buySkill(SkillCatalog.sharpEdge);
       meta.buySkill(SkillCatalog.keenInstinct);
-      expect(meta.shards, 0);
-      expect(meta.respecSkills(), 55);
+      expect(meta.skillPoints, 0);
+      expect(meta.respecSkills(), 2);
+      expect(meta.skillPoints, 2);
       expect(meta.shards, 55);
       expect(meta.skills, isEmpty);
     });
 
     test('nodes are saved, and saves without them still load', () {
-      final meta = MetaProgress(shards: 30);
+      final meta = MetaProgress(shards: 30, stagesCleared: 100);
       meta.buySkill(SkillCatalog.nestEgg);
       final loaded = MetaProgress.fromJson(meta.toJson());
       expect(loaded.skills, [SkillCatalog.nestEgg]);
-      expect(loaded.shards, 15);
+      expect(loaded.shards, 30);
 
       final old = MetaProgress.fromJson({'shards': 12, 'bestStage': 4});
       expect(old.skills, isEmpty);
@@ -98,6 +108,7 @@ void main() {
       final junk = MetaProgress.fromJson({
         'skills': ['nope', 3, 'haggler'],
         'engines': 1,
+        'eggs': 1,
       });
       expect(junk.skills, [SkillCatalog.haggler]);
     });
@@ -265,8 +276,8 @@ void main() {
         ),
       );
       expect(
-        run.companionFindChance,
-        closeTo(plain.companionFindChance * 2, 1e-9),
+        EggRules.chanceWith(0.5),
+        closeTo(EggRules.dropChance * 1.5, 1e-9),
       );
     });
   });

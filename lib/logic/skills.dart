@@ -99,8 +99,13 @@ class SkillNode {
   /// 1..6. Sets the cost and the best stage needed.
   final int tier;
 
-  /// Shards to buy this node.
-  int get cost => SkillCatalog.tierCosts[tier - 1];
+  /// Skill Points to buy this node (0.29.0; was Shards).
+  int get cost => tier < 1 ? 0 : SkillCatalog.tierCosts[tier - 1];
+
+  /// What this node cost in Shards before 0.29.0 (refunded once when an
+  /// old save loads).
+  int get legacyShards =>
+      tier < 1 ? 0 : SkillCatalog.legacyShardCosts[tier - 1];
 
   /// Best stage the player must have reached before buying this node.
   int get stageNeeded => SkillCatalog.tierStages[tier - 1];
@@ -142,7 +147,7 @@ class SkillNode {
   /// +0.25 means every companion effect is 25% stronger.
   final double companionPower;
 
-  /// +1.0 means double the chance a boss frees a companion.
+  /// +0.5 means Beast Eggs drop 50% more often (0.29.0).
   final double companionFindBonus;
 
   /// The companion fights as if this many levels higher, past its cap.
@@ -210,8 +215,11 @@ class SkillNode {
 }
 
 class SkillCatalog {
-  /// Shards per tier.
-  static const tierCosts = [15, 40, 105, 275, 715, 1860];
+  /// Skill Points per tier (0.29.0).
+  static const tierCosts = [1, 1, 2, 3, 5, 8];
+
+  /// Shards per tier before 0.29.0.
+  static const legacyShardCosts = [15, 40, 105, 275, 715, 1860];
 
   /// Best stage needed per tier.
   static const tierStages = [0, 0, 20, 40, 100, 400];
@@ -346,11 +354,10 @@ class SkillCatalog {
   static const beastLure = SkillNode(
     id: 'beast_lure',
     name: 'Beast Lure',
-    description:
-        'Bosses are twice as likely to free a companion. +1 companion slot.',
+    description: 'Beast Eggs 50% more likely. +1 companion slot.',
     branch: SkillBranch.beastmaster,
     tier: 3,
-    companionFindBonus: 1.0,
+    companionFindBonus: 0.5,
     engine: EngineBonus(companionSlots: 1),
   );
   static const alphaBond = SkillNode(
@@ -903,11 +910,10 @@ class SkillCatalog {
   static const callOfHome = SkillNode(
     id: 'call_of_home',
     name: 'Call of Home',
-    description:
-        'Bosses twice as likely to free a companion. +1 companion slot.',
+    description: 'Beast Eggs 50% more likely. +1 companion slot.',
     branch: SkillBranch.pack,
     tier: 3,
-    companionFindBonus: 1.0,
+    companionFindBonus: 0.5,
     engine: EngineBonus(companionSlots: 1),
   );
   static const alphaCall = SkillNode(
@@ -1311,4 +1317,12 @@ class SkillBonuses {
 
   /// Engine stats, all nodes added up.
   final EngineBonus engine;
+}
+
+/// Skill Points (0.29.0): skill nodes cost points, not Shards. Points come
+/// from a Hero Level shared by every hero, which rises with stages cleared
+/// in any mode. Respec gives the points back to the pool.
+class SkillPoints {
+  /// Stages cleared per Hero Level (and per Skill Point).
+  static const stagesPerLevel = 24;
 }

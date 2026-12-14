@@ -509,6 +509,15 @@ class PlayTab extends StatelessWidget {
                 _RefundNote(meta.upgradeRefund),
                 const SizedBox(height: 12),
               ],
+              if (meta.eggRefund > 0) ...[
+                _RefundNote(
+                  meta.eggRefund,
+                  text:
+                      'Companions and skills reset. You got back '
+                      '${meta.eggRefund} Shards.',
+                ),
+                const SizedBox(height: 12),
+              ],
               if (meta.engineRefund > 0) ...[
                 _RefundNote(
                   meta.engineRefund,
@@ -531,7 +540,12 @@ class PlayTab extends StatelessWidget {
                           : companionColor(active.role),
                       title: active?.name ?? 'No companion',
                       subtitle: active == null
-                          ? 'Pick one'
+                          ? (meta.party.isEmpty &&
+                                    CompanionCatalog.all.every(
+                                      (c) => !meta.ownsCompanion(c),
+                                    )
+                                ? 'Bosses drop eggs'
+                                : 'Pick one')
                           : 'Level ${meta.companionLevel(active)}',
                       onTap: () => game.openTab(HomeTab.companions),
                     ),

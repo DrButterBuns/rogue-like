@@ -39,23 +39,22 @@ void main() {
   int medianDay(int Function(SimCareer) f) => median(careers.map(f));
 
   test('the first runs buy something right away (the hook)', () {
+    // 0.29.0: a Skill Point for the first node within a few runs.
     final meta = MetaProgress();
-    final cheapest = min(
-      SkillCatalog.sharpEdge.cost,
-      meta.lockedCompanions.map((c) => c.unlockCost).reduce(min),
-    );
     var runs = 0;
-    while (meta.shards < cheapest) {
+    while (meta.skillPoints < SkillCatalog.sharpEdge.cost) {
       final r = simulateRun(Run(random: Random(runs), draft: true));
+      meta.addStagesCleared(r.kills);
       meta.finishRun(stageReached: r.stage, runShards: r.runShards);
       runs++;
     }
     expect(runs, lessThanOrEqualTo(3));
   });
 
-  test('day 1 is fast: a companion, skills and a few challenges', () {
+  test('day 1 is fast: skills and a few challenges', () {
+    // 0.29.0: companions hatch from rare Beast Eggs, so none is promised
+    // on day 1.
     for (final m in atDay[1]!) {
-      expect(m.activeCompanion, isNotNull);
       expect(m.skills.length, greaterThanOrEqualTo(5));
       expect(m.challengesBeaten, inInclusiveRange(1, 5));
       // 0.27.0: a few checkpoints on day 1, not a whole World... usually.
@@ -63,7 +62,7 @@ void main() {
     }
   });
 
-  test('a 20-minute first day still hooks: companion, skills, challenges', () {
+  test('a 20-minute first day still hooks: skills, challenges', () {
     // A typical mobile player plays about 22 minutes a day (GameAnalytics
     // benchmarks; vault: 06 Business/Scaling & Monetization Research).
     // 0.27.0: every one of them saves a few checkpoints on day 1 (the
@@ -73,7 +72,6 @@ void main() {
         seed: seed,
         player: const SimPlayer(minutesPerDay: 20),
       )..playDay();
-      expect(c.meta.activeCompanion, isNotNull);
       expect(c.meta.skills.length, greaterThanOrEqualTo(5));
       expect(c.meta.checkpoint, greaterThanOrEqualTo(40));
       expect(c.meta.challengesBeaten, greaterThanOrEqualTo(1));

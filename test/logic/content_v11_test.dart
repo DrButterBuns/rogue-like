@@ -258,7 +258,7 @@ void main() {
 
     test('tiers 5 and 6 need best stage 100 and 400', () {
       final meta = MetaProgress(
-        shards: 100000,
+        stagesCleared: 100000,
         bestStage: 99,
         skills: SkillCatalog.branch(SkillBranch.striker)
             .where((n) => n.tier <= 4),

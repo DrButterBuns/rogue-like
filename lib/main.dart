@@ -49,6 +49,7 @@ class RogueLikeAppState extends State<RogueLikeApp> {
             StageClearOverlay(game: game),
         TapperGame.challengeOverOverlay: (context, game) =>
             ChallengeOverOverlay(game: game),
+        TapperGame.eggOverlay: (context, game) => EggHatchOverlay(game: game),
       },
     );
   }

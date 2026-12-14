@@ -22,6 +22,8 @@ void main() {
         'runs': 3,
         'skills': ['sharp_edge'],
         'engines': 1,
+        'eggs': 1,
+        'stagesCleared': 24,
       }),
     });
 

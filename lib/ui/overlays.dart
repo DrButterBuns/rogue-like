@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show cos, max, min, pi, sin;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/companion_view.dart';
@@ -9,6 +10,7 @@ import '../logic/armor.dart';
 import '../logic/balance.dart';
 import '../logic/cards.dart';
 import '../logic/deck.dart';
+import '../logic/eggs.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
 import '../logic/heroes.dart';
@@ -22,6 +24,7 @@ import 'style.dart';
 
 part 'challenge_overlays.dart';
 part 'deck_tab.dart';
+part 'egg_hatch.dart';
 part 'home_shell.dart';
 part 'inventory_tab.dart';
 
@@ -332,7 +335,8 @@ IconData _branchIcon(SkillBranch b) => switch (b) {
 };
 
 /// Heroes tab (was Skills): pick the hero for the next run, then buy
-/// nodes in that hero's own skill tree with Shards, or respec it for free.
+/// nodes in that hero's own skill tree with Skill Points from the shared
+/// Hero Level, or respec it for free (points go back to the pool).
 class SkillsTab extends StatefulWidget {
   const SkillsTab({super.key, required this.game});
 
@@ -357,7 +361,7 @@ class _SkillsTabState extends State<SkillsTab> {
           final meta = game.meta;
           final hero = _viewing ?? meta.hero;
           final unlocked = meta.heroUnlocked(hero);
-          final spent = meta.skillShardsSpent(hero);
+          final spent = meta.skillPointsSpentOn(hero);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -382,6 +386,8 @@ class _SkillsTabState extends State<SkillsTab> {
               const SizedBox(height: 10),
               _HeroCard(hero: hero, unlocked: unlocked),
               const SizedBox(height: 12),
+              _HeroLevelBar(meta: meta),
+              const SizedBox(height: 12),
               for (final b in hero.branches)
                 _BranchCard(branch: b, meta: meta, onBuy: game.buySkill),
               const SizedBox(height: 4),
@@ -391,13 +397,56 @@ class _SkillsTabState extends State<SkillsTab> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: Text(
-                  spent > 0 ? 'Respec (+$spent Shards)' : 'Respec',
+                  spent > 0 ? 'Respec (+$spent)' : 'Respec',
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// The shared Hero Level, its progress to the next level, and the Skill
+/// Points free to spend.
+class _HeroLevelBar extends StatelessWidget {
+  const _HeroLevelBar({required this.meta});
+
+  final MetaProgress meta;
+
+  @override
+  Widget build(BuildContext context) {
+    const per = SkillPoints.stagesPerLevel;
+    return Container(
+      key: const Key('heroLevel'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Palette.panelBorder, width: 2),
+      ),
+      child: Row(
+        children: [
+          OutlinedText('Lv ${meta.heroLevel}', size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: meta.heroLevelProgress / per,
+                minHeight: 10,
+                color: Palette.gold,
+                backgroundColor: const Color(0xFF0B0F2A),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Icon(Icons.star_rounded, color: Palette.gold, size: 22),
+          const SizedBox(width: 2),
+          OutlinedText('${meta.skillPoints}', size: 20, color: Palette.gold),
+        ],
       ),
     );
   }
@@ -721,7 +770,7 @@ class _SkillNodeRow extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.diamond, size: 14),
+                            const Icon(Icons.star_rounded, size: 16),
                             const SizedBox(width: 4),
                             Text(
                               '${node.cost}',
@@ -739,8 +788,8 @@ class _SkillNodeRow extends StatelessWidget {
   }
 }
 
-/// Between runs: unlock, level up and pick a companion.
-/// Companions tab: unlock, level up and pick who comes along.
+/// Allies tab: pick who comes along. Companions only hatch from Beast
+/// Eggs that bosses drop (0.29.0); ones not found yet are silhouettes.
 class CompanionsTab extends StatelessWidget {
   const CompanionsTab({super.key, required this.game});
 
@@ -761,12 +810,13 @@ class CompanionsTab extends StatelessWidget {
                 '${game.meta.companionSlots}',
               ),
             for (final c in CompanionCatalog.all)
-              _CompanionTile(
-                companion: c,
-                meta: game.meta,
-                onBuy: () => game.buyCompanion(c),
-                onPick: () => game.toggleCompanion(c),
-              ),
+              game.meta.ownsCompanion(c)
+                  ? _CompanionTile(
+                      companion: c,
+                      meta: game.meta,
+                      onPick: () => game.toggleCompanion(c),
+                    )
+                  : _UnfoundCompanionTile(companion: c),
           ],
         ),
       ),
@@ -778,21 +828,17 @@ class _CompanionTile extends StatelessWidget {
   const _CompanionTile({
     required this.companion,
     required this.meta,
-    required this.onBuy,
     required this.onPick,
   });
 
   final CompanionDef companion;
   final MetaProgress meta;
-  final VoidCallback onBuy;
   final VoidCallback onPick;
 
   @override
   Widget build(BuildContext context) {
     final c = companion;
-    final owned = meta.ownsCompanion(c);
     final level = meta.companionLevel(c);
-    final cost = meta.companionNextCost(c);
     final active = meta.inParty(c);
     final lead = meta.activeCompanion == c;
     final color = companionColor(c.role);
@@ -805,8 +851,8 @@ class _CompanionTile extends StatelessWidget {
         border: Border.all(
           color: active
               ? color
-              : owned
-              ? const Color(0xFF1B2560)
+              : c.isLegendary
+              ? Color(c.rarity.color)
               : const Color(0xFF1B2560),
           width: active ? 3 : 2,
         ),
@@ -816,67 +862,77 @@ class _CompanionTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.pets, color: owned ? color : Palette.textMuted),
+              Icon(Icons.pets, color: color),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   c.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 19,
                     fontFamily: Fonts.display,
+                    color: c.isLegendary ? Color(c.rarity.color) : null,
                   ),
                 ),
               ),
               Text(
-                owned ? 'Lv $level / ${c.maxLevel}' : 'Locked',
-                style: TextStyle(fontSize: 12, color: owned ? color : null),
+                'Lv $level / ${c.maxLevel}',
+                style: TextStyle(fontSize: 12, color: color),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            c.describe(owned ? level : 1),
-            style: const TextStyle(fontSize: 15),
-          ),
+          Text(c.describe(level), style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              if (owned) ...[
-                Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: active
-                        ? FilledButton.tonal(
-                            onPressed: onPick,
-                            child: Text(lead ? 'Leading' : 'In party'),
-                          )
-                        : OutlinedButton(
-                            onPressed: onPick,
-                            child: const Text('Take along'),
-                          ),
+          SizedBox(
+            height: 44,
+            child: active
+                ? FilledButton.tonal(
+                    onPressed: onPick,
+                    child: Text(lead ? 'Leading' : 'In party'),
+                  )
+                : OutlinedButton(
+                    onPressed: onPick,
+                    child: const Text('Take along'),
                   ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: FilledButton(
-                    onPressed: meta.canBuyCompanion(c) ? onBuy : null,
-                    style: FilledButton.styleFrom(padding: EdgeInsets.zero),
-                    child: Text(
-                      cost == null
-                          ? 'Maxed'
-                          : owned
-                          ? 'Level up $cost'
-                          : 'Unlock $cost',
-                      style: const TextStyle(fontSize: 15),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A companion not hatched yet: a dark silhouette, its name hidden.
+class _UnfoundCompanionTile extends StatelessWidget {
+  const _UnfoundCompanionTile({required this.companion});
+
+  final CompanionDef companion;
+
+  @override
+  Widget build(BuildContext context) {
+    final rarity = Color(companion.rarity.color);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: rarity.withValues(alpha: 0.6), width: 2),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.pets, color: Color(0xFF0B0F2A), size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '???',
+              style: TextStyle(
+                fontSize: 19,
+                fontFamily: Fonts.display,
+                color: Palette.textMuted,
+              ),
+            ),
+          ),
+          Icon(Icons.egg_rounded, color: rarity, size: 22),
         ],
       ),
     );
