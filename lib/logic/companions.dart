@@ -1,8 +1,9 @@
 /// Companions: pets that fight alongside the hero (vault: 02 Systems/
 /// Companions & Pets, 03 Content/Companions).
 ///
-/// One companion can be active per run. They are unlocked for good with
-/// Shards, or found after killing a boss, and levelled up with Shards.
+/// One companion leads a run (more with Pack skills). Since 0.29.0 they
+/// only hatch from Beast Eggs that bosses drop (lib/logic/eggs.dart), and a
+/// duplicate hatch levels one up. Shards no longer buy or level them.
 ///
 /// Plain Dart. [MetaProgress] keeps which ones are owned and their levels.
 library;
@@ -14,10 +15,24 @@ enum CompanionRole {
   attacker('Attacker'),
   healer('Healer'),
   crit('Crits'),
-  gold('Greed');
+  gold('Greed'),
+  guard('Guard');
 
   const CompanionRole(this.label);
   final String label;
+}
+
+/// How rare a companion is: which share of Beast Eggs hatch it, and the
+/// light that leaks from the egg as it cracks.
+enum CompanionRarity {
+  epic('Epic', 0xFFB26BFF),
+  legendary('Legendary', 0xFFFFC93C);
+
+  const CompanionRarity(this.label, this.color);
+  final String label;
+
+  /// ARGB colour of the crack light and the roster badge.
+  final int color;
 }
 
 /// One companion. Every effect is "base + perLevel x (level - 1)", so level 1
@@ -28,11 +43,9 @@ class CompanionDef {
     required this.name,
     required this.role,
     required this.flavor,
-    required this.unlockCost,
     required this.describe,
+    this.rarity = CompanionRarity.epic,
     this.maxLevel = 10,
-    this.levelBaseCost = 15,
-    this.levelCostGrowth = 1.45,
     this.actionSeconds = 0,
     this.attackShare = 0,
     this.attackSharePerLevel = 0,
@@ -44,6 +57,9 @@ class CompanionDef {
     this.critMultiplierPerLevel = 0,
     this.goldBonus = 0,
     this.goldBonusPerLevel = 0,
+    this.damageReduction = 0,
+    this.damageReductionPerLevel = 0,
+    this.bossDamage = 0,
   });
 
   final String id;
@@ -53,14 +69,10 @@ class CompanionDef {
   /// One line about how it looks or behaves.
   final String flavor;
 
-  /// Shards to unlock it (it starts at level 1).
-  final int unlockCost;
+  final CompanionRarity rarity;
   final int maxLevel;
 
-  /// Shards to go from level 1 to 2. Each further level costs
-  /// [levelCostGrowth] times more.
-  final int levelBaseCost;
-  final double levelCostGrowth;
+  bool get isLegendary => rarity == CompanionRarity.legendary;
 
   /// Text for the total effect at a level.
   final String Function(int level) describe;
@@ -83,6 +95,14 @@ class CompanionDef {
   final double goldBonus;
   final double goldBonusPerLevel;
 
+  /// Share of monster damage blocked while it is in the party.
+  final double damageReduction;
+  final double damageReductionPerLevel;
+
+  /// Its attacks deal this much more to bosses (1.0 = double). Not scaled
+  /// by level.
+  final double bossDamage;
+
   /// Levels that make every effect [milestoneBoost] times stronger on top
   /// of the per-level gain (0.19.0). Linear gains feel smaller each level,
   /// so these keep late levels worth buying (AdVenture Capitalist style x2
@@ -98,10 +118,6 @@ class CompanionDef {
     }
     return m;
   }
-
-  /// Shards to go from [level] to [level] + 1.
-  int levelUpCost(int level) =>
-      (levelBaseCost * pow(levelCostGrowth, max(0, level - 1))).round();
 
   /// What this companion does at [level], for a run.
   ///
@@ -123,6 +139,8 @@ class CompanionDef {
       critChance: (critChance + critChancePerLevel * n) * p,
       critMultiplier: (critMultiplier + critMultiplierPerLevel * n) * p,
       goldBonus: (goldBonus + goldBonusPerLevel * n) * p,
+      damageReduction: (damageReduction + damageReductionPerLevel * n) * p,
+      bossDamage: bossDamage,
     );
   }
 
@@ -139,6 +157,8 @@ class CompanionStats {
     this.critChance = 0,
     this.critMultiplier = 0,
     this.goldBonus = 0,
+    this.damageReduction = 0,
+    this.bossDamage = 0,
   });
 
   final double actionSeconds;
@@ -147,6 +167,8 @@ class CompanionStats {
   final double critChance;
   final double critMultiplier;
   final double goldBonus;
+  final double damageReduction;
+  final double bossDamage;
 
   bool get acts => actionSeconds > 0 && (attackShare > 0 || healShare > 0);
 }
@@ -173,7 +195,6 @@ class CompanionCatalog {
     name: 'Ember Fox',
     role: CompanionRole.attacker,
     flavor: 'A small fox with a flickering flame tail.',
-    unlockCost: 10,
     actionSeconds: 1,
     attackShare: 0.4,
     attackSharePerLevel: 0.1,
@@ -188,7 +209,6 @@ class CompanionCatalog {
     name: 'Moss Sprite',
     role: CompanionRole.healer,
     flavor: 'A sleepy bundle of moss that hums while you fight.',
-    unlockCost: 25,
     actionSeconds: 4,
     healShare: 0.04,
     healSharePerLevel: 0.005,
@@ -206,7 +226,6 @@ class CompanionCatalog {
     name: 'Shadow Owl',
     role: CompanionRole.crit,
     flavor: 'It spots the weak point before you do.',
-    unlockCost: 25,
     critChance: 0.05,
     critChancePerLevel: 0.01,
     critMultiplier: 0.25,
@@ -228,7 +247,6 @@ class CompanionCatalog {
     name: 'Gold Magpie',
     role: CompanionRole.gold,
     flavor: 'Steals shiny things. Today, for you.',
-    unlockCost: 20,
     goldBonus: 0.2,
     goldBonusPerLevel: 0.05,
     // 0.25.0: it pecks too.
@@ -248,7 +266,6 @@ class CompanionCatalog {
     name: 'Thunder Pup',
     role: CompanionRole.attacker,
     flavor: 'A fuzzy pup that crackles when it is excited. Always.',
-    unlockCost: 45,
     actionSeconds: 2,
     attackShare: 0.8,
     attackSharePerLevel: 0.2,
@@ -259,12 +276,79 @@ class CompanionCatalog {
     },
   );
 
+  // 0.29.0: Legendary pets, rarer than the rest (a gold egg).
+
+  static final CompanionDef stoneGuardian = CompanionDef(
+    id: 'stone_guardian',
+    name: 'Stone Guardian',
+    role: CompanionRole.guard,
+    rarity: CompanionRarity.legendary,
+    flavor: 'A mossy little golem that steps in front of every hit.',
+    damageReduction: 0.10,
+    damageReductionPerLevel: 0.01,
+    actionSeconds: 3,
+    attackShare: 0.6,
+    attackSharePerLevel: 0.12,
+    describe: (l) {
+      final s = stoneGuardian.statsAt(l);
+      return 'Blocks ${_pct(s.damageReduction)} of monster damage. Slams '
+          'for ${_pct(s.attackShare)} of your Power every 3 seconds';
+    },
+  );
+
+  static final CompanionDef starWisp = CompanionDef(
+    id: 'star_wisp',
+    name: 'Star Wisp',
+    role: CompanionRole.crit,
+    rarity: CompanionRarity.legendary,
+    flavor: 'A spark of starlight that giggles when you crit.',
+    critChance: 0.08,
+    critChancePerLevel: 0.012,
+    critMultiplier: 0.5,
+    critMultiplierPerLevel: 0.08,
+    actionSeconds: 2,
+    attackShare: 0.6,
+    attackSharePerLevel: 0.12,
+    describe: (l) {
+      final s = starWisp.statsAt(l);
+      return '+${_pct(s.critChance)} crit chance, '
+          '+${s.critMultiplier.toStringAsFixed(2)}x crit damage. Zips '
+          'for ${_pct(s.attackShare)} of your Power every 2 seconds';
+    },
+  );
+
+  static final CompanionDef sunDrake = CompanionDef(
+    id: 'sun_drake',
+    name: 'Sun Drake',
+    role: CompanionRole.attacker,
+    rarity: CompanionRarity.legendary,
+    flavor: 'A pocket dragon with a big, warm breath.',
+    actionSeconds: 2,
+    attackShare: 1.2,
+    attackSharePerLevel: 0.25,
+    bossDamage: 1.0,
+    describe: (l) {
+      final s = sunDrake.statsAt(l);
+      return 'Breathes for ${_pct(s.attackShare)} of your Power every 2 '
+          'seconds, double on bosses';
+    },
+  );
+
   static final all = <CompanionDef>[
     emberFox,
     mossSprite,
     shadowOwl,
     goldMagpie,
     thunderPup,
+    stoneGuardian,
+    starWisp,
+    sunDrake,
+  ];
+
+  /// Companions of [rarity], in roster order.
+  static List<CompanionDef> ofRarity(CompanionRarity rarity) => [
+    for (final c in all)
+      if (c.rarity == rarity) c,
   ];
 
   static CompanionDef? byId(String? id) {

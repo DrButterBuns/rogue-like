@@ -60,6 +60,7 @@ void main() {
         'bestStage': 12,
         'skills': ['sharp_edge', 'tough_skin'],
         'engines': 1,
+        'eggs': 1,
       };
       final meta = MetaProgress.fromJson(old);
       expect(meta.hero, HeroCatalog.knight);
@@ -74,7 +75,9 @@ void main() {
         'skills': ['sharp_edge', 'tough_skin'],
       };
       final meta = MetaProgress.fromJson(old);
-      final refund = SkillCatalog.sharpEdge.cost + SkillCatalog.toughSkin.cost;
+      final refund =
+          SkillCatalog.sharpEdge.legacyShards +
+          SkillCatalog.toughSkin.legacyShards;
       expect(meta.skills, isEmpty);
       expect(meta.shards, 5 + refund);
       expect(meta.engineRefund, refund);
@@ -100,7 +103,7 @@ void main() {
     });
 
     test('only the picked hero tree counts; respec is per hero', () {
-      final meta = MetaProgress(shards: 1000, bestStage: 100);
+      final meta = MetaProgress(stagesCleared: 1000, bestStage: 100);
       expect(meta.buySkill(SkillCatalog.sharpEdge), isTrue);
       expect(meta.buySkill(SkillCatalog.heavyHands), isTrue);
       expect(meta.skillBonuses.damageBonus, closeTo(0.10, 1e-9));

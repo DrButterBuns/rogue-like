@@ -22,7 +22,6 @@ class TapResult {
     this.isBurst = false,
     this.gold = 0,
     this.shopOpened = false,
-    this.companionFound,
   });
 
   /// Damage dealt (0 if the tap was ignored because the run is over).
@@ -44,9 +43,6 @@ class TapResult {
   /// True if the kill opened the shop (the run is paused until it closes).
   final bool shopOpened;
 
-  /// A companion freed by this boss kill (unlock it for good), or null.
-  final CompanionDef? companionFound;
-
   static const ignored = TapResult(damage: 0, isCrit: false, killed: false);
 }
 
@@ -62,7 +58,6 @@ class CardPlay {
     this.killed = false,
     this.gold = 0,
     this.shopOpened = false,
-    this.companionFound,
     this.echoed = false,
     this.slot = -1,
   });
@@ -89,7 +84,6 @@ class CardPlay {
   /// Gold from the kill.
   final int gold;
   final bool shopOpened;
-  final CompanionDef? companionFound;
 }
 
 /// Damage from a burn or a summon, or a summon's heal, during a tick.
@@ -304,7 +298,6 @@ class Run {
     ActiveCompanion? companion,
     Iterable<ActiveCompanion> companions = const [],
     this.autoPlayCards = false,
-    Iterable<CompanionDef> findableCompanions = const [],
     this.finalStage,
     this.onlyEnemy,
     this.hero,
@@ -315,7 +308,6 @@ class Run {
     bool draft = false,
     Random? random,
   }) : _random = random ?? Random(),
-       _findable = [...findableCompanions],
        _findableCards = [...findableCards] {
     final party = <ActiveCompanion>[];
     for (final c in [?companion, ...companions]) {
@@ -400,10 +392,9 @@ class Run {
   double get _partyCritMult =>
       _party.fold(0.0, (s, m) => s + m.stats.critMultiplier);
   double get _partyGold => _party.fold(0.0, (s, m) => s + m.stats.goldBonus);
+  double get _partyReduction =>
+      _party.fold(0.0, (s, m) => s + m.stats.damageReduction);
 
-  /// Companions a boss kill can still free this run.
-  final List<CompanionDef> _findable;
-  final List<CompanionDef> _found = [];
   final Random _random;
 
   /// Engine stats from the skill tree, hero and upgrades.
@@ -613,9 +604,6 @@ class Run {
 
   int get stage => _stage;
 
-  /// Companions freed by boss kills this run.
-  List<CompanionDef> get companionsFound => List.unmodifiable(_found);
-
   /// Damage the companions dealt this run.
   int get companionDamage => _party.fold(0, (s, m) => s + m.damage);
 
@@ -624,7 +612,8 @@ class Run {
 
   /// Damage of one attack by the lead companion.
   int get companionHitDamage => _hitOf(companionStats);
-  int _hitOf(CompanionStats s) => max(1, (power * s.attackShare).round());
+  int _hitOf(CompanionStats s) =>
+      max(1, (power * s.attackShare * (isBoss ? 1 + s.bossDamage : 1)).round());
 
   /// HP restored by one heal of the lead companion.
   int get companionHealAmount => _healOf(companionStats);
@@ -691,6 +680,7 @@ class Run {
     balance.maxDamageReduction,
     _stats.damageReduction +
         meta.damageReduction +
+        _partyReduction +
         (lastStandActive ? meta.skills.lastStandReduction : 0),
   );
 
@@ -1106,7 +1096,6 @@ class Run {
       isBurst: burst,
       gold: kill.gold,
       shopOpened: kill.shopOpened,
-      companionFound: kill.found,
     );
   }
 
@@ -1127,9 +1116,9 @@ class Run {
     }
   }
 
-  /// The monster just died: pay gold, maybe free a companion, move on to
+  /// The monster just died: pay gold, move on to
   /// the next stage and maybe open the shop.
-  ({int gold, bool shopOpened, CompanionDef? found}) _killMonster() {
+  ({int gold, bool shopOpened}) _killMonster() {
     _kills++;
     _streak++;
     if (_stolen > 0) {
@@ -1144,14 +1133,9 @@ class Run {
       _stolen = 0;
     }
     _special = null;
-    CompanionDef? found;
     if (isBoss) {
       _bossesKilled++;
       _bossStages.add(_stage);
-      if (_findable.isNotEmpty && _random.nextDouble() < companionFindChance) {
-        found = _findable.removeAt(_random.nextInt(_findable.length));
-        _found.add(found);
-      }
       _rollCardFind();
     }
     final cleared = _stage;
@@ -1168,13 +1152,13 @@ class Run {
     if (finalStage case final last? when cleared >= last) {
       _won = true;
       _isOver = true;
-      return (gold: gold, shopOpened: false, found: found);
+      return (gold: gold, shopOpened: false);
     }
     if (!autoAdvance) {
       _cleared = true;
-      return (gold: gold, shopOpened: false, found: found);
+      return (gold: gold, shopOpened: false);
     }
-    return (gold: gold, shopOpened: _advance(), found: found);
+    return (gold: gold, shopOpened: _advance());
   }
 
   /// Starts the stage after the one just cleared, walking through a rest
@@ -1381,12 +1365,6 @@ class Run {
       m.stats = _statsFor(m.companion);
     }
   }
-
-  /// Chance a boss kill frees a companion (Beast Lure raises it).
-  double get companionFindChance => min(
-    1.0,
-    balance.companionFindChance * (1 + meta.skills.companionFindBonus),
-  );
 
   /// Gold for killing the monster on [stage], with card and armor bonuses.
   /// Extra gold from kills, all sources added up (upgrades, buffs, armor,
@@ -1993,7 +1971,6 @@ class Run {
       killed: true,
       gold: kill.gold,
       shopOpened: kill.shopOpened,
-      companionFound: kill.found,
     );
   }
 
@@ -2097,7 +2074,6 @@ class Run {
         killed: again.killed,
         gold: again.gold,
         shopOpened: again.shopOpened,
-        companionFound: again.companionFound,
         echoed: true,
         slot: i,
       );
@@ -2257,7 +2233,6 @@ class Run {
         killed: true,
         gold: kill.gold,
         shopOpened: kill.shopOpened,
-        companionFound: kill.found,
         slot: slot,
       );
     }

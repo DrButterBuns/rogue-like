@@ -44,7 +44,6 @@ class Balance {
     this.maxDamageReduction = 0.5,
     this.maxAttackSlow = 0.5,
     this.maxBlocksPerStage = 1,
-    this.companionFindChance = 0.35,
     this.monsterHpScale = 1,
     this.monsterDamageScale = 1,
     this.enrageAfterSeconds = 45,
@@ -94,10 +93,6 @@ class Balance {
 
   /// Every monster hit is multiplied by this (challenges hit harder).
   final double monsterDamageScale;
-
-  /// Chance that killing a boss frees a companion the player doesn't own
-  /// yet (it is unlocked for good).
-  final double companionFindChance;
 
   /// HP of the stage 1 monster (70 since 0.24.0, was 50: a card every 3
   /// seconds adds more damage).
@@ -304,7 +299,6 @@ class Balance {
     double? maxDamageReduction,
     double? maxAttackSlow,
     int? maxBlocksPerStage,
-    double? companionFindChance,
     double? monsterHpScale,
     double? monsterDamageScale,
     double? enrageAfterSeconds,
@@ -356,7 +350,6 @@ class Balance {
     maxDamageReduction: maxDamageReduction ?? this.maxDamageReduction,
     maxAttackSlow: maxAttackSlow ?? this.maxAttackSlow,
     maxBlocksPerStage: maxBlocksPerStage ?? this.maxBlocksPerStage,
-    companionFindChance: companionFindChance ?? this.companionFindChance,
     monsterHpScale: monsterHpScale ?? this.monsterHpScale,
     monsterDamageScale: monsterDamageScale ?? this.monsterDamageScale,
     enrageAfterSeconds: enrageAfterSeconds ?? this.enrageAfterSeconds,

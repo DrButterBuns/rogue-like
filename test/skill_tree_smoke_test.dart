@@ -8,15 +8,17 @@ import 'package:rogue_like/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('buy a skill from an old save, it is saved and used in a run', (
+  testWidgets('buy a skill with a Skill Point, it is saved and used in a run', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    // A 0.7 save: armor and companions, no skills yet.
+    // A save with one Hero Level up (one Skill Point), no skills yet.
     SharedPreferences.setMockInitialValues({
       'meta_progress_v1': jsonEncode({
+        'eggs': 1,
+        'stagesCleared': SkillPoints.stagesPerLevel,
         'shards': 100,
         'bestStage': 7,
         'runs': 3,
@@ -46,7 +48,8 @@ void main() {
     );
     await tester.tap(buy);
     await tester.pump();
-    expect(shardsChip(85), findsOneWidget);
+    // Points, not Shards.
+    expect(shardsChip(100), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     final saved = MetaProgress.fromJson(

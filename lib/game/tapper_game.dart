@@ -8,6 +8,7 @@ import '../data/meta_store.dart';
 import '../logic/armor.dart';
 import '../logic/challenges.dart';
 import '../logic/companions.dart';
+import '../logic/eggs.dart';
 import '../logic/deck.dart';
 import '../logic/enemies.dart';
 import '../logic/heroes.dart';
@@ -43,6 +44,9 @@ class TapperGame extends FlameGame {
 
   /// The "Next stage" button after a kill (0.23.0).
   static const stageClearOverlay = 'stageClear';
+
+  /// The Beast Egg hatch (0.29.0), over everything else.
+  static const eggOverlay = 'egg';
 
   /// Every screen that is not part of a fight.
   static const _menus = [homeOverlay, runOverOverlay, challengeOverOverlay];
@@ -80,17 +84,23 @@ class TapperGame extends FlameGame {
   /// True if the run that just ended beat the previous best stage.
   bool lastRunWasBest = false;
 
-  /// Companions freed by bosses during the run that just ended.
+  /// New companions hatched from eggs during the run that just ended.
   List<CompanionDef> lastRunFound = const [];
+
+  /// Eggs dropped and waiting to be cracked open, oldest first.
+  final List<EggHatch> pendingHatches = [];
+
+  /// Bumped when the egg on screen changes (the hatch screen listens).
+  final hatchChanged = ValueNotifier(0);
+
+  /// Monsters of the current run already counted toward the Hero Level.
+  int _stagesHandled = 0;
 
   /// The tab the main menu shows. Screens switch tabs through [openTab].
   final homeTab = ValueNotifier<HomeTab>(HomeTab.play);
 
   /// True while the fight is paused.
   bool get isPaused => overlays.isActive(pauseOverlay);
-
-  /// How many of the run's boss finds have been unlocked and saved.
-  int _findsHandled = 0;
 
   late final Monster _monster = Monster(onTapped: _onMonsterTapped);
   late final WeakSpot _weakSpot = WeakSpot(onTapped: _onWeakSpotTapped);
@@ -120,10 +130,11 @@ class TapperGame extends FlameGame {
     meta = await store.load();
     // An old save had its upgrades turned into Shards: save now so the
     // refund is kept and never paid twice.
-    if (meta.upgradeRefund > 0 || meta.engineRefund > 0) {
+    if (meta.upgradeRefund > 0 || meta.engineRefund > 0 || meta.eggRefund > 0) {
       await store.save(meta);
     }
     metaChanged.value++;
+    _debugEgg();
     add(_monster);
     add(_weakSpot);
     add(_hud);
@@ -195,7 +206,6 @@ class TapperGame extends FlameGame {
       findableCards: meta.lockedCards,
       companions: meta.partyForRun,
       autoPlayCards: meta.autoPlayCards,
-      findableCompanions: meta.lockedCompanions,
       firstStage: debug.stage ?? meta.startStage,
       draft: true,
       onlyEnemy: debug.enemy,
@@ -252,7 +262,6 @@ class TapperGame extends FlameGame {
         deck: meta.deckForRun,
         companions: c.partyFor(meta.partyForRun),
         autoPlayCards: meta.autoPlayCards,
-        findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
         draft: true,
         autoAdvance: false,
@@ -280,8 +289,10 @@ class TapperGame extends FlameGame {
         pauseOverlay,
         shopOverlay,
         stageClearOverlay,
+        eggOverlay,
       ])
       ..add(homeOverlay);
+    pendingHatches.clear();
   }
 
   /// Leaves a result screen for the main menu: the Road tab after a
@@ -316,8 +327,9 @@ class TapperGame extends FlameGame {
   void _begin(Run run) {
     _run = run;
     _ended = false;
-    _findsHandled = 0;
     _cardFindsHandled = 0;
+    _stagesHandled = 0;
+    pendingHatches.clear();
     lastRunFound = const [];
     lastRunCards = const [];
     _monster.showEnemy(run.enemy);
@@ -326,12 +338,17 @@ class TapperGame extends FlameGame {
     children.whereType<HurtNumber>().forEach((h) => h.removeFromParent());
     overlays
       ..removeAll(_menus)
-      ..removeAll(const [shopOverlay, pauseOverlay, stageClearOverlay])
+      ..removeAll(const [
+        shopOverlay,
+        pauseOverlay,
+        stageClearOverlay,
+        eggOverlay,
+      ])
       ..add(runControlsOverlay);
     resumeEngine();
   }
 
-  /// Buys a skill tree node with Shards and saves.
+  /// Buys a skill tree node with Skill Points and saves.
   bool buySkill(SkillNode node) {
     final bought = meta.buySkill(node);
     if (bought) {
@@ -359,16 +376,6 @@ class TapperGame extends FlameGame {
     return refund;
   }
 
-  /// Unlocks or levels up [companion] with Shards and saves.
-  bool buyCompanion(CompanionDef companion) {
-    final bought = meta.buyCompanion(companion);
-    if (bought) {
-      metaChanged.value++;
-      store.save(meta);
-    }
-    return bought;
-  }
-
   /// Picks the companion for the next run (null for none) and saves.
   void selectCompanion(CompanionDef? companion) {
     meta.selectCompanion(companion);
@@ -376,29 +383,7 @@ class TapperGame extends FlameGame {
     store.save(meta);
   }
 
-  /// Unlocks companions freed by bosses as soon as they are found, so they
-  /// are kept even if the tab closes mid-run.
-  void _handleFinds(Run run) {
-    _handleCardFinds(run);
-    final found = run.companionsFound;
-    if (found.length == _findsHandled) return;
-    for (final c in found.skip(_findsHandled)) {
-      meta.unlockCompanion(c);
-      add(
-        HurtNumber(
-          text: '${c.name} joins you!',
-          position: Vector2(size.x / 2, size.y * 0.22),
-          color: companionColor(c.role),
-          fontSize: 26,
-          lifetime: 2.2,
-        ),
-      );
-    }
-    _findsHandled = found.length;
-    lastRunFound = found;
-    metaChanged.value++;
-    store.save(meta);
-  }
+  void _handleFinds(Run run) => _handleCardFinds(run);
 
   int _cardFindsHandled = 0;
 
@@ -473,6 +458,7 @@ class TapperGame extends FlameGame {
       _monster.showEnemy(run.enemy);
     }
     _handleFinds(run);
+    _raiseHatch();
   }
 
   /// The boss reward from the last checkpoint reached (for the stage
@@ -481,15 +467,78 @@ class TapperGame extends FlameGame {
 
   /// Saves every boss just beaten in Endless as a checkpoint (0.27.0) and
   /// pays its drop right away, so quitting mid-run never loses it.
+  ///
+  /// Also counts stages cleared toward the Hero Level, and rolls a Beast
+  /// Egg for every boss killed in any mode (0.29.0).
   void _saveCheckpoints(Run run) {
+    final cleared = run.kills - _stagesHandled;
+    _stagesHandled = run.kills;
+    final levels = meta.addStagesCleared(cleared);
+    if (levels > 0) _showHeroLevel();
     final beaten = run.takeBossesBeaten();
-    if (_challenge != null || beaten.isEmpty) return;
-    for (final stage in beaten) {
-      final reward = meta.reachCheckpoint(stage, random);
-      if (reward != null) lastBossReward = reward;
+    for (final _ in beaten) {
+      final hatch = meta.rollEgg(random);
+      if (hatch != null) {
+        pendingHatches.add(hatch);
+        if (hatch.isNew) lastRunFound = [...lastRunFound, hatch.companion];
+      }
     }
+    if (_challenge == null) {
+      for (final stage in beaten) {
+        final reward = meta.reachCheckpoint(stage, random);
+        if (reward != null) lastBossReward = reward;
+      }
+    }
+    if (cleared <= 0 && beaten.isEmpty) return;
     metaChanged.value++;
     store.save(meta);
+  }
+
+  /// A short "Hero Lv N" banner when the Hero Level rises.
+  void _showHeroLevel() {
+    add(
+      HurtNumber(
+        text: 'Hero Lv ${meta.heroLevel}',
+        position: Vector2(size.x / 2, size.y * 0.26),
+        color: const Color(0xFFFFC93C),
+        fontSize: 24,
+        lifetime: 2.0,
+      ),
+    );
+  }
+
+  /// Screenshot builds only: `?egg=7` hatches an egg (seed 7) on load.
+  void _debugEgg() {
+    if (!const bool.fromEnvironment('DEBUG_TOOLS')) return;
+    final seed = int.tryParse(Uri.base.queryParameters['egg'] ?? '');
+    if (seed == null) return;
+    pendingHatches.add(meta.hatchEgg(Random(seed)));
+    _raiseHatch();
+  }
+
+  /// Puts the hatch screen on top of every other overlay while eggs wait.
+  void _raiseHatch() {
+    if (pendingHatches.isEmpty) return;
+    overlays
+      ..remove(eggOverlay)
+      ..add(eggOverlay);
+  }
+
+  /// The egg on screen is done: [takeAlong] puts a new companion in the
+  /// party. Shows the next egg, if any.
+  void finishHatch({bool takeAlong = false}) {
+    if (pendingHatches.isEmpty) return;
+    final hatch = pendingHatches.removeAt(0);
+    if (takeAlong && meta.hasRoomFor(hatch.companion)) {
+      meta.toggleCompanion(hatch.companion);
+      metaChanged.value++;
+      store.save(meta);
+    }
+    if (pendingHatches.isEmpty) {
+      overlays.remove(eggOverlay);
+    } else {
+      hatchChanged.value++;
+    }
   }
 
   /// The "Next stage" button: on to the upgrade pick (after a boss) or
@@ -497,6 +546,7 @@ class TapperGame extends FlameGame {
   void nextStage() {
     final run = _run;
     if (run == null || run.isOver || !run.awaitingNext || isPaused) return;
+    if (overlays.isActive(eggOverlay)) return;
     overlays.remove(stageClearOverlay);
     lastBossReward = null;
     final picked = run.nextStage();
@@ -927,6 +977,7 @@ class TapperGame extends FlameGame {
       stageClearOverlay,
     ]);
     _handleFinds(run);
+    _saveCheckpoints(run);
     final c = _challenge;
     if (c != null) {
       lastChallenge = meta.finishChallenge(
@@ -942,6 +993,7 @@ class TapperGame extends FlameGame {
       metaChanged.value++;
       store.save(meta);
       overlays.add(challengeOverOverlay);
+      _raiseHatch();
       return;
     }
     _saveCheckpoints(run);
@@ -953,6 +1005,7 @@ class TapperGame extends FlameGame {
     metaChanged.value++;
     store.save(meta);
     overlays.add(runOverOverlay);
+    _raiseHatch();
   }
 
   /// Coin Barrage throws (Hoard engine).

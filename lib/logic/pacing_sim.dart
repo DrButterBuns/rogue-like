@@ -121,12 +121,15 @@ class SimRun {
     required this.tapDamageAtEnd,
     required this.bonusShards,
     required this.timedOut,
-    required this.found,
     this.cardsFound = const [],
     this.split = const [],
     this.bossStages = const [],
     this.runShards = 0,
+    this.kills = 0,
   });
+
+  /// Stages cleared (monsters killed) in the run (Hero Level, 0.29.0).
+  final int kills;
 
   /// Boss stages beaten (Endless checkpoints).
   final List<int> bossStages;
@@ -150,7 +153,6 @@ class SimRun {
   final double tapDamageAtEnd;
   final int bonusShards;
   final bool timedOut;
-  final List<CompanionDef> found;
   final List<PlayCard> cardsFound;
 }
 
@@ -218,7 +220,7 @@ SimRun simulateRun(
     split: run.damageSplit,
     bonusShards: run.bonusShards,
     timedOut: !run.isOver,
-    found: run.companionsFound,
+    kills: run.kills,
     cardsFound: run.cardsFound,
   );
 }
@@ -282,6 +284,12 @@ class SimCareer {
   /// Day each skill node count was reached (count -> day).
   final Map<int, int> skillDay = {};
 
+  /// Day of every Beast Egg (0.29.0).
+  final List<int> eggDays = [];
+
+  /// Day each companion first hatched (id -> day).
+  final Map<String, int> companionDay = {};
+
   /// Failed attempts at the current challenge in a row.
   int _challengeFails = 0;
   int _farmRuns = 0;
@@ -331,8 +339,18 @@ class SimCareer {
       timedOutAt = 'day $days stage ${r.stage} hp ${r.hpShare}';
     }
     anyTimedOut = anyTimedOut || r.timedOut;
-    for (final c in r.found) {
-      meta.unlockCompanion(c);
+    meta.addStagesCleared(r.kills);
+    // A Beast Egg can drop from any boss (0.29.0).
+    for (var i = 0; i < r.bosses; i++) {
+      final hatch = meta.rollEgg(random);
+      if (hatch == null) continue;
+      eggDays.add(days);
+      if (hatch.isNew) {
+        companionDay[hatch.companion.id] = days;
+        if (meta.hasRoomFor(hatch.companion)) {
+          meta.toggleCompanion(hatch.companion);
+        }
+      }
     }
     for (final c in r.cardsFound) {
       meta.addCard(c);
@@ -355,7 +373,6 @@ class SimCareer {
         findableCards: meta.lockedCards,
         companions: meta.partyForRun,
         autoPlayCards: meta.autoPlayCards,
-        findableCompanions: meta.lockedCompanions,
         random: random,
       ),
       player: player,
@@ -390,7 +407,6 @@ class SimCareer {
         deck: meta.deckForRun,
         companions: c.partyFor(meta.partyForRun),
         autoPlayCards: meta.autoPlayCards,
-        findableCompanions: meta.lockedCompanions,
         finalStage: ChallengeDef.levels,
         draft: true,
         random: random,
@@ -430,69 +446,12 @@ class SimCareer {
     // A focused player plays its engine's hero once unlocked.
     final want = heroFor(player.focus);
     if (meta.hero != want && meta.heroUnlocked(want)) meta.selectHero(want);
+    _spendSkillPoints();
+    _fillParty();
     while (true) {
       final options = <(int, void Function())>[];
-      // Skill tree: the next node of each branch of the hero's tree. A
-      // focused player saves for its engine's branches first.
-      int? focusCost;
-      for (final b in meta.hero.branches) {
-        for (final n in SkillCatalog.branch(b)) {
-          if (meta.ownsSkill(n)) continue;
-          final state = meta.skillState(n);
-          if (state == SkillState.available ||
-              state == SkillState.tooExpensive) {
-            options.add((n.cost, () => meta.buySkill(n)));
-            if (engineBranches[player.focus]?.contains(b) ?? false) {
-              focusCost = min(focusCost ?? n.cost, n.cost);
-            }
-          }
-          break;
-        }
-      }
-      // Companions: unlock the Ember Fox, fill free party slots with the
-      // cheapest companions, and level the ones in the party.
-      final party = meta.party;
-      if (party.isNotEmpty &&
-          meta.ownsCompanion(CompanionCatalog.emberFox) &&
-          party.first != CompanionCatalog.emberFox) {
-        meta.selectCompanion(CompanionCatalog.emberFox);
-        continue;
-      }
-      if (party.isEmpty || !meta.ownsCompanion(CompanionCatalog.emberFox)) {
-        final fox = CompanionCatalog.emberFox;
-        options.add((fox.unlockCost, () => meta.buyCompanion(fox)));
-      } else {
-        if (party.length < meta.companionSlots) {
-          final owned = [
-            for (final c in _companionOrder)
-              if (meta.ownsCompanion(c) && !meta.inParty(c)) c,
-          ];
-          if (owned.isNotEmpty) {
-            meta.toggleCompanion(owned.first);
-            continue;
-          }
-          final locked = [
-            for (final c in _companionOrder)
-              if (!meta.ownsCompanion(c)) c,
-          ];
-          if (locked.isNotEmpty) {
-            final c = locked.first;
-            options.add((c.unlockCost, () => meta.buyCompanion(c)));
-          }
-        }
-        for (final c in party) {
-          final cost = meta.companionNextCost(c);
-          if (cost != null) {
-            options.add((cost, () => meta.buyCompanion(c)));
-          }
-        }
-      }
-      // Focused: nothing much cheaper than the engine's next node.
-      if (focusCost case final f?) {
-        options.removeWhere((o) => o.$1 > f ~/ 3 && o.$1 != f);
-      }
-      // Armor shop: a piece rarer than what is worn in its slot, once the
-      // skill tree and companion have nothing to save for.
+      // Armor shop: a piece rarer than what is worn in its slot (skills
+      // and companions no longer cost Shards, 0.29.0).
       if (options.isEmpty) {
         for (final a in _armorStock) {
           final worn = meta.equippedIn(a.slot);
@@ -537,6 +496,49 @@ class SimCareer {
     }
   }
 
+  /// Skill Points (0.29.0): buys the cheapest next node of the hero's
+  /// branches, engine branches first for a focused player, until none is
+  /// affordable.
+  void _spendSkillPoints() {
+    while (true) {
+      SkillNode? best;
+      var bestFocus = false;
+      for (final b in meta.hero.branches) {
+        for (final n in SkillCatalog.branch(b)) {
+          if (meta.ownsSkill(n)) continue;
+          if (meta.skillState(n) == SkillState.available) {
+            final focus = engineBranches[player.focus]?.contains(b) ?? false;
+            if (best == null ||
+                (focus && !bestFocus) ||
+                (focus == bestFocus && n.cost < best.cost)) {
+              best = n;
+              bestFocus = focus;
+            }
+          }
+          break;
+        }
+      }
+      if (best == null) return;
+      meta.buySkill(best);
+      skillDay.putIfAbsent(meta.skills.length, () => days);
+    }
+  }
+
+  /// Puts owned companions in free party slots, attackers first, with
+  /// the best attacker leading.
+  void _fillParty() {
+    for (final c in _companionOrder) {
+      if (meta.hasRoomFor(c)) meta.toggleCompanion(c);
+    }
+    final lead = _companionOrder.firstWhere(
+      meta.inParty,
+      orElse: () => CompanionCatalog.emberFox,
+    );
+    if (meta.inParty(lead) && meta.activeCompanion != lead) {
+      meta.selectCompanion(lead);
+    }
+  }
+
   /// The model player's deck: its rarest cards (catalog order breaks
   /// ties).
   void _buildDeck() {
@@ -553,6 +555,9 @@ class SimCareer {
   /// Companions in the order the model player wants them: attackers
   /// first.
   static final _companionOrder = [
+    CompanionCatalog.sunDrake,
+    CompanionCatalog.stoneGuardian,
+    CompanionCatalog.starWisp,
     CompanionCatalog.emberFox,
     CompanionCatalog.thunderPup,
     CompanionCatalog.shadowOwl,
