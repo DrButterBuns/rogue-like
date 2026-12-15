@@ -198,6 +198,10 @@ class MetaProgress {
         ...DeckCatalog.legacyAbilities,
       ];
     }
+    // 0.30.0 (card families): older saves get one common of each family.
+    if (cards != null && json['families'] != 1) {
+      cards = [...cards, ...DeckCatalog.familyStarters];
+    }
     // 0.27.0 (100-stage Worlds): everyone starts over on stage 1, keeping
     // everything else. Heroes unlocked by the old best stage stay unlocked.
     final worlds = json['worlds'] == 1;
@@ -997,6 +1001,7 @@ class MetaProgress {
     if (activeCompanion != null) 'activeCompanion': activeCompanion!.id,
     'party': [for (final c in _party) c.id],
     'engines': 1,
+    'families': 1,
     'eggs': 1,
     'bossesSinceEgg': bossesSinceEgg,
     'eggsHatched': eggsHatched,

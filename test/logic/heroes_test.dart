@@ -12,7 +12,7 @@ import 'package:rogue_like/logic/skills.dart';
 /// No spread, crits or auto attacks; monsters hit for 10 every second.
 const plain = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 1000,
@@ -110,7 +110,7 @@ void main() {
       meta.selectHero(HeroCatalog.berserker);
       // Heavy Hands +12% (the Berserker's own bonus is taps and Rage).
       expect(meta.skillBonuses.damageBonus, closeTo(0.12, 1e-9));
-      expect(meta.skillBonuses.engine.tapBonus, closeTo(1.25, 1e-9));
+      expect(meta.skillBonuses.engine.bubbleBonus, closeTo(1.25, 1e-9));
       expect(meta.respecSkills(), SkillCatalog.heavyHands.cost);
       expect(meta.skills, [SkillCatalog.sharpEdge]);
       final saved = MetaProgress.fromJson(meta.toJson());
@@ -151,7 +151,7 @@ void main() {
       final b = runAs(HeroCatalog.berserker);
       expect(b.playerMaxHp, 120);
       expect(b.power, closeTo(10, 1e-9));
-      expect(b.tapDamage, closeTo(20, 1e-9));
+      expect(b.bubbleStrength, closeTo(2, 1e-9));
       expect(b.monsterDamage, 12);
     });
 

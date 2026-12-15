@@ -144,7 +144,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 2,
@@ -165,7 +165,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 1,
@@ -186,7 +186,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterDamage: 20,
@@ -203,7 +203,7 @@ void main() {
       final full = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           monsterAttackSeconds: 100,
@@ -232,14 +232,14 @@ void main() {
         companion: ActiveCompanion(magpie, 1),
         random: _FixedRandom(0.5),
       );
-      final g = const Balance(tapShare: 1, spotlightEvery: 0).goldForStage(4);
+      final g = const Balance(tapShare: 1, bubbleEvery: 0).goldForStage(4);
       expect(base.goldForKill(4), g.round());
       expect(run.goldForKill(4), (g * 1.2).round());
     });
 
     test('the healer never deals damage', () {
       final run = Run(
-        balance: const Balance(autoAttackSeconds: 0, spotlightEvery: 0),
+        balance: const Balance(autoAttackSeconds: 0, bubbleEvery: 0),
         companion: ActiveCompanion(sprite, 1),
         random: _FixedRandom(0.5),
       );
@@ -251,7 +251,7 @@ void main() {
     test('owl and magpie now attack too', () {
       for (final c in [owl, magpie]) {
         final run = Run(
-          balance: const Balance(autoAttackSeconds: 0, spotlightEvery: 0),
+          balance: const Balance(autoAttackSeconds: 0, bubbleEvery: 0),
           companion: ActiveCompanion(c, 1),
           random: _FixedRandom(0.5),
         );
@@ -277,7 +277,7 @@ void main() {
     Run plain(CompanionDef c) => Run(
       balance: const Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         bossEvery: 2,
@@ -289,7 +289,7 @@ void main() {
       final none = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           bossEvery: 2,

@@ -332,7 +332,7 @@ class _BuildStats extends StatelessWidget {
     final shardBonus = meta.skillBonuses.shardBonus;
     final rows = <(IconData, String, String)>[
       (Icons.flash_on, 'Power', _num(run.power)),
-      (Icons.touch_app, 'Tap damage', _num(run.tapDamage)),
+      (Icons.bubble_chart, 'Bubbles', 'x${_num(run.bubbleStrength)}'),
       (
         Icons.bolt,
         'Crits',

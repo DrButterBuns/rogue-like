@@ -7,7 +7,7 @@
 ///
 /// The model player is a fair, average one:
 /// - taps [SimPlayer.tapsPerSecond] times a second (0.25.0: 0 for an idle
-///   player who lets the build fight, 1 casual, 4 active), taps spotlight
+///   player who lets the build fight, 1 casual, 4 active), taps bubble
 ///   events after about a second if it taps at all, and reacts to boss
 ///   specials (stops tapping during Thorn Bloom, taps Ember Breath's weak
 ///   spot after about a second);
@@ -162,10 +162,6 @@ SimRun simulateRun(
   SimPlayer player = const SimPlayer(),
   double dt = 0.05,
 }) {
-  final tapEvery = player.tapsPerSecond <= 0
-      ? double.infinity
-      : 1 / player.tapsPerSecond;
-  var tapClock = 0.0;
   var shops = 0;
   run.autoPlayCards = player.autoPlayCards;
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
@@ -174,34 +170,23 @@ SimRun simulateRun(
       _shop(run);
       continue;
     }
-    // A tapping player taps a spotlight event about a second after it
-    // shows.
-    final spot = run.spotlight;
+    // An attentive player (tapsPerSecond > 0) pops a bubble about a
+    // second after it shows, and taps Ember Breath's weak spot once it
+    // has seen it (0.30.0: tapping the monster does nothing).
+    final spot = run.bubble;
     if (player.tapsPerSecond > 0 &&
         spot != null &&
         spot.seconds - spot.timeLeft >= 1) {
-      run.tapSpotlight();
+      run.tapBubble();
       if (run.isOver || run.inShop) continue;
     }
-    tapClock += dt;
-    while (tapClock >= tapEvery && !run.isOver && !run.inShop) {
-      tapClock -= tapEvery;
-      final special = run.special;
-      // Boss specials: the model player reacts like an average player
-      // who has learned them (0.15.0). It stops tapping while thorns are
-      // up, and taps the weak spot about a second after it shows.
-      if (special != null &&
-          special.move == BossMove.thornBloom &&
-          special.active) {
-        continue;
-      }
-      if (special != null &&
-          special.move == BossMove.emberBreath &&
-          special.progress >= 0.4) {
-        run.tapWeakSpot();
-        continue;
-      }
-      run.tap();
+    final special = run.special;
+    if (player.tapsPerSecond > 0 &&
+        special != null &&
+        special.move == BossMove.emberBreath &&
+        special.progress >= 0.4) {
+      run.tapWeakSpot();
+      if (run.isOver || run.inShop) continue;
     }
     if (!run.isOver && !run.inShop && !player.autoPlayCards) _playCards(run);
     if (!run.isOver && !run.inShop) run.tick(dt);
@@ -604,16 +589,14 @@ class SimCareer {
   }
 }
 
-/// Tap damage multiplier a fresh player (no meta) reaches in the shop over
-/// a run, for snowball checks: each entry is (stage, tap damage / base).
+/// Power multiplier a fresh player (no meta) reaches over a run, for
+/// snowball checks: each entry is (stage, Power / base).
 List<(int, double)> powerCurve(
   Run run, {
   SimPlayer player = const SimPlayer(),
 }) {
   final out = <(int, double)>[];
   var lastStage = 0;
-  final tapEvery = 1 / player.tapsPerSecond;
-  var tapClock = 0.0;
   const dt = 0.05;
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
@@ -622,27 +605,13 @@ List<(int, double)> powerCurve(
     }
     if (run.stage != lastStage) {
       lastStage = run.stage;
-      out.add((run.stage, run.tapDamage / run.balance.baseTapDamage));
+      out.add((run.stage, run.power / run.balance.baseTapDamage));
     }
-    tapClock += dt;
-    while (tapClock >= tapEvery && !run.isOver && !run.inShop) {
-      tapClock -= tapEvery;
-      final special = run.special;
-      // Boss specials: the model player reacts like an average player
-      // who has learned them (0.15.0). It stops tapping while thorns are
-      // up, and taps the weak spot about a second after it shows.
-      if (special != null &&
-          special.move == BossMove.thornBloom &&
-          special.active) {
-        continue;
-      }
-      if (special != null &&
-          special.move == BossMove.emberBreath &&
-          special.progress >= 0.4) {
-        run.tapWeakSpot();
-        continue;
-      }
-      run.tap();
+    final special = run.special;
+    if (special != null &&
+        special.move == BossMove.emberBreath &&
+        special.progress >= 0.4) {
+      run.tapWeakSpot();
     }
     if (!run.isOver && !run.inShop) run.tick(dt);
   }

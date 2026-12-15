@@ -107,9 +107,9 @@ class HeroCatalog {
   static const berserker = HeroDef(
     id: 'berserker',
     name: 'Berserker',
-    title: 'Taps and rage',
+    title: 'Bubbles and rage',
     perks: [
-      'Taps hit twice as hard.',
+      'Bubbles twice as strong.',
       '+4% damage per hit taken.',
       '+20% max HP, +20% damage taken.',
     ],
@@ -121,7 +121,7 @@ class HeroCatalog {
       tier: 0,
       maxHpBonus: 0.20,
       damageReduction: -0.20,
-      engine: EngineBonus(tapBonus: 1.0, rage: 0.04),
+      engine: EngineBonus(bubbleBonus: 1.0, rage: 0.04),
     ),
     signature: DeckCatalog.rampage,
     color: 0xFFE53935,
@@ -133,7 +133,7 @@ class HeroCatalog {
     id: 'beastcaller',
     name: 'Beastcaller',
     title: 'Fights with companions',
-    perks: ['Companions 30% stronger, 20% faster.', 'Taps 30% weaker.'],
+    perks: ['Companions 30% stronger, 20% faster.', 'Bubbles 30% weaker.'],
     innate: SkillNode(
       id: 'beastcaller_innate',
       name: 'Beastcaller',
@@ -142,7 +142,7 @@ class HeroCatalog {
       tier: 0,
       companionPower: 0.30,
       companionSpeed: 0.20,
-      engine: EngineBonus(tapBonus: -0.3),
+      engine: EngineBonus(bubbleBonus: -0.3),
     ),
     signature: DeckCatalog.wildCall,
     color: 0xFF4DB6AC,

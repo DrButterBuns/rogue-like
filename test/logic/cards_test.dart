@@ -15,7 +15,7 @@ import 'helpers.dart';
 /// Rerolls are free so [buyCard] can always dig for a card.
 const flat = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
@@ -89,7 +89,7 @@ void main() {
   test('Brutal Edge: crits deal x2.6', () {
     const alwaysCrit = Balance(
       tapShare: 1,
-      spotlightEvery: 0,
+      bubbleEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       baseMonsterHp: 10,
@@ -110,7 +110,7 @@ void main() {
   test('Giant Slayer: +45% damage, bosses only', () {
     const bossy = Balance(
       tapShare: 1,
-      spotlightEvery: 0,
+      bubbleEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       baseMonsterHp: 10,

@@ -14,7 +14,7 @@ import 'helpers.dart';
 /// every stage.
 Balance shopEveryStage({double gold = 1000000, double hpGrowth = 1}) => Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   // Plain monsters: these tests count one-tap kills.
   enemyTraits: false,
   autoAttackSeconds: 0,
@@ -52,7 +52,7 @@ void main() {
       final poor = Run(
         balance: Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 10,
@@ -114,7 +114,7 @@ void main() {
       final run = Run(
         balance: Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 10,

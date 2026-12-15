@@ -10,7 +10,7 @@ import 'package:rogue_like/logic/run.dart';
 import 'package:rogue_like/logic/skills.dart';
 
 /// Power 100, no randomness, monsters that never attack or die, no shops,
-/// no spotlights and no auto attacks unless a test turns them on.
+/// no bubbles and no auto attacks unless a test turns them on.
 const quiet = Balance(
   baseTapDamage: 100,
   baseMonsterHp: 1000000,
@@ -20,7 +20,7 @@ const quiet = Balance(
   damageSpread: 0,
   critChance: 0,
   monsterAttackSeconds: 1000,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   enrageAfterSeconds: 0,
 );
@@ -42,22 +42,20 @@ Run run({
 );
 
 void main() {
-  group('Power and taps', () {
-    test('a tap deals a small share of Power', () {
+  group('Taps and bubbles', () {
+    test('tapping the monster deals no damage by default (0.30.0)', () {
       final r = run();
       expect(r.power, 100);
-      expect(r.tapDamage, closeTo(100 * quiet.tapShare, 1e-9));
-      expect(r.tap().damage, (100 * quiet.tapShare).round());
+      expect(Balance().tapShare, 0);
+      expect(r.tapDamage, 0);
     });
 
-    test('tap bonuses raise taps but never below a tenth', () {
+    test('bubble bonuses make bubbles stronger, never below 30%', () {
+      expect(run().bubbleStrength, 1);
+      expect(run(engine: const EngineBonus(bubbleBonus: 1)).bubbleStrength, 2);
       expect(
-        run(engine: const EngineBonus(tapBonus: 1)).tapDamage,
-        closeTo(200 * quiet.tapShare, 1e-9),
-      );
-      expect(
-        run(engine: const EngineBonus(tapBonus: -5)).tapDamage,
-        closeTo(10 * quiet.tapShare, 1e-9),
+        run(engine: const EngineBonus(bubbleBonus: -5)).bubbleStrength,
+        0.3,
       );
     });
   });
@@ -72,7 +70,7 @@ void main() {
       damageSpread: 0,
       critChance: 0,
       monsterAttackSeconds: 1000,
-      spotlightEvery: 0,
+      bubbleEvery: 0,
       autoAttackSeconds: 2,
     );
 
@@ -232,7 +230,7 @@ void main() {
         critChance: 0,
         monsterAttackSeconds: 1,
         monsterDamageScale: 0,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         enrageAfterSeconds: 0,
         playerBaseHp: 100000,
@@ -247,32 +245,32 @@ void main() {
     });
   });
 
-  group('Spotlights', () {
-    test('a goblin pays gold', () {
-      final r = run()..showSpotlight(SpotlightKind.goblin);
+  group('Bubbles', () {
+    test('a treasure bubble pays dust', () {
+      final r = run()..showBubble(BubbleKind.treasure);
       final gold = r.dust;
-      final res = r.tapSpotlight()!;
+      final res = r.tapBubble()!;
       expect(res.gold, r.goblinGold);
       expect(r.dust, gold + r.goblinGold);
-      expect(r.spotlight, isNull);
-      expect(r.spotlightsTapped, 1);
+      expect(r.bubble, isNull);
+      expect(r.bubblesTapped, 1);
     });
 
-    test('an orb crits for 4x Power', () {
-      final r = run()..showSpotlight(SpotlightKind.orb);
-      final res = r.tapSpotlight()!;
-      expect(res.damage, greaterThan(400));
+    test('a burst bubble crits for 5x Power', () {
+      final r = run()..showBubble(BubbleKind.burst);
+      final res = r.tapBubble()!;
+      expect(res.damage, greaterThan(500));
     });
 
-    test('an untapped spotlight fades', () {
-      final r = run()..showSpotlight(SpotlightKind.goblin);
-      r.tick(quiet.spotlightSeconds + 0.1);
-      expect(r.spotlight, isNull);
-      expect(r.spotlightsMissed, 1);
-      expect(r.tapSpotlight(), isNull);
+    test('an untapped bubble fades', () {
+      final r = run()..showBubble(BubbleKind.treasure);
+      r.tick(quiet.bubbleSeconds + 0.1);
+      expect(r.bubble, isNull);
+      expect(r.bubblesMissed, 1);
+      expect(r.tapBubble(), isNull);
     });
 
-    test('spotlights come on their own every so often', () {
+    test('bubbles come on their own every so often', () {
       final r = Run(
         balance: const Balance(
           baseMonsterHp: 1000000,
@@ -281,16 +279,16 @@ void main() {
           bossEvery: 0,
           surpriseEvery: 0,
           autoAttackSeconds: 0,
-          spotlightEvery: 10,
+          bubbleEvery: 10,
         ),
         random: Random(2),
       );
       var seen = 0;
       for (var i = 0; i < 1200; i++) {
         r.tick(0.05);
-        if (r.spotlight != null) {
+        if (r.bubble != null) {
           seen++;
-          r.tapSpotlight();
+          r.tapBubble();
         }
       }
       expect(seen, inInclusiveRange(3, 10));

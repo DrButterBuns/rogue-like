@@ -6,8 +6,8 @@ import 'dart:math';
 /// tested on any machine with `flutter test`.
 class Balance {
   const Balance({
-    this.baseMonsterHp = 45,
-    this.hpGrowthPerStage = 1.035,
+    this.baseMonsterHp = 30,
+    this.hpGrowthPerStage = 1.042,
     this.bossEvery = 20,
     this.surpriseEvery = 20,
     this.surpriseOffset = 10,
@@ -30,7 +30,7 @@ class Balance {
     this.worldPayStep = 0.75,
     this.bossGoldMultiplier = 3,
     this.autoAttackSeconds = 2,
-    this.autoAttackDamage = 2,
+    this.autoAttackDamage = 2.4,
     this.maxAutoAttackSpeed = 3.0,
     this.playerBaseHp = 100,
     this.baseMonsterDamage = 6,
@@ -50,23 +50,25 @@ class Balance {
     this.enrageGrowthPerSecond = 0.04,
     this.enemyTraits = true,
     this.stageGrowthScale = 1,
-    this.tapShare = 0.12,
-    this.spotlightEvery = 40,
-    this.spotlightSeconds = 4,
+    this.tapShare = 0,
+    this.bubbleEvery = 16,
+    this.bubbleSeconds = 5,
   });
 
   // ---- Build engines (0.25.0, lib/logic/engines.dart) ----
 
-  /// A tap hits for this share of Power (before tap bonuses). Builds do
-  /// the real fighting; taps are a topping.
+  /// [Run.tap] hits for this share of Power. Since 0.30.0 tapping the
+  /// monster does nothing in the game (0 here); rule tests still pass
+  /// tapShare: 1 to use [Run.tap] as a plain hit of Power.
   final double tapShare;
 
-  /// Average seconds between spotlight events (a treasure goblin or a
-  /// power orb to tap). 0 turns them off (rule tests).
-  final double spotlightEvery;
+  /// Average seconds between bubbles (0.30.0, were goblins and orbs): pop
+  /// one for a hit, Shards, haste, a heal or power. 0 turns them off
+  /// (rule tests).
+  final double bubbleEvery;
 
-  /// Seconds a spotlight event stays before it runs away.
-  final double spotlightSeconds;
+  /// Seconds a bubble stays before it floats away.
+  final double bubbleSeconds;
 
   /// How much one stage counts toward monster HP and damage growth (1 =
   /// every stage grows by the full [hpGrowthPerStage] and
@@ -306,8 +308,8 @@ class Balance {
     double? stageGrowthScale,
     bool? enemyTraits,
     double? tapShare,
-    double? spotlightEvery,
-    double? spotlightSeconds,
+    double? bubbleEvery,
+    double? bubbleSeconds,
   }) => Balance(
     baseMonsterHp: baseMonsterHp ?? this.baseMonsterHp,
     hpGrowthPerStage: hpGrowthPerStage ?? this.hpGrowthPerStage,
@@ -357,8 +359,8 @@ class Balance {
     enemyTraits: enemyTraits ?? this.enemyTraits,
     stageGrowthScale: stageGrowthScale ?? this.stageGrowthScale,
     tapShare: tapShare ?? this.tapShare,
-    spotlightEvery: spotlightEvery ?? this.spotlightEvery,
-    spotlightSeconds: spotlightSeconds ?? this.spotlightSeconds,
+    bubbleEvery: bubbleEvery ?? this.bubbleEvery,
+    bubbleSeconds: bubbleSeconds ?? this.bubbleSeconds,
   );
 
   /// Monster damage multiplier after [seconds] spent fighting one monster.

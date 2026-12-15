@@ -17,7 +17,7 @@ import 'helpers.dart';
 /// rerolls are free.
 const flat = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 10,
@@ -47,7 +47,7 @@ Run runWith(
 /// Kills go in one tap; stage 5 is the first rest stop.
 const fast = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   baseMonsterHp: 10,
   hpGrowthPerStage: 1,
@@ -152,7 +152,7 @@ void main() {
     test('Bounty Hunter: bosses pay double gold', () {
       const withBosses = Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
@@ -172,7 +172,7 @@ void main() {
     test('Golden Touch: crits pay 2 gold', () {
       const alwaysCrit = Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
@@ -192,7 +192,7 @@ void main() {
 
     test('Heavy Swing: auto attacks hit 36% harder', () {
       final run = runWith(const [CardCatalog.heavySwing]);
-      expect(run.autoAttackPower, closeTo(2 * 1.36, 1e-9));
+      expect(run.autoAttackPower, closeTo(2.4 * 1.36, 1e-9));
     });
 
     test('Beast Whistle: companion acts 40% more often', () {
@@ -243,7 +243,7 @@ void main() {
         random: Random(1),
       );
       expect(run.autoAttackSpeed, closeTo(0.10, 1e-9));
-      expect(run.autoAttackPower, closeTo(2 * 1.25, 1e-9));
+      expect(run.autoAttackPower, closeTo(2.4 * 1.25, 1e-9));
       expect(run.autoAttackHits, 2);
     });
 

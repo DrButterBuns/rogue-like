@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/balance.dart';
+import 'package:rogue_like/logic/deck.dart';
 import 'package:rogue_like/logic/enemies.dart';
 import 'package:rogue_like/logic/run.dart';
 
@@ -9,7 +10,7 @@ import 'package:rogue_like/logic/run.dart';
 /// 100 HP monsters hitting for 10 every 3 s, no shops or rest stops.
 const plain = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 100,
@@ -82,11 +83,7 @@ void main() {
 
     test('enemyTraits off: the plain monster everywhere', () {
       final run = Run(
-        balance: const Balance(
-          tapShare: 1,
-          spotlightEvery: 0,
-          enemyTraits: false,
-        ),
+        balance: const Balance(tapShare: 1, bubbleEvery: 0, enemyTraits: false),
         firstStage: 20,
       );
       expect(run.enemy, EnemyCatalog.pebbleGrub);
@@ -183,18 +180,28 @@ void main() {
       expect(run.hp, hpBefore);
     });
 
-    test('Thorn Bloom: taps during the warning are safe, then they hurt', () {
-      final run = runWith(EnemyCatalog.brambleKnight);
+    test('Thorn Bloom: cards during the warning are safe, then they hurt', () {
+      final run = Run(
+        balance: plain,
+        onlyEnemy: EnemyCatalog.brambleKnight,
+        deck: [DeckCatalog.focus, DeckCatalog.battleCry],
+        random: Random(1),
+      );
       run.tick(EnemyTuning.firstSpecialSeconds + 0.01);
       expect(run.special!.warning, isTrue);
-      run.tap();
+      run.readyCard();
+      run.playCard(1);
       expect(run.hp, run.playerMaxHp);
       run.tick(EnemyTuning.thornWarnSeconds);
       expect(run.special!.active, isTrue);
+      // Taps on the monster are safe now (0.30.0).
       run.tap();
+      expect(run.hp, run.playerMaxHp);
+      run.readyCard();
+      run.playCard(1);
       final thorn = (run.monsterDamage * EnemyTuning.thornShare).round();
       expect(run.hp, run.playerMaxHp - thorn);
-      // Not tapping: nothing happens until the thorns fade.
+      // Holding cards: nothing happens until the thorns fade.
       run.tick(EnemyTuning.thornSeconds);
       expect(run.special, isNull);
       expect(run.hp, run.playerMaxHp - thorn);

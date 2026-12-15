@@ -18,7 +18,7 @@ import 'package:rogue_like/logic/skills.dart';
 /// Monsters hit for exactly 10 every 1 second; the hero has 100 HP.
 const combat = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -38,7 +38,7 @@ Run shopRun(List<CardDef> cards, {MetaBonuses meta = MetaBonuses.none}) {
   final run = Run(
     balance: const Balance(
       tapShare: 1,
-      spotlightEvery: 0,
+      bubbleEvery: 0,
       autoAttackSeconds: 0,
       surpriseEvery: 0,
       baseMonsterHp: 10,
@@ -156,7 +156,7 @@ void main() {
     test('bosses hit harder than the stage before', () {
       const b = Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
@@ -180,7 +180,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 3,
           surpriseOffset: 0,

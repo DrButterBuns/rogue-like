@@ -24,7 +24,7 @@ enum SkillBranch {
   marksman('Marksman', 'Crits', 'ranger'),
   trapper('Trapper', 'Control', 'ranger'),
   windrunner('Windrunner', 'Blades: auto attacks', 'ranger'),
-  fury('Fury', 'Taps and rage', 'berserker'),
+  fury('Fury', 'Bubbles and rage', 'berserker'),
   bloodthirst('Bloodthirst', 'Healing', 'berserker'),
   juggernaut('Juggernaut', 'Toughness and cards', 'berserker'),
   pack('Pack', 'Pack: companion power', 'beastcaller'),
@@ -729,11 +729,11 @@ class SkillCatalog {
   static const heavyHands = SkillNode(
     id: 'heavy_hands',
     name: 'Heavy Hands',
-    description: '+12% damage. Taps hit 25% harder.',
+    description: '+12% damage. Bubbles 25% stronger.',
     branch: SkillBranch.fury,
     tier: 1,
     damageBonus: 0.12,
-    engine: EngineBonus(tapBonus: 0.25),
+    engine: EngineBonus(bubbleBonus: 0.25),
   );
   static const bloodied = SkillNode(
     id: 'bloodied',
@@ -754,11 +754,11 @@ class SkillCatalog {
   static const carnage = SkillNode(
     id: 'carnage',
     name: 'Carnage',
-    description: 'Extra damage from a kill carries over. Taps +25%.',
+    description: 'Extra damage from a kill carries over. Bubbles +25%.',
     branch: SkillBranch.fury,
     tier: 4,
     overkill: true,
-    engine: EngineBonus(tapBonus: 0.25),
+    engine: EngineBonus(bubbleBonus: 0.25),
   );
   static const seeingRed = SkillNode(
     id: 'seeing_red',

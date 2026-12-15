@@ -173,16 +173,17 @@ void main() {
   });
 
   test('a run does not snowball: monsters outgrow the shop', () {
-    // A fresh player's tap damage from cards grows far slower than monster
-    // HP, so every run ends, and gold per kill is flat.
+    // A fresh player's Power grows far slower than monster HP, so every
+    // run ends, and gold per kill is flat. (0.30.0: Power, was tap damage,
+    // which was 12% of Power.)
     const b = Balance.standard;
     for (var seed = 0; seed < 5; seed++) {
       final curve = powerCurve(Run(random: Random(seed)));
       for (final (stage, power) in curve) {
-        if (stage < 15) continue;
+        if (stage < 30) continue;
         final hpGrowth =
             b.monsterHpForStage(stage) / b.monsterHpForStage(1).toDouble();
-        expect(power, lessThan(hpGrowth / 3), reason: 'stage $stage');
+        expect(power, lessThan(hpGrowth / 2), reason: 'stage $stage');
       }
     }
     // Shard dust per kill grows slowly inside a World.
@@ -194,12 +195,12 @@ void main() {
     expect(b.enrageFor(10), 1);
     expect(b.enrageFor(b.enrageAfterSeconds), 1);
     expect(b.enrageFor(b.enrageAfterSeconds + 10), closeTo(1.4, 1e-9));
-    const off = Balance(tapShare: 1, spotlightEvery: 0, enrageAfterSeconds: 0);
+    const off = Balance(tapShare: 1, bubbleEvery: 0, enrageAfterSeconds: 0);
     expect(off.enrageFor(500), 1);
     final run = Run(
       balance: const Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         playerBaseHp: 100000,
       ),

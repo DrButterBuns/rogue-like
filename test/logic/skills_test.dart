@@ -12,7 +12,7 @@ import 'package:rogue_like/logic/skills.dart';
 /// No spread or crits; monsters hit for 10 every second; no bosses.
 const plain = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -133,7 +133,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 100,
@@ -159,7 +159,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseMonsterHp: 25,

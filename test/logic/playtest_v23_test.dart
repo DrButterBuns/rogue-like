@@ -11,7 +11,7 @@ import 'package:rogue_like/logic/run.dart';
 /// Tap damage 10, no crits, plain monsters with lots of HP, no shops.
 const plain = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   enemyTraits: false,
   autoAttackSeconds: 0,
   surpriseEvery: 0,

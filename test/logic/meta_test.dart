@@ -9,7 +9,7 @@ import 'package:rogue_like/logic/run.dart';
 
 const fixed = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -334,7 +334,7 @@ void main() {
     test('counts bosses killed', () {
       const bossy = Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 10,
