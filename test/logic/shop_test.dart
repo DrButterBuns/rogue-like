@@ -10,7 +10,7 @@ import 'package:rogue_like/logic/shop.dart';
 /// 20 dust. Bosses every 2nd stage (same HP), Worlds 4 stages long.
 const simple = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   // Plain monsters: these tests count one-tap kills.
   enemyTraits: false,
   autoAttackSeconds: 0,
@@ -49,7 +49,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           surpriseEvery: 0,
           baseTapDamage: 1,
@@ -156,7 +156,7 @@ void main() {
     test('Elite: the World boss has more HP', () {
       const b = Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseTapDamage: 1,

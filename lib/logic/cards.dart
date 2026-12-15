@@ -137,7 +137,7 @@ class CardDef {
   /// +0.25 means +25% gold from kills.
   final double goldBonus;
 
-  /// Every Nth tap hits twice (0 = off).
+  /// Every Nth auto attack hits twice (0 = off; taps before 0.30.0).
   final int echoEvery;
 
   /// +0.15 means the hero takes 15% more damage (a curse).
@@ -163,7 +163,7 @@ class CardDef {
   /// hit (blocked hits don't count). Up to [CardStats.maxMomentumStacks].
   final double momentumPerKill;
 
-  /// The second hit of an Echo tap is always a crit.
+  /// The second hit of an echo is always a crit.
   final bool echoAlwaysCrits;
 
   /// +0.03 means +3% damage for every 10 gold carried (up to 150 gold).
@@ -221,7 +221,8 @@ class CardDef {
   /// Gold for every critical hit.
   final int critGold;
 
-  /// Every Nth tap deals [burstMultiplier] times its damage (0 = off).
+  /// Every Nth auto attack deals [burstMultiplier] times its damage
+  /// (0 = off; taps before 0.30.0).
   final int burstEvery;
   final double burstMultiplier;
 
@@ -555,9 +556,9 @@ class CardCatalog {
   static const warHorn = CardDef(
     id: 'war_horn',
     name: 'War Horn',
-    description: 'Taps hit 40% harder.',
+    description: 'Bubbles 40% stronger.',
     type: CardType.trinket,
-    engine: EngineBonus(tapBonus: 0.4),
+    engine: EngineBonus(bubbleBonus: 0.4),
     boostType: DeckType.buff,
     boost: 0.3,
   );

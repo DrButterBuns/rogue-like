@@ -97,7 +97,7 @@ class CardHand extends PositionComponent with TapCallbacks {
         w,
         cardHeight,
       );
-      _renderCard(canvas, rect, card, run, ready, 1 - slide);
+      _renderCard(canvas, rect, card, run, ready, 1 - slide, i);
     }
   }
 
@@ -110,6 +110,13 @@ class CardHand extends PositionComponent with TapCallbacks {
       for (final s in run.summons) '${s.def.name} ${s.seconds.ceil()}s',
       if (run.burns.isNotEmpty) 'Burning',
       if (run.bounty > 0) 'Bounty',
+      if (run.hasteSeconds > 0) 'Haste ${run.hasteSeconds.ceil()}s',
+      if (run.bubblePowerSeconds > 0) 'Power ${run.bubblePowerSeconds.ceil()}s',
+      if (run.prime > 0)
+        'Next ${run.primeType?.label ?? 'card'} +${(run.prime * 100).round()}%',
+      if (run.markBonus > 0) 'Marked',
+      if (run.doomed) 'Death Mark',
+      for (final t in run.traps) t.card.name,
     ];
     if (parts.isNotEmpty) {
       _statusText.render(
@@ -159,6 +166,7 @@ class CardHand extends PositionComponent with TapCallbacks {
     Run run,
     bool ready,
     double opacity,
+    int slot,
   ) {
     final color = Color(card.type.color);
     final r = RRect.fromRectAndRadius(rect, const Radius.circular(12));
@@ -244,6 +252,8 @@ class CardHand extends PositionComponent with TapCallbacks {
       ),
     );
 
+    _renderFamily(canvas, rect, card, run, slot);
+
     // The card timer is still running: dim the part not filled yet.
     if (!ready) {
       final have = run.cardReadyProgress;
@@ -265,6 +275,84 @@ class CardHand extends PositionComponent with TapCallbacks {
         r.inflate(3),
         Paint()..color = const Color(0xFF2140B4).withValues(alpha: 1 - opacity),
       );
+    }
+  }
+
+  /// Card families (0.30.0): a small badge on the top edge, lit gold when
+  /// the card is at its best right now, and a fill line on Charge cards.
+  void _renderFamily(
+    Canvas canvas,
+    Rect rect,
+    PlayCard card,
+    Run run,
+    int slot,
+  ) {
+    if (card.tag == CardTag.none) return;
+    final charge = run.chargeOf(slot);
+    final last = run.lastPlayed;
+    final lit = switch (card.tag) {
+      CardTag.combo =>
+        (card.comboAfter != null && last?.type == card.comboAfter) ||
+            (card.damagePerType > 0 && run.typesThisMonster.length >= 2) ||
+            (card.prime > 0 && run.quickReady),
+      CardTag.charge => charge >= card.chargeMax - 0.01,
+      CardTag.hand || CardTag.mark => card.quick && run.quickReady,
+      CardTag.trap || CardTag.none => false,
+    };
+    final label = _layout(
+      'g${card.tag.name}',
+      card.tag.label,
+      rect.width,
+      const TextStyle(
+        fontSize: 8.5,
+        fontFamily: Fonts.body,
+        fontWeight: FontWeight.w800,
+        color: Palette.ink,
+        height: 1.0,
+      ),
+      maxLines: 1,
+    );
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(rect.center.dx, rect.top + 1),
+        width: label.width + 12,
+        height: 13,
+      ),
+      const Radius.circular(7),
+    );
+    canvas.drawRRect(pill.inflate(1.5), Paint()..color = Palette.ink);
+    canvas.drawRRect(
+      pill,
+      Paint()..color = lit ? const Color(0xFFFFD54F) : const Color(0xFFFFFFFF),
+    );
+    label.paint(
+      canvas,
+      Offset(
+        pill.center.dx - label.width / 2,
+        pill.center.dy - label.height / 2,
+      ),
+    );
+    if (card.chargeRate > 0) {
+      final frac = ((charge - 1) / (card.chargeMax - 1)).clamp(0.0, 1.0);
+      final bar = Rect.fromLTWH(
+        rect.left + 8,
+        rect.top + 26,
+        rect.width - 16,
+        3,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bar.inflate(1), const Radius.circular(3)),
+        Paint()..color = Palette.ink,
+      );
+      if (frac > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(bar.left, bar.top, bar.width * frac, bar.height),
+            const Radius.circular(2),
+          ),
+          Paint()..color = const Color(0xFFFFD54F),
+        );
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 /// Build engines (0.25.0, the build-driven combat overhaul).
 ///
-/// The hero's build does the fighting; tapping is a bonus. Four engines
+/// The hero's build does the fighting and the player plays cards. Four engines
 /// deal damage with no finger on the screen, each scaling on its own
 /// stats on top of the hero's Power:
 ///
@@ -12,7 +12,8 @@
 ///   cards trade fight power for a bigger Shard payout.
 /// - Deck: cards. A faster card timer and echoes.
 ///
-/// Taps deal a small direct hit (Rally was removed in 0.28.0).
+/// Tapping the monster does nothing since 0.30.0: bubbles pop up now and
+/// then instead ([BubbleRules]).
 ///
 /// Plain Dart. Skill nodes, heroes and upgrades carry an [EngineBonus];
 /// [Run] reads the total.
@@ -34,7 +35,7 @@ enum Engine {
 /// upgrade). Everything adds up.
 class EngineBonus {
   const EngineBonus({
-    this.tapBonus = 0,
+    this.bubbleBonus = 0,
     this.momentum = 0,
     this.companionSlots = 0,
     this.companionLevels = 0,
@@ -46,8 +47,9 @@ class EngineBonus {
 
   static const none = EngineBonus();
 
-  /// +0.25 means taps hit 25% harder (taps only).
-  final double tapBonus;
+  /// +0.25 means bubbles are 25% stronger (0.30.0, was tap damage): a
+  /// bigger Burst, Treasure and Heal, and longer Haste and Power.
+  final double bubbleBonus;
 
   /// Blades: each auto attack on the same monster makes the next ones this
   /// much faster (0.03 = 3%), up to [EngineRules.momentumStacks] times.
@@ -75,7 +77,7 @@ class EngineBonus {
   final double rage;
 
   EngineBonus operator +(EngineBonus o) => EngineBonus(
-    tapBonus: tapBonus + o.tapBonus,
+    bubbleBonus: bubbleBonus + o.bubbleBonus,
     momentum: momentum + o.momentum,
     companionSlots: companionSlots + o.companionSlots,
     companionLevels: companionLevels + o.companionLevels,
@@ -87,7 +89,7 @@ class EngineBonus {
 
   /// Short lines saying what this adds (skill and upgrade tiles).
   List<String> get lines => [
-    if (tapBonus != 0) 'Taps ${_signed(tapBonus)}',
+    if (bubbleBonus != 0) 'Bubbles ${_signed(bubbleBonus)}',
     if (momentum != 0) 'Momentum +${_pct(momentum)} per hit',
     if (companionSlots != 0) '+$companionSlots companion slot',
     if (companionLevels != 0) 'Companions +$companionLevels levels',
@@ -134,4 +136,29 @@ class EngineRules {
   /// Damage multiplier of a coin throw with [gold] dust banked.
   static double barrageGoldMultiplier(int gold) =>
       1 + gold.clamp(0, barrageGoldCap) / barrageGoldStep;
+}
+
+/// Bubbles (0.30.0): something to pop every [Balance.bubbleEvery] seconds
+/// or so. Values are at bubble strength 1 ([Run.bubbleStrength]).
+class BubbleRules {
+  /// Burst: a sure crit of this many times Power.
+  static const burstPower = 5.0;
+
+  /// Treasure: Shard dust worth this many kills on the current stage.
+  static const treasureKills = 1.0;
+
+  /// Haste: every timer of the hero runs this many times as fast...
+  static const hasteSpeed = 2.0;
+
+  /// ...for this long.
+  static const hasteSeconds = 5.0;
+
+  /// Power: all damage is multiplied by this...
+  static const powerMult = 1.5;
+
+  /// ...for this long.
+  static const powerSeconds = 6.0;
+
+  /// Heal: this share of max HP.
+  static const healShare = 0.15;
 }

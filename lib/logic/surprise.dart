@@ -68,7 +68,7 @@ class SurpriseTuning {
   /// Healing Spring: max HP for the rest of the run (and a full heal).
   static const springMaxHp = 0.10;
 
-  /// War Drum: tap damage for the rest of the run.
+  /// War Drum: damage (Power) for the rest of the run.
   static const warDrumDamage = 0.15;
 
   /// Haste Shrine: auto attack speed for the rest of the run.

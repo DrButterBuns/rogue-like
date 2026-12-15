@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'smoke_helpers.dart';
 
 void main() {
-  testWidgets('start a run, tap the monster, get defeated', (tester) async {
+  testWidgets('start a run, tapping the monster does nothing, get defeated', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const RogueLikeApp());
     await tester.pump();
@@ -28,12 +30,13 @@ void main() {
     game.autoPick();
     await tester.pump();
 
-    // Tap the middle of the screen, where the monster stands.
+    // Tap the middle of the screen, where the monster stands: no damage
+    // since 0.30.0 (bubbles and cards are what the player taps).
     final hpBefore = game.run!.monsterHp;
     await tester.tapAt(tester.getCenter(find.byType(RogueLikeApp)));
     await tester.pump(const Duration(milliseconds: 16));
-    expect(game.run!.monsterHp, lessThan(hpBefore));
-    expect(game.children.whereType<DamageNumber>(), isNotEmpty);
+    expect(game.run!.monsterHp, hpBefore);
+    expect(game.children.whereType<DamageNumber>(), isEmpty);
 
     // Stand still until the monster wins (100 HP, 6 damage every 3s). The
     // hero's auto attack clears a few stages on its own first.

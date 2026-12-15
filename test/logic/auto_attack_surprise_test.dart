@@ -20,8 +20,9 @@ import 'helpers.dart';
 /// HP and never attack.
 const idle = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 3,
+  autoAttackDamage: 2,
   baseMonsterHp: 1000,
   hpGrowthPerStage: 1,
   bossEvery: 0,
@@ -52,7 +53,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           baseMonsterHp: 20,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -103,7 +104,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
           bossEvery: 0,
@@ -126,7 +127,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 3,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1,
@@ -172,7 +173,7 @@ void main() {
       final run = Run(
         balance: const Balance(
           tapShare: 1,
-          spotlightEvery: 0,
+          bubbleEvery: 0,
           autoAttackSeconds: 0,
           baseMonsterHp: 10,
           hpGrowthPerStage: 1000,
@@ -200,7 +201,7 @@ void main() {
   group('rest stops', () {
     const plain = Balance(
       tapShare: 1,
-      spotlightEvery: 0,
+      bubbleEvery: 0,
       autoAttackSeconds: 0,
       baseMonsterHp: 10,
       hpGrowthPerStage: 1,

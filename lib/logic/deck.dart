@@ -66,7 +66,7 @@ class BuffDef {
     this.damageMult = 1,
     this.autoSpeedMult = 1,
     this.invulnerable = false,
-    this.healPerTap = 0,
+    this.healPerHit = 0,
     this.healPerSecond = 0,
   });
 
@@ -85,8 +85,9 @@ class BuffDef {
   /// Monster hits and boss specials do nothing.
   final bool invulnerable;
 
-  /// Share of max HP healed by every tap.
-  final double healPerTap;
+  /// Share of max HP healed by every auto attack (every tap before
+  /// 0.30.0).
+  final double healPerHit;
 
   /// Share of max HP healed every second.
   final double healPerSecond;
@@ -115,6 +116,55 @@ class SummonDef {
 
   /// Share of max HP one action heals.
   final double heal;
+}
+
+/// A card's mechanic family (0.30.0). Shown as a small badge on the card;
+/// [CardTag.none] cards are plain.
+enum CardTag {
+  none('', ''),
+  combo('Combo', 'Stronger after the right card.'),
+  charge('Charge', 'Grows while it waits in your hand.'),
+  mark('Mark', 'Sets up the monster for later hits.'),
+  trap('Trap', 'Goes off when the monster attacks.'),
+  hand('Hand', 'Changes the cards in your hand.');
+
+  const CardTag(this.label, this.rule);
+  final String label;
+
+  /// One line on what the family does (card details).
+  final String rule;
+}
+
+/// What a Trap card does when the monster next attacks (or, with
+/// [onSpecial], starts a boss special).
+class TrapDef {
+  const TrapDef({
+    this.damage = 0,
+    this.blocks = false,
+    this.freezeSeconds = 0,
+    this.companionActions = 0,
+    this.autoShots = 0,
+    this.onSpecial = false,
+  });
+
+  /// Damage, times Power.
+  final double damage;
+
+  /// The attack does nothing.
+  final bool blocks;
+
+  /// The monster does nothing for this long.
+  final double freezeSeconds;
+
+  /// The companion acts this many times (a spirit bites 1.5x each with no
+  /// companion).
+  final int companionActions;
+
+  /// Auto attacks fired at once.
+  final int autoShots;
+
+  /// Also goes off when a boss special starts, and stops it.
+  final bool onSpecial;
 }
 
 class PlayCard {
@@ -149,6 +199,21 @@ class PlayCard {
     this.bounty = 0,
     this.shards = 0,
     this.heroId,
+    this.tag = CardTag.none,
+    this.quick = false,
+    this.comboAfter,
+    this.comboDamage = 0,
+    this.damagePerType = 0,
+    this.prime = 0,
+    this.primeType,
+    this.chargeRate = 0,
+    this.chargeMaxSeconds = 0,
+    this.markAll = 0,
+    this.doom = 0,
+    this.trap,
+    this.redraw = false,
+    this.echoLast = 0,
+    this.tutor,
   });
 
   final String id;
@@ -230,6 +295,57 @@ class PlayCard {
 
   bool get isHeroCard => heroId != null;
 
+  // ---- Card families (0.30.0) ----
+
+  final CardTag tag;
+
+  /// Doesn't start the card timer (one Quick card per timer, see
+  /// [DeckRules]).
+  final bool quick;
+
+  /// Combo: if the card played before this one was of this type, each hit
+  /// deals [comboDamage] instead of [damage].
+  final DeckType? comboAfter;
+  final double comboDamage;
+
+  /// Combo: damage of each hit is this times the number of card types
+  /// played on this monster (this card's type included).
+  final double damagePerType;
+
+  /// The next card played (of [primeType], or any) is this much stronger
+  /// (0.6 = +60%).
+  final double prime;
+  final DeckType? primeType;
+
+  /// Charge: +this much power per second the card has waited in hand, up
+  /// to [chargeMaxSeconds].
+  final double chargeRate;
+  final double chargeMaxSeconds;
+
+  /// Mark: the monster takes this much more damage from everything until
+  /// it dies (0.25 = +25%).
+  final double markAll;
+
+  /// Mark: when this monster dies, the next one starts this share of its
+  /// HP down (half on bosses).
+  final double doom;
+
+  /// Trap: waits for the monster's next attack.
+  final TrapDef? trap;
+
+  /// Hand: the other cards in hand go to the bottom and new ones come.
+  final bool redraw;
+
+  /// Hand: plays the card played before this one again, at this power.
+  final double echoLast;
+
+  /// Hand: the card that replaces this one is the rarest of this type in
+  /// the draw pile (the top card if there is none).
+  final DeckType? tutor;
+
+  /// Most power a Charge card can reach (1 + rate x max seconds).
+  double get chargeMax => 1 + chargeRate * chargeMaxSeconds;
+
   @override
   String toString() => 'PlayCard($id)';
 }
@@ -248,6 +364,12 @@ class DeckRules {
 
   /// [PlayCard.executeMult] works under this share of the monster's HP.
   static const executeBelow = 0.3;
+
+  /// Most Trap cards waiting at once (the oldest goes off the table).
+  static const maxTraps = 3;
+
+  /// Doom (Mark) counts this much on bosses.
+  static const doomOnBoss = 0.5;
 
   /// Chance a boss kill drops a card you don't own yet.
   static const bossCardChance = 0.25;
@@ -681,10 +803,10 @@ class DeckCatalog {
     name: 'Storm Edge',
     type: DeckType.buff,
     rarity: DeckRarity.uncommon,
-    text: '4s: every 3rd tap hits twice, 2nd crits.',
+    text: '6s: auto attacks hit twice, 2nd crits.',
     buff: BuffDef(
-      seconds: 4,
-      bonus: CardDef(id: 'storm_edge', echoEvery: 3, echoAlwaysCrits: true),
+      seconds: 6,
+      bonus: CardDef(id: 'storm_edge', echoEvery: 1, echoAlwaysCrits: true),
     ),
   );
   static const bloodthirst = PlayCard(
@@ -711,10 +833,10 @@ class DeckCatalog {
     name: 'Static Charge',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    text: '4s: every 5th tap deals 6x.',
+    text: '6s: every 2nd auto attack deals 3x.',
     buff: BuffDef(
-      seconds: 4,
-      bonus: CardDef(id: 'static_charge', burstEvery: 5, burstMultiplier: 6),
+      seconds: 6,
+      bonus: CardDef(id: 'static_charge', burstEvery: 2, burstMultiplier: 3),
     ),
   );
   static const killingSpree = PlayCard(
@@ -975,8 +1097,8 @@ class DeckCatalog {
     name: 'Rampage',
     type: DeckType.buff,
     rarity: DeckRarity.hero,
-    text: '3s: damage x2, and every tap heals 1% HP.',
-    buff: BuffDef(seconds: 3, damageMult: 2, healPerTap: 0.01),
+    text: '3s: damage x2, and auto attacks heal 1% HP.',
+    buff: BuffDef(seconds: 3, damageMult: 2, healPerHit: 0.01),
     heroId: 'berserker',
   );
   static const wildCall = PlayCard(
@@ -988,6 +1110,160 @@ class DeckCatalog {
     companionActions: 2,
     spiritBite: 3,
     heroId: 'beastcaller',
+  );
+
+  // ---- Card families (0.30.0) ----
+
+  static const followThrough = PlayCard(
+    id: 'follow_through',
+    name: 'Follow-Through',
+    type: DeckType.attack,
+    rarity: DeckRarity.common,
+    tag: CardTag.combo,
+    text: '1.5x damage. 4.5x right after an Attack.',
+    damage: 1.5,
+    comboAfter: DeckType.attack,
+    comboDamage: 4.5,
+  );
+  static const kindling = PlayCard(
+    id: 'kindling',
+    name: 'Kindling',
+    type: DeckType.spell,
+    rarity: DeckRarity.uncommon,
+    tag: CardTag.combo,
+    quick: true,
+    text: 'Quick. Your next Spell is twice as strong.',
+    prime: 1,
+    primeType: DeckType.spell,
+  );
+  static const grandFinale = PlayCard(
+    id: 'grand_finale',
+    name: 'Grand Finale',
+    type: DeckType.attack,
+    rarity: DeckRarity.rare,
+    tag: CardTag.combo,
+    text: '1.2x damage for each card type played on this monster.',
+    damagePerType: 1.2,
+  );
+  static const deepBreath = PlayCard(
+    id: 'deep_breath',
+    name: 'Deep Breath',
+    type: DeckType.guard,
+    rarity: DeckRarity.common,
+    tag: CardTag.charge,
+    text: 'Heal 3% HP. +25% a second held, up to x4.',
+    heal: 0.03,
+    chargeRate: 0.25,
+    chargeMaxSeconds: 12,
+  );
+  static const slowBurn = PlayCard(
+    id: 'slow_burn',
+    name: 'Slow Burn',
+    type: DeckType.spell,
+    rarity: DeckRarity.uncommon,
+    tag: CardTag.charge,
+    text: 'Burn 0.3x a second for 5s. +30% a second held, up to x4.',
+    burn: 0.3,
+    burnSeconds: 5,
+    chargeRate: 0.3,
+    chargeMaxSeconds: 10,
+  );
+  static const windUp = PlayCard(
+    id: 'wind_up',
+    name: 'Wind-Up',
+    type: DeckType.attack,
+    rarity: DeckRarity.rare,
+    tag: CardTag.charge,
+    text: '2x damage. +40% a second held, up to x5.',
+    damage: 2,
+    chargeRate: 0.4,
+    chargeMaxSeconds: 10,
+  );
+  static const expose = PlayCard(
+    id: 'expose',
+    name: 'Expose',
+    type: DeckType.spell,
+    rarity: DeckRarity.common,
+    tag: CardTag.mark,
+    quick: true,
+    text: 'Quick. Your next card is 60% stronger.',
+    prime: 0.6,
+  );
+  static const huntersMark = PlayCard(
+    id: 'hunters_mark',
+    name: "Hunter's Mark",
+    type: DeckType.attack,
+    rarity: DeckRarity.uncommon,
+    tag: CardTag.mark,
+    text: '1.2x damage. It takes 25% more from everything.',
+    damage: 1.2,
+    markAll: 0.25,
+  );
+  static const deathMark = PlayCard(
+    id: 'death_mark',
+    name: 'Death Mark',
+    type: DeckType.spell,
+    rarity: DeckRarity.rare,
+    tag: CardTag.mark,
+    text: '1x damage. When it dies, the next monster loses 30% HP.',
+    damage: 1,
+    doom: 0.3,
+  );
+  static const bearTrap = PlayCard(
+    id: 'bear_trap',
+    name: 'Bear Trap',
+    type: DeckType.guard,
+    rarity: DeckRarity.common,
+    tag: CardTag.trap,
+    text: 'Its next attack is blocked, hits it for 3x and freezes it 1.5s.',
+    trap: TrapDef(damage: 3, blocks: true, freezeSeconds: 1.5),
+  );
+  static const runeMine = PlayCard(
+    id: 'rune_mine',
+    name: 'Rune Mine',
+    type: DeckType.spell,
+    rarity: DeckRarity.uncommon,
+    tag: CardTag.trap,
+    text: 'Its next attack or boss special sets off 5x damage.',
+    trap: TrapDef(damage: 5, onSpecial: true),
+  );
+  static const ambush = PlayCard(
+    id: 'ambush',
+    name: 'Ambush',
+    type: DeckType.summon,
+    rarity: DeckRarity.rare,
+    tag: CardTag.trap,
+    text: 'Its next attack is blocked: companions act twice, 2 auto attacks.',
+    trap: TrapDef(blocks: true, companionActions: 2, autoShots: 2),
+  );
+  static const shuffleUp = PlayCard(
+    id: 'shuffle_up',
+    name: 'Shuffle Up',
+    type: DeckType.buff,
+    rarity: DeckRarity.common,
+    tag: CardTag.hand,
+    quick: true,
+    text: 'Quick. Swap the rest of your hand for new cards.',
+    redraw: true,
+  );
+  static const callToArms = PlayCard(
+    id: 'call_to_arms',
+    name: 'Call to Arms',
+    type: DeckType.buff,
+    rarity: DeckRarity.uncommon,
+    tag: CardTag.hand,
+    quick: true,
+    text: 'Quick. Draw your best Attack in its place.',
+    tutor: DeckType.attack,
+  );
+  static const encore = PlayCard(
+    id: 'encore',
+    name: 'Encore',
+    type: DeckType.buff,
+    rarity: DeckRarity.rare,
+    tag: CardTag.hand,
+    text: 'Play your last card again at 80%.',
+    echoLast: 0.8,
   );
 
   static const heroCards = [shieldBash, volley, rampage, wildCall];
@@ -1057,6 +1333,21 @@ class DeckCatalog {
     philosophersStone,
     shardHarvest,
     soulLantern,
+    followThrough,
+    kindling,
+    grandFinale,
+    deepBreath,
+    slowBurn,
+    windUp,
+    expose,
+    huntersMark,
+    deathMark,
+    bearTrap,
+    runeMine,
+    ambush,
+    shuffleUp,
+    callToArms,
+    encore,
   ];
 
   static const all = <PlayCard>[...collectible, ...heroCards];
@@ -1081,6 +1372,17 @@ class DeckCatalog {
     coinToss,
     frostBite,
     focus,
+    ...familyStarters,
+  ];
+
+  /// One common of each card family (0.30.0). New saves own them, and
+  /// older saves are given them once.
+  static const familyStarters = <PlayCard>[
+    followThrough,
+    deepBreath,
+    expose,
+    bearTrap,
+    shuffleUp,
   ];
 
   /// Saves from before 0.22 also get the five ability cards they used to

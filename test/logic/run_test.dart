@@ -7,7 +7,7 @@ import 'package:rogue_like/logic/run.dart';
 /// Balance with no randomness: every tap deals exactly 10.
 const fixed = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
   baseMonsterHp: 30,
@@ -58,7 +58,7 @@ void main() {
     final run = Run(
       balance: const Balance(
         tapShare: 1,
-        spotlightEvery: 0,
+        bubbleEvery: 0,
         autoAttackSeconds: 0,
         surpriseEvery: 0,
         baseMonsterHp: 15,
@@ -96,7 +96,7 @@ void main() {
 
   test('random damage stays within the spread, crits double it', () {
     final run = Run(
-      balance: const Balance(tapShare: 1, spotlightEvery: 0),
+      balance: const Balance(tapShare: 1, bubbleEvery: 0),
       random: Random(42),
     );
     var crits = 0;

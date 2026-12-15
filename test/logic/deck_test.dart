@@ -13,7 +13,7 @@ import 'package:rogue_like/logic/run.dart';
 /// hit for 10 every 3 seconds, no auto attack.
 const plain = Balance(
   tapShare: 1,
-  spotlightEvery: 0,
+  bubbleEvery: 0,
   enemyTraits: false,
   autoAttackSeconds: 0,
   surpriseEvery: 0,
@@ -271,7 +271,7 @@ void main() {
       final meta = MetaProgress();
       expect(meta.deck, DeckCatalog.starterDeck);
       expect(meta.deckReady, isTrue);
-      expect(meta.collection, hasLength(12));
+      expect(meta.collection, hasLength(17));
       expect(meta.deckForRun, hasLength(DeckRules.deckSize));
     });
 

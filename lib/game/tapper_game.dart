@@ -23,7 +23,7 @@ import 'gold_popup.dart';
 import 'hurt_number.dart';
 import 'hud.dart';
 import 'monster.dart';
-import 'spotlight_view.dart';
+import 'bubble_view.dart';
 import 'weak_spot.dart';
 
 /// The Flame side of the game. All the rules live in [Run]; this class only
@@ -112,14 +112,11 @@ class TapperGame extends FlameGame {
   late final List<CompanionView> _companions = [
     for (var i = 0; i < 3; i++) CompanionView(runProvider: () => _run, slot: i),
   ];
-  late final SpotlightView _spotlight = SpotlightView(
-    onTapped: _onSpotlightTapped,
-  );
+  late final BubbleView _bubble = BubbleView(onTapped: _onBubbleTapped);
   late final CardHand _cardHand = CardHand(
     runProvider: () => _run,
     onPlay: playCard,
   );
-  int _tapCount = 0;
 
   @override
   // Transparent: the blue field is drawn behind the game (see main.dart).
@@ -139,7 +136,7 @@ class TapperGame extends FlameGame {
     add(_weakSpot);
     add(_hud);
     _companions.forEach(add);
-    add(_spotlight);
+    add(_bubble);
     add(_cardHand);
     _layout();
   }
@@ -212,6 +209,12 @@ class TapperGame extends FlameGame {
       autoAdvance: false,
     );
     if (debug.charged) run.readyCard();
+    if (const bool.fromEnvironment('DEBUG_TOOLS')) {
+      final b = Uri.base.queryParameters['bubble'];
+      for (final k in BubbleKind.values) {
+        if (k.name == b) run.showBubble(k);
+      }
+    }
     _begin(run);
     _openPickIfOwed(run);
   }
@@ -224,7 +227,8 @@ class TapperGame extends FlameGame {
   /// Screenshot builds only (`--dart-define=DEBUG_TOOLS=true`): `?stage=20`
   /// starts runs on that stage and `?enemy=twin_slime` fights only that
   /// monster. `?cards=meteor,frost_nova` puts those cards on top of the
-  /// deck, and `&charged=1` makes a card playable at once. Real builds
+  /// deck, and `&charged=1` makes a card playable at once. `&bubble=haste`
+  /// shows that bubble at once. Real builds
   /// ignore the URL.
   static ({int? stage, EnemyDef? enemy, List<PlayCard> cards, bool charged})
   _debugStart() {
@@ -884,25 +888,9 @@ class TapperGame extends FlameGame {
     }
   }
 
-  void _onMonsterTapped(Vector2 at) {
-    final run = _run;
-    if (run == null || run.isOver || run.inShop) return;
-    final result = run.tap();
-    add(
-      DamageNumber(
-        damage: result.damage,
-        isCrit: result.isCrit,
-        isEcho: result.isEcho,
-        position: at,
-        drift: ((_tapCount++ * 37) % 80) - 40.0,
-      ),
-    );
-    if (result.killed) {
-      _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
-    } else {
-      _monster.hit(isCrit: result.isCrit);
-    }
-  }
+  /// Tapping the monster does nothing since 0.30.0: cards, bubbles and
+  /// the build do the fighting.
+  void _onMonsterTapped(Vector2 at) {}
 
   @override
   void update(double dt) {
@@ -922,7 +910,7 @@ class TapperGame extends FlameGame {
     _showAutoAttacks(run);
     _showCoinThrows(run);
     _showCardHits(run);
-    _syncSpotlight(run);
+    _syncBubble(run);
     _showEnemyEvents(run);
     _syncMonster(run);
     if (attack.happened) {
@@ -1030,36 +1018,34 @@ class TapperGame extends FlameGame {
     }
   }
 
-  /// Moves the spotlight event (if any) next to the monster.
-  void _syncSpotlight(Run run) {
-    final spot = run.spotlight;
-    _spotlight.spot = spot;
+  /// Moves the bubble event (if any) next to the monster.
+  void _syncBubble(Run run) {
+    final spot = run.bubble;
+    _bubble.spot = spot;
     if (spot == null) return;
     final half = _monster.size.x * 0.62;
-    _spotlight.position =
+    _bubble.position =
         _monster.position + Vector2(spot.x * half, spot.y * half);
   }
 
-  void _onSpotlightTapped() {
+  void _onBubbleTapped() {
     final run = _run;
     if (run == null || run.isOver || run.inShop || isPaused) return;
-    final at = _spotlight.position.clone();
-    final result = run.tapSpotlight();
+    final at = _bubble.position.clone();
+    final result = run.tapBubble();
     if (result == null) return;
     HapticFeedback.mediumImpact();
-    _spotlight.spot = null;
+    _bubble.spot = null;
     switch (result.kind) {
-      case SpotlightKind.goblin:
-        add(
-          HurtNumber(
-            text: '+${shardText(result.gold)} Shards!',
-            position: at,
-            color: const Color(0xFFFFCA28),
-            fontSize: 28,
-            lifetime: 1.2,
-          ),
-        );
-      case SpotlightKind.orb:
+      case BubbleKind.treasure:
+        _bubbleText('+${shardText(result.gold)} Shards!', at, result.kind);
+      case BubbleKind.haste:
+        _bubbleText('Haste!', at, result.kind);
+      case BubbleKind.power:
+        _bubbleText('Power!', at, result.kind);
+      case BubbleKind.heal:
+        _bubbleText('+${result.healed} HP', at, result.kind);
+      case BubbleKind.burst:
         add(
           DamageNumber(
             damage: result.damage,
@@ -1075,6 +1061,18 @@ class TapperGame extends FlameGame {
           _monster.hit(isCrit: true);
         }
     }
+  }
+
+  void _bubbleText(String text, Vector2 at, BubbleKind kind) {
+    add(
+      HurtNumber(
+        text: text,
+        position: at,
+        color: BubbleView.colorOf(kind),
+        fontSize: 26,
+        lifetime: 1.1,
+      ),
+    );
   }
 
   /// Turns card auto-play on or off (this run and the next ones) and

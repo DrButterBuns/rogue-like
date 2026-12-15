@@ -930,9 +930,9 @@ class _HowToPlay extends StatelessWidget {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: const [
             Text(
-              '• Your build fights for you. Taps add a little damage.\n'
+              '• Your build fights for you. You play the cards.\n'
               '• Tap glowing cards, or turn on auto-play.\n'
-              '• Tap goblins and orbs when they pop up.\n'
+              '• Pop bubbles for a quick boost.\n'
               '• Bosses every 20 stages save a checkpoint and give a pick.\n'
               '• Shards buy armor, allies and skills.',
               style: TextStyle(fontSize: 14, height: 1.5),

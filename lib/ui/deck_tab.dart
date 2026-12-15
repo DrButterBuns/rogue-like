@@ -290,6 +290,30 @@ class DeckCardTile extends StatelessWidget {
                 ),
               ),
             ),
+          if (!locked && card.tag != CardTag.none)
+            Positioned(
+              top: -7,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Palette.ink, width: 1.5),
+                  ),
+                  child: Text(
+                    card.tag.label,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: Palette.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

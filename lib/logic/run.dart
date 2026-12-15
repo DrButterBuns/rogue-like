@@ -125,23 +125,34 @@ class CoinThrow {
   final bool shopOpened;
 }
 
-/// The kinds of spotlight event: something worth a quick tap.
-enum SpotlightKind {
-  /// A treasure goblin: tap it for a pile of gold.
-  goblin('Treasure goblin', 'Tap for gold!'),
+/// The kinds of bubble (0.30.0): pop one for a short boost. Tapping the
+/// monster does nothing; bubbles are the only thing worth a tap besides
+/// cards and Ember Breath's weak spot.
+enum BubbleKind {
+  /// A big sure crit on the monster.
+  burst('Burst'),
 
-  /// A power orb: tap it for a huge hit.
-  orb('Power orb', 'Tap for a big hit!');
+  /// A pile of Shard dust.
+  treasure('Treasure'),
 
-  const SpotlightKind(this.label, this.hint);
+  /// Every timer of the hero runs twice as fast for a while: the card
+  /// timer, auto attacks, companions and Coin Barrage.
+  haste('Haste'),
+
+  /// Heals a share of max HP (only shows up when the hero is hurt).
+  heal('Heal'),
+
+  /// More damage from everything for a while.
+  power('Power');
+
+  const BubbleKind(this.label);
   final String label;
-  final String hint;
 }
 
-/// A spotlight event on screen. [x] and [y] are -1..1 around the monster.
-class Spotlight {
-  Spotlight(this.kind, this.x, this.y, this.timeLeft) : seconds = timeLeft;
-  final SpotlightKind kind;
+/// A bubble on screen. [x] and [y] are -1..1 around the monster.
+class Bubble {
+  Bubble(this.kind, this.x, this.y, this.timeLeft) : seconds = timeLeft;
+  final BubbleKind kind;
   final double x;
   final double y;
 
@@ -150,18 +161,24 @@ class Spotlight {
   double timeLeft;
 }
 
-/// What tapping a spotlight gave.
-class SpotlightResult {
-  const SpotlightResult({
+/// What popping a bubble gave.
+class BubbleResult {
+  const BubbleResult({
     required this.kind,
     this.gold = 0,
     this.damage = 0,
+    this.healed = 0,
+    this.seconds = 0,
     this.killed = false,
     this.shopOpened = false,
   });
-  final SpotlightKind kind;
+  final BubbleKind kind;
   final int gold;
   final int damage;
+  final int healed;
+
+  /// How long Haste or Power lasts.
+  final double seconds;
   final bool killed;
   final bool shopOpened;
 }
@@ -201,6 +218,17 @@ class ActiveBurn {
   final int perTick;
   double seconds;
   double timer = DeckRules.burnTick;
+}
+
+/// A Trap card waiting for the monster's next attack (0.30.0).
+class ActiveTrap {
+  ActiveTrap(this.card, this.def, this.power);
+
+  final PlayCard card;
+  final TrapDef def;
+
+  /// The card's power when it was played.
+  final double power;
 }
 
 /// A summon fighting for a while.
@@ -446,6 +474,7 @@ class Run {
   int _monsterHp = 0;
   int _kills = 0;
   int _taps = 0;
+  int _autos = 0;
   int _totalDamage = 0;
   int _bossesKilled = 0;
   bool _isOver = false;
@@ -494,6 +523,52 @@ class Run {
   double _bounty = 0;
   int _cardsPlayed = 0;
 
+  // Card families (0.30.0).
+  final List<double> _held = [];
+  PlayCard? _lastPlayed;
+  PlayCard? _lastPlayedBefore;
+  final Set<DeckType> _typesThisMonster = {};
+  double _prime = 0;
+  DeckType? _primeType;
+  double _vuln = 0;
+  double _doomMark = 0;
+  double _doomNext = 0;
+  final List<ActiveTrap> _traps = [];
+  bool _quickUsed = false;
+
+  /// Seconds the card in each hand slot has waited there (Charge cards).
+  List<double> get heldSeconds => List.unmodifiable(_held);
+
+  /// Power the card in hand slot [i] would play at from Charge (1 = none).
+  double chargeOf(int i) {
+    if (i < 0 || i >= _hand.length) return 1;
+    final c = _hand[i];
+    if (c == null || c.chargeRate <= 0) return 1;
+    return 1 + c.chargeRate * min(_held[i], c.chargeMaxSeconds);
+  }
+
+  /// The card played last this run (Combo and Encore read it).
+  PlayCard? get lastPlayed => _lastPlayed;
+
+  /// Card types played on the current monster (Grand Finale).
+  Set<DeckType> get typesThisMonster => Set.unmodifiable(_typesThisMonster);
+
+  /// The next card (of [primeType], or any) gets this much more power.
+  double get prime => _prime;
+  DeckType? get primeType => _primeType;
+
+  /// The current monster takes this much more damage (Hunter's Mark).
+  double get markBonus => _vuln;
+
+  /// True if the current monster carries a Death Mark.
+  bool get doomed => _doomMark > 0;
+
+  /// Traps waiting for the monster's next attack.
+  List<ActiveTrap> get traps => List.unmodifiable(_traps);
+
+  /// True if a Quick card played now won't start the card timer.
+  bool get quickReady => !_quickUsed;
+
   /// Shuffles [deck] (and the hero's card) into the draw pile and deals the
   /// first hand. The hero's own card always starts in hand.
   void _dealDeck(Iterable<PlayCard> deck) {
@@ -507,6 +582,7 @@ class Run {
     _drawPile.addAll(cards);
     for (var i = 0; i < DeckRules.handSize; i++) {
       _hand.add(_drawPile.isEmpty ? null : _drawPile.removeAt(0));
+      _held.add(0);
     }
   }
 
@@ -588,8 +664,10 @@ class Run {
   /// Tap and auto attack damage multiplier from buffs (Frenzy).
   /// Only the strongest one counts (0.24.0): with a card every 3 seconds,
   /// stacked multipliers ran away.
+  /// A Power bubble multiplies on top (0.30.0).
   double get buffDamageMult =>
-      _buffs.fold(1.0, (m, b) => max(m, b.def.damageMult));
+      _buffs.fold(1.0, (m, b) => max(m, b.def.damageMult)) *
+      (_bubblePower > 0 ? BubbleRules.powerMult : 1);
 
   /// Auto attack speed multiplier from buffs (Haste).
   /// Only the strongest one counts (0.24.0).
@@ -878,10 +956,9 @@ class Run {
     return dmg * buffDamageMult;
   }
 
-  /// Average damage of one tap: a share of Power ([Balance.tapShare]),
-  /// with tap bonuses. Taps are a topping; the build does the fighting.
-  double get tapDamage =>
-      power * balance.tapShare * max(0.1, 1 + engine.tapBonus);
+  /// Average damage of one [tap]: a share of Power ([Balance.tapShare],
+  /// 0 since 0.30.0, when tapping the monster stopped doing damage).
+  double get tapDamage => power * balance.tapShare;
 
   /// Berserker's Rage: hits taken from the current monster.
   int get rageStacks => _rage;
@@ -909,7 +986,7 @@ class Run {
   List<({String label, double share})> get damageSplit {
     final total = max(1, _totalDamage);
     final parts = [
-      (label: 'Taps', amount: _tapDealt),
+      (label: 'Bubbles', amount: _tapDealt),
       (label: 'Blades', amount: _autoDamage),
       (label: 'Pack', amount: companionDamage),
       (label: 'Hoard', amount: _barrageDamage),
@@ -985,6 +1062,14 @@ class Run {
           .round(),
     );
     _monsterHp = _monsterMaxHp;
+    _typesThisMonster.clear();
+    _vuln = 0;
+    _doomMark = 0;
+    if (_doomNext > 0) {
+      final share = _doomNext * (isBoss ? DeckRules.doomOnBoss : 1);
+      _monsterHp = max(1, (_monsterMaxHp * (1 - share)).round());
+      _doomNext = 0;
+    }
     _armorLeft = _enemy.trait == EnemyTrait.armored ? EnemyTuning.armorHits : 0;
     _regenTimer = EnemyTuning.regenSeconds;
     _hasSplit = false;
@@ -1036,7 +1121,7 @@ class Run {
   TapResult tap() {
     if (_isOver || _idle) return TapResult.ignored;
     _taps++;
-    _healPerTap();
+    _healPerHit();
     var roll = rollDamage();
     final echo = _stats.echoEvery > 0 && _taps % _stats.echoEvery == 0;
     if (echo) {
@@ -1120,6 +1205,8 @@ class Run {
   /// the next stage and maybe open the shop.
   ({int gold, bool shopOpened}) _killMonster() {
     _kills++;
+    _doomNext = _doomMark;
+    _traps.clear();
     _streak++;
     if (_stolen > 0) {
       _dust += _stolen;
@@ -1320,7 +1407,7 @@ class Run {
         _boonDamage += SurpriseTuning.warDrumDamage;
         reward = SurpriseReward(
           kind,
-          '+${_pct(SurpriseTuning.warDrumDamage)} tap damage for this run.',
+          '+${_pct(SurpriseTuning.warDrumDamage)} damage for this run.',
         );
       case Surprise.hasteShrine:
         _boonAutoSpeed += SurpriseTuning.hasteSpeed;
@@ -1501,13 +1588,27 @@ class Run {
 
   /// One auto attack: [autoAttackHits] rolls of [Balance.autoAttackDamage]
   /// times tap damage. Crits count like tap crits.
+  ///
+  /// Since 0.30.0 the old tap effects ride on auto attacks: every Nth one
+  /// echoes or bursts (Storm Edge, Static Charge, Echo Strike) and each
+  /// one heals with Rampage.
   void _autoAttack() {
+    _autos++;
+    _healPerHit();
     var total = 0;
     var crit = false;
     for (var i = 0; i < autoAttackHits; i++) {
       final roll = _roll(power);
       total += (roll.damage * autoAttackPower).round();
       crit = crit || roll.isCrit;
+    }
+    if (_stats.echoEvery > 0 && _autos % _stats.echoEvery == 0) {
+      final roll = _roll(power, forceCrit: _stats.echoAlwaysCrits);
+      total += (roll.damage * autoAttackPower).round();
+      crit = crit || roll.isCrit;
+    }
+    if (_stats.burstEvery > 0 && _autos % _stats.burstEvery == 0) {
+      total = (total * _stats.burstMultiplier).round();
     }
     if (_momentum < EngineRules.momentumStacks) _momentum++;
     if (_firstHitPending) {
@@ -1560,16 +1661,19 @@ class Run {
     _fightSeconds += dt;
     _monsterSeconds += dt;
     _tickDps(dt);
-    _tickSpotlight(dt);
+    // Haste bubble: the hero's timers run faster (not buffs or burns).
+    final fast = _haste > 0 ? dt * BubbleRules.hasteSpeed : dt;
+    _tickBubble(dt);
+    _cardWait = max(0, _cardWait - (fast - dt));
     _tickCards(dt);
     if (_isOver || _idle) return MonsterAttack.none;
     _tickAutoPlay();
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickCompanion(dt);
+    _tickCompanion(fast);
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickAutoAttack(dt);
+    _tickAutoAttack(fast);
     if (_isOver || _idle) return MonsterAttack.none;
-    _tickBarrage(dt);
+    _tickBarrage(fast);
     if (_isOver || _idle) return MonsterAttack.none;
     // Normal attacks wait during any tick a boss special is part of.
     final hadSpecial = _special != null;
@@ -1588,6 +1692,23 @@ class Run {
     while (!_isOver && !frozen && _attackTimer <= attackTime) {
       attackTime -= _attackTimer;
       _attackTimer = attackSeconds;
+      if (_traps.isNotEmpty) {
+        final kills = _kills;
+        final blocks = _fireTraps();
+        if (_isOver || _idle || _kills != kills) {
+          return MonsterAttack(
+            hits: hits,
+            damage: damage,
+            blocked: blocked + (blocks ? 1 : 0),
+            revived: revived,
+            counterDamage: counter,
+          );
+        }
+        if (blocks) {
+          blocked++;
+          continue;
+        }
+      }
       if (invulnerable) {
         blocked++;
         continue;
@@ -1695,7 +1816,9 @@ class Run {
   /// Puts [raw] damage on the monster, through a Brood Shield and a Shell
   /// Beetle's shell. [landed] is the hit after the shell (or what the
   /// shield soaked), [dealt] what came off the monster's HP.
-  ({int landed, int dealt}) _hitMonster(int raw) {
+  ({int landed, int dealt}) _hitMonster(int hit) {
+    // Hunter's Mark: the marked monster takes more from everything.
+    final raw = _vuln > 0 ? (hit * (1 + _vuln)).round() : hit;
     var dmg = raw;
     final s = _special;
     if (s != null && s.move == BossMove.broodShield && s.shieldHp > 0) {
@@ -1825,6 +1948,50 @@ class Run {
     if (s.timeLeft <= 0) _specialRanOut(s);
   }
 
+  /// Sets off waiting traps: all of them on a monster attack, or only the
+  /// ones that also catch specials when [special] is true. True if one
+  /// blocks the attack.
+  bool _fireTraps({bool special = false}) {
+    final firing = [
+      for (final t in _traps)
+        if (!special || t.def.onSpecial) t,
+    ];
+    if (firing.isEmpty) return false;
+    _traps.removeWhere(firing.contains);
+    final kills = _kills;
+    var blocks = false;
+    for (final t in firing) {
+      final d = t.def;
+      blocks = blocks || d.blocks;
+      if (d.freezeSeconds > 0) {
+        _frozen = max(_frozen, d.freezeSeconds * pow(0.5, _freezes));
+        _freezes++;
+        _attackTimer = attackSeconds;
+      }
+      for (var n = 0; n < d.companionActions; n++) {
+        if (_partyActs) {
+          _companionAct();
+        } else if (_cardStrike(
+          t.card,
+          max(1, (power * 1.5 * t.power).round()),
+        )) {
+          return blocks;
+        }
+        if (_isOver || _idle || _kills != kills) return blocks;
+      }
+      for (var n = 0; n < d.autoShots; n++) {
+        _autoAttack();
+        if (_isOver || _idle || _kills != kills) return blocks;
+      }
+      if (d.damage > 0 &&
+          _cardStrike(t.card, max(1, (power * d.damage * t.power).round()))) {
+        return blocks;
+      }
+      if (_isOver || _idle || _kills != kills) return blocks;
+    }
+    return blocks;
+  }
+
   void _startSpecial(BossMove move) {
     final s = switch (move) {
       BossMove.thornBloom => BossSpecial(
@@ -1861,6 +2028,14 @@ class Run {
         BossMove.broodShield => 'Brood Shield!',
       }),
     );
+    // Rune Mine: a trap that also catches specials sets off and stops it.
+    if (_traps.any((t) => t.def.onSpecial)) {
+      final kills = _kills;
+      _fireTraps(special: true);
+      if (!_isOver && !_idle && _kills == kills && _special == s) {
+        _endSpecial(countered: 'Trapped!');
+      }
+    }
   }
 
   /// A special's time is up without the player beating it.
@@ -1915,33 +2090,37 @@ class Run {
   }
 
   /// Special rules for a tap on the boss's body.
+  /// A tap on the monster during a special ([tap], rule tests only since
+  /// 0.30.0): it counts toward Ground Slam.
   void _onTapSpecial() {
     final s = _special;
     if (s == null || !s.active) return;
-    switch (s.move) {
-      case BossMove.thornBloom:
-        final dmg = min(
-          max(1, (monsterDamage * EnemyTuning.thornShare).round()),
-          _hp,
-        );
-        if (_useShield()) return;
-        _streak = 0;
-        final revived = _hurtHero(dmg);
-        _enemyEvents.add(
-          EnemyEvent(
-            EnemyEventKind.hurt,
-            'Thorns -$dmg',
-            amount: dmg,
-            revived: revived,
-          ),
-        );
-      case BossMove.groundSlam:
-        s.taps++;
-        if (s.taps >= s.tapsNeeded) _endSpecial(countered: 'Staggered!');
-      case BossMove.emberBreath:
-      case BossMove.broodShield:
-        break;
+    if (s.move == BossMove.groundSlam) {
+      s.taps++;
+      if (s.taps >= s.tapsNeeded) _endSpecial(countered: 'Staggered!');
     }
+  }
+
+  /// A card was played. Thorn Bloom's thorns hurt the hero for it
+  /// (0.30.0; they hurt taps before).
+  void _onCardSpecial() {
+    final s = _special;
+    if (s == null || !s.active || s.move != BossMove.thornBloom) return;
+    final dmg = min(
+      max(1, (monsterDamage * EnemyTuning.thornShare).round()),
+      _hp,
+    );
+    if (_useShield()) return;
+    _streak = 0;
+    final revived = _hurtHero(dmg);
+    _enemyEvents.add(
+      EnemyEvent(
+        EnemyEventKind.hurt,
+        'Thorns -$dmg',
+        amount: dmg,
+        revived: revived,
+      ),
+    );
   }
 
   /// True while Ember Breath's weak spot can be tapped.
@@ -1953,7 +2132,7 @@ class Run {
   TapResult tapWeakSpot() {
     if (!weakSpotOpen) return TapResult.ignored;
     _taps++;
-    _healPerTap();
+    _healPerHit();
     // A weak spot hit is worth a big share of Power, not of a tap.
     final roll = _roll(power, forceCrit: true);
     final damage = (roll.damage * EnemyTuning.weakSpotMultiplier).round();
@@ -2016,9 +2195,9 @@ class Run {
     }
   }
 
-  void _healPerTap() {
+  void _healPerHit() {
     for (final b in _buffs) {
-      if (b.def.healPerTap > 0) _healShare(b.def.healPerTap);
+      if (b.def.healPerHit > 0) _healShare(b.def.healPerHit);
     }
   }
 
@@ -2057,16 +2236,38 @@ class Run {
   CardPlay? playCard(int i) {
     if (!canPlay(i)) return null;
     final card = _hand[i]!;
-    _cardWait = cardCooldown;
+    final charge = chargeOf(i);
+    // Quick cards don't start the timer, one per timer (0.30.0).
+    if (card.quick && !_quickUsed) {
+      _quickUsed = true;
+    } else {
+      _cardWait = cardCooldown;
+      _quickUsed = false;
+    }
     _cardsPlayed++;
     _drawPile.add(card);
-    _hand[i] = _drawPile.removeAt(0);
-    final first = _resolveCard(card, i);
+    _hand[i] = _draw(card.tutor);
+    _held[i] = 0;
+    if (card.redraw) _redraw(except: i);
+    _onCardSpecial();
+    if (_isOver) {
+      _lastPlayed = card;
+      return CardPlay(card: card, slot: i);
+    }
+    // Encore plays the card before it again.
+    final last = _lastPlayed;
+    final target = card.echoLast > 0 && last != null && last.echoLast <= 0
+        ? last
+        : card;
+    final boost = target == card ? charge : card.echoLast;
+    _lastPlayedBefore = last;
+    _lastPlayed = card;
+    final first = _resolveCard(target, i, boost: boost);
     // Deck engine: an echo plays the same card again for free.
     if (cardEcho > 0 && !_isOver && !_idle && _random.nextDouble() < cardEcho) {
-      final again = _resolveCard(card, i);
+      final again = _resolveCard(target, i, boost: boost);
       return CardPlay(
-        card: card,
+        card: target,
         damage: first.damage + again.damage,
         isCrit: first.isCrit || again.isCrit,
         healed: first.healed + again.healed,
@@ -2081,10 +2282,44 @@ class Run {
     return first;
   }
 
+  /// Takes the next card off the draw pile: the rarest card of [type] if
+  /// given and there is one (Call to Arms), else the top card.
+  PlayCard? _draw([DeckType? type]) {
+    if (_drawPile.isEmpty) return null;
+    if (type != null) {
+      var best = -1;
+      for (var j = 0; j < _drawPile.length; j++) {
+        final c = _drawPile[j];
+        if (c.type != type) continue;
+        if (best < 0 || c.rarity.index > _drawPile[best].rarity.index) {
+          best = j;
+        }
+      }
+      if (best >= 0) return _drawPile.removeAt(best);
+    }
+    return _drawPile.removeAt(0);
+  }
+
+  /// Shuffle Up: every other card in hand goes to the bottom of the
+  /// deck, and new ones are drawn.
+  void _redraw({required int except}) {
+    for (var j = 0; j < _hand.length; j++) {
+      if (j == except) continue;
+      final c = _hand[j];
+      if (c == null) continue;
+      _drawPile.add(c);
+      _hand[j] = _drawPile.removeAt(0);
+      _held[j] = 0;
+    }
+  }
+
   /// Picks the hand slot an auto-playing hero plays next, or -1: the
   /// rarest ready card, keeping Guard cards for when the hero is hurt
   /// (under 70% HP) unless the whole hand is Guard cards.
   int autoPickCard() {
+    // Auto-play holds its cards while Thorn Bloom's thorns are up.
+    final sp = _special;
+    if (sp != null && sp.active && sp.move == BossMove.thornBloom) return -1;
     final hurt = _hp < playerMaxHp * 0.7;
     final allGuard = _hand.nonNulls.every((c) => c.type == DeckType.guard);
     var best = -1;
@@ -2116,8 +2351,36 @@ class Run {
   }
 
   /// Does what [card] does (played from hand slot [slot]).
-  CardPlay _resolveCard(PlayCard card, int slot) {
-    final power = cardPower(card);
+  CardPlay _resolveCard(PlayCard card, int slot, {double boost = 1}) {
+    var power = cardPower(card) * boost;
+    // Expose and Kindling: the next (matching) card is stronger.
+    if (_prime > 0 &&
+        card.prime <= 0 &&
+        (_primeType == null || _primeType == card.type)) {
+      power *= 1 + _prime;
+      _prime = 0;
+      _primeType = null;
+    }
+    if (card.prime > 0) {
+      _prime = card.prime;
+      _primeType = card.primeType;
+    }
+    if (card.markAll > 0) _vuln = max(_vuln, card.markAll);
+    if (card.doom > 0) _doomMark = max(_doomMark, card.doom);
+    if (card.trap case final t?) {
+      if (_traps.length >= DeckRules.maxTraps) _traps.removeAt(0);
+      _traps.add(ActiveTrap(card, t, power));
+    }
+    // Combo: Follow-Through after an Attack, Grand Finale per type.
+    var cardDamage = card.damage;
+    final before = _lastPlayedBefore;
+    if (card.comboAfter != null && before?.type == card.comboAfter) {
+      cardDamage = card.comboDamage;
+    }
+    _typesThisMonster.add(card.type);
+    if (card.damagePerType > 0) {
+      cardDamage = card.damagePerType * _typesThisMonster.length;
+    }
 
     var goldGained = 0;
     if (card.gold > 0) goldGained += (card.gold * power).round();
@@ -2130,7 +2393,7 @@ class Run {
     if (card.bounty > 0) _bounty = max(_bounty, card.bounty * power);
     if (card.shards > 0) _playedShards += (card.shards * power).round();
 
-    final before = _hp;
+    final hpBefore = _hp;
     if (card.heal > 0) _heal(max(1, (playerMaxHp * card.heal * power).round()));
     if (card.blocks > 0) {
       // Shields don't stack: a new one replaces a smaller one (0.23.0).
@@ -2184,7 +2447,7 @@ class Run {
         _endSpecial(countered: 'Shattered!');
       }
     }
-    final healed = _hp - before;
+    final healed = _hp - hpBefore;
 
     // Companion calls (Whistle, Wild Call). No companion: a spirit bites.
     var damage = 0;
@@ -2204,10 +2467,10 @@ class Run {
       _autoAttack();
     }
     // Hits come last: a kill moves the run on (and may open the shop).
-    if (card.damage > 0 && !_isOver && !_idle) {
+    if (cardDamage > 0 && !_isOver && !_idle) {
       final fresh = _monsterHp >= _monsterMaxHp;
       for (var n = 0; n < card.hits; n++) {
-        var mult = card.damage * power;
+        var mult = cardDamage * power;
         if (fresh) mult *= 1 + card.freshMult;
         if (isBoss) mult *= 1 + card.bossMult;
         if (_monsterHp < _monsterMaxHp * DeckRules.executeBelow) {
@@ -2256,6 +2519,9 @@ class Run {
   /// Buffs run out, burns tick and summons act.
   void _tickCards(double dt) {
     _cardWait = max(0, _cardWait - dt);
+    for (var i = 0; i < _held.length; i++) {
+      _held[i] += dt;
+    }
     var changed = false;
     for (final b in [..._buffs]) {
       if (b.def.healPerSecond > 0) {
@@ -2381,28 +2647,42 @@ class Run {
     _coinThrows.add(CoinThrow(damage: hit.landed, isCrit: roll.isCrit));
   }
 
-  // ---- Spotlight events (0.25.0) ----
+  // ---- Bubbles (0.30.0; goblins and orbs since 0.25.0) ----
 
-  Spotlight? _spot;
-  double _spotTimer = 0;
+  Bubble? _spot;
+  double _spotTimer = 4;
   int _spotsTapped = 0;
   int _spotsMissed = 0;
+  double _haste = 0;
+  double _bubblePower = 0;
 
-  /// The spotlight event on screen now, or null.
-  Spotlight? get spotlight => _spot;
+  /// The bubble on screen now, or null.
+  Bubble? get bubble => _spot;
 
-  /// Spotlight events tapped and missed this run.
-  int get spotlightsTapped => _spotsTapped;
-  int get spotlightsMissed => _spotsMissed;
+  /// Bubbles popped and missed this run.
+  int get bubblesTapped => _spotsTapped;
+  int get bubblesMissed => _spotsMissed;
+
+  /// Seconds of Haste left (the hero's timers run
+  /// [BubbleRules.hasteSpeed] times as fast).
+  double get hasteSeconds => _haste;
+
+  /// Seconds of the Power bubble's damage boost left.
+  double get bubblePowerSeconds => _bubblePower;
+
+  /// 1 + bubble bonuses (Berserker, skills, War Horn).
+  double get bubbleStrength => max(0.3, 1 + engine.bubbleBonus);
 
   double _nextSpotDelay() {
-    final every = balance.spotlightEvery;
+    final every = balance.bubbleEvery;
     if (every <= 0) return double.infinity;
     // Between 2/3 and 4/3 of the average.
     return every * (2 / 3 + _random.nextDouble() * 2 / 3);
   }
 
-  void _tickSpotlight(double dt) {
+  void _tickBubble(double dt) {
+    _haste = max(0, _haste - dt);
+    _bubblePower = max(0, _bubblePower - dt);
     final spot = _spot;
     if (spot != null) {
       spot.timeLeft -= dt;
@@ -2416,38 +2696,59 @@ class Run {
     _spotTimer -= dt;
     if (_spotTimer > 0) return;
     _spotTimer = _nextSpotDelay();
-    final kinds = SpotlightKind.values;
-    _spot = Spotlight(
+    final kinds = [
+      for (final k in BubbleKind.values)
+        if (k != BubbleKind.heal || _hp < playerMaxHp * 0.8) k,
+    ];
+    _spot = Bubble(
       kinds[_random.nextInt(kinds.length)],
       _random.nextDouble() * 1.6 - 0.8,
       _random.nextDouble() * 1.2 - 0.8,
-      balance.spotlightSeconds,
+      balance.bubbleSeconds,
     );
   }
 
-  /// Dust a treasure goblin pays.
-  int get goblinGold => goldForKill(_stage);
+  /// Dust a Treasure bubble pays.
+  int get goblinGold =>
+      (goldForKill(_stage) * BubbleRules.treasureKills * bubbleStrength)
+          .round();
 
-  /// The player tapped the spotlight event. Null if there is none.
-  SpotlightResult? tapSpotlight() {
+  /// The player popped the bubble. Null if there is none.
+  BubbleResult? tapBubble() {
     final spot = _spot;
     if (spot == null || _isOver || _idle) return null;
     _spot = null;
     _spotsTapped++;
+    final strength = bubbleStrength;
     switch (spot.kind) {
-      case SpotlightKind.goblin:
+      case BubbleKind.treasure:
         final gold = goblinGold;
         _dust += gold;
         _dustEarned += gold;
-        return SpotlightResult(kind: spot.kind, gold: gold);
-      case SpotlightKind.orb:
-        final roll = _roll(power * 4, forceCrit: true);
+        return BubbleResult(kind: spot.kind, gold: gold);
+      case BubbleKind.haste:
+        final seconds = BubbleRules.hasteSeconds * strength;
+        _haste = max(_haste, seconds);
+        return BubbleResult(kind: spot.kind, seconds: seconds);
+      case BubbleKind.power:
+        final seconds = BubbleRules.powerSeconds * strength;
+        _bubblePower = max(_bubblePower, seconds);
+        return BubbleResult(kind: spot.kind, seconds: seconds);
+      case BubbleKind.heal:
+        final before = _hp;
+        _heal(max(1, (playerMaxHp * BubbleRules.healShare * strength).round()));
+        return BubbleResult(kind: spot.kind, healed: _hp - before);
+      case BubbleKind.burst:
+        final roll = _roll(
+          power * BubbleRules.burstPower * strength,
+          forceCrit: true,
+        );
         _onCrit();
         final hit = _hitMonster(roll.damage);
         _tapDealt += hit.dealt;
         if (_monsterHp <= 0 && !_trySplit()) {
           final kill = _killMonster();
-          return SpotlightResult(
+          return BubbleResult(
             kind: spot.kind,
             damage: hit.landed,
             killed: true,
@@ -2455,12 +2756,12 @@ class Run {
             shopOpened: kill.shopOpened,
           );
         }
-        return SpotlightResult(kind: spot.kind, damage: hit.landed);
+        return BubbleResult(kind: spot.kind, damage: hit.landed);
     }
   }
 
-  /// Puts a spotlight event on screen now (tests and screenshot builds).
-  void showSpotlight(SpotlightKind kind) {
-    _spot = Spotlight(kind, 0.5, -0.4, balance.spotlightSeconds);
+  /// Puts a bubble on screen now (tests and screenshot builds).
+  void showBubble(BubbleKind kind) {
+    _spot = Bubble(kind, 0.5, -0.4, balance.bubbleSeconds);
   }
 }

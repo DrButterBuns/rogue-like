@@ -35,12 +35,13 @@ enum EnemyTrait {
 
 /// A boss's special attack.
 enum BossMove {
-  /// Thorns rise after a warning: every tap while they are up hurts the
-  /// hero. React by stopping. Auto attacks and the companion are safe.
+  /// Thorns rise after a warning: every card played while they are up
+  /// hurts the hero (0.30.0; taps before). React by holding your cards.
+  /// Auto attacks, bubbles and the companion are safe.
   thornBloom,
 
-  /// A big slam winds up: tap enough times before it lands to stagger the
-  /// boss, or take a heavy hit.
+  /// A big slam winds up: deal enough damage before it lands to stagger
+  /// the boss, or take a heavy hit.
   groundSlam,
 
   /// A glowing weak spot appears: tap it before the fire breath comes for
@@ -143,7 +144,10 @@ abstract final class EnemyTuning {
   /// per tap as a share of the boss's normal hit.
   static const thornWarnSeconds = 1.5;
   static const thornSeconds = 3.5;
-  static const thornShare = 0.25;
+
+  /// Share of a monster hit each card played during Thorn Bloom costs
+  /// (0.30.0: per card, was 0.25 per tap).
+  static const thornShare = 1.0;
 
   /// Ground Slam: wind-up, taps needed to stagger, and the slam's damage
   /// as a multiple of the boss's normal hit.
@@ -259,12 +263,12 @@ abstract final class EnemyCatalog {
     color: 0xFF5D8A3A,
     looks: 'A knight made of thorny vines.',
     mechanic:
-        'Thorn Bloom: thorns rise after a warning, and every tap while they '
-        'are up hurts you.',
+        'Thorn Bloom: thorns rise after a warning, and every card you play '
+        'while they are up hurts you.',
     counter:
-        'Stop tapping while the thorns are up. Auto attacks and the '
+        'Hold your cards while the thorns are up. Auto attacks and the '
         'companion are safe.',
-    tag: 'Thorn Bloom: stop tapping',
+    tag: 'Thorn Bloom: hold your cards',
     move: BossMove.thornBloom,
   );
 
@@ -276,8 +280,8 @@ abstract final class EnemyCatalog {
     mechanic:
         'Ground Slam: winds up a huge slam. Hit it for '
         '${EnemyTuning.slamTaps}x Power before it lands to stagger it.',
-    counter: 'Burst it during the wind-up; taps help.',
-    tag: 'Ground Slam: tap to stagger',
+    counter: 'Burst it during the wind-up with cards and bubbles.',
+    tag: 'Ground Slam: burst it',
     move: BossMove.groundSlam,
   );
 
@@ -405,8 +409,8 @@ class BossSpecial {
 
   /// What to tell the player, for the HUD.
   String get prompt => switch (move) {
-    BossMove.thornBloom => warning ? 'Thorns rising...' : 'STOP TAPPING!',
-    BossMove.groundSlam => 'TAP to stagger! $taps / $tapsNeeded',
+    BossMove.thornBloom => warning ? 'Thorns rising...' : 'HOLD YOUR CARDS!',
+    BossMove.groundSlam => 'STAGGER IT!',
     BossMove.emberBreath => 'TAP THE WEAK SPOT!',
     BossMove.broodShield => 'BREAK THE SHIELD!',
   };
