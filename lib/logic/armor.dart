@@ -692,7 +692,7 @@ class ChestCatalog {
   static const golden = ChestDef(
     id: 'golden',
     name: 'Golden Chest',
-    cost: 130,
+    cost: 180,
     items: 3,
     odds: {
       ArmorRarity.common: 0.35,
@@ -706,7 +706,7 @@ class ChestCatalog {
   static const royal = ChestDef(
     id: 'royal',
     name: 'Royal Chest',
-    cost: 320,
+    cost: 600,
     items: 4,
     odds: {
       ArmorRarity.common: 0.20,

@@ -346,8 +346,15 @@ class SimCareer {
   /// Damage split of the last endless run.
   List<({String label, double share})> lastSplit = const [];
 
+  /// Every endless run: where it started and ended, and the Shards it
+  /// paid (run payout after skills, and first-time boss drops).
+  final List<({int from, int to, int runShards, int bossShards, int day})>
+  endlessLog = [];
+
   void _playEndless() {
     endlessRuns++;
+    final from = meta.startStage;
+    var bossShards = 0;
     final r = simulateRun(
       Run(
         meta: meta.bonuses,
@@ -372,14 +379,20 @@ class SimCareer {
       final reward = meta.reachCheckpoint(b, random);
       if (reward != null) {
         shardsEarned += meta.shards - before;
+        bossShards += meta.shards - before;
         bossRewards++;
       }
     }
     _buildDeck();
-    shardsEarned += meta.finishRun(
-      stageReached: r.stage,
-      runShards: r.runShards,
-    );
+    final paid = meta.finishRun(stageReached: r.stage, runShards: r.runShards);
+    shardsEarned += paid;
+    endlessLog.add((
+      from: from,
+      to: r.stage,
+      runShards: paid,
+      bossShards: bossShards,
+      day: days,
+    ));
   }
 
   void _playChallenge(ChallengeDef c) {

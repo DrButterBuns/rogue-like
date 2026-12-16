@@ -2,11 +2,13 @@ import 'package:flame/components.dart';
 import 'package:flame/text.dart';
 import 'package:flutter/painting.dart';
 
+import '../logic/balance.dart';
+
 /// "+1.2" Shards (banked dust, 0.27.0: was gold) that rise from a killed
 /// monster and fade out.
 /// [dust] as Shards for the screen: "0.3", "2".
 String shardText(int dust) {
-  final v = dust / 10;
+  final v = dust / Balance.dustPerShard;
   return v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
 }
 

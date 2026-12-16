@@ -520,6 +520,10 @@ class Run {
   int _critGoldThisMonster = 0;
   int _shield = 0;
   double _shieldCounter = 0;
+
+  /// Hits blocked in a row since the last one that landed (0.31.0 guard
+  /// break, see [Balance.maxBlockStreak]).
+  int _blockStreak = 0;
   double _bounty = 0;
   int _cardsPlayed = 0;
 
@@ -654,6 +658,13 @@ class Run {
   /// Seconds the monster stays frozen.
   double get frozenSeconds => _frozen;
   bool get isFrozen => _frozen > 0;
+
+  /// True when the next hit can be blocked (fewer than
+  /// [Balance.maxBlockStreak] blocks in a row).
+  bool get canBlock => _blockStreak < balance.maxBlockStreak;
+
+  /// Blocked hits in a row so far.
+  int get blockStreak => _blockStreak;
 
   /// Hits the hero's shield will still block (Guard cards).
   int get shieldLeft => _shield;
@@ -899,8 +910,32 @@ class Run {
   final bool autoAdvance;
 
   /// True while the run waits on a cleared stage for [nextStage].
-  bool get awaitingNext => _cleared;
+  bool get awaitingNext => _cleared && !_autoNext;
   bool _cleared = false;
+
+  /// True for a moment after a kill that needs no Next stage button
+  /// (0.31.0): [tick] starts the next monster after
+  /// [Balance.autoNextSeconds].
+  bool get autoNextPending => _cleared && _autoNext;
+  bool _autoNext = false;
+  double _autoNextIn = 0;
+  bool _autoAdvanced = false;
+
+  /// True once after [tick] moved on to the next monster by itself (the
+  /// game shows it).
+  bool takeAutoAdvanced() {
+    final out = _autoAdvanced;
+    _autoAdvanced = false;
+    return out;
+  }
+
+  /// True if clearing [cleared] stops on the Next stage button (0.31.0):
+  /// after a boss (its pick follows), before a boss, and before a rest
+  /// stop. Other kills move straight on to the next monster.
+  bool needsNextButton(int cleared) =>
+      balance.isBossStage(cleared) ||
+      balance.isBossStage(cleared + 1) ||
+      balance.isSurpriseStage(cleared + 1);
 
   /// What [nextStage] will lead to: an upgrade pick (after a boss), or
   /// just the next monster.
@@ -924,6 +959,7 @@ class Run {
   bool nextStage() {
     if (!_cleared || _isOver) return false;
     _cleared = false;
+    _autoNext = false;
     _autoTimer = autoAttackSeconds;
     return _advance();
   }
@@ -1243,6 +1279,8 @@ class Run {
     }
     if (!autoAdvance) {
       _cleared = true;
+      _autoNext = !needsNextButton(_stage);
+      _autoNextIn = balance.autoNextSeconds;
       return (gold: gold, shopOpened: false);
     }
     return (gold: gold, shopOpened: _advance());
@@ -1657,6 +1695,16 @@ class Run {
   /// The companion acts first (see [takeCompanionActions]). If its attack
   /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
+    if (!_isOver && autoNextPending) {
+      _autoNextIn -= dt;
+      if (_autoNextIn > 0) return MonsterAttack.none;
+      _autoNext = false;
+      _cleared = false;
+      _autoTimer = autoAttackSeconds;
+      _advance();
+      _autoAdvanced = true;
+      return MonsterAttack.none;
+    }
     if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
@@ -1704,16 +1752,24 @@ class Run {
             counterDamage: counter,
           );
         }
-        if (blocks) {
+        if (blocks && canBlock) {
+          _blockStreak++;
           blocked++;
           continue;
         }
       }
+      // Immortal ignores guard break, and doesn't count toward it.
       if (invulnerable) {
         blocked++;
         continue;
       }
-      if (_shield > 0) {
+      if (!canBlock && (_shield > 0 || _blocksLeft > 0)) {
+        _enemyEvents.add(
+          const EnemyEvent(EnemyEventKind.countered, 'Guard break!'),
+        );
+      }
+      if (_shield > 0 && canBlock) {
+        _blockStreak++;
         _shield--;
         blocked++;
         final strike = _shieldCounter;
@@ -1737,7 +1793,8 @@ class Run {
         }
         continue;
       }
-      if (_blocksLeft > 0) {
+      if (_blocksLeft > 0 && canBlock) {
+        _blockStreak++;
         _blocksLeft--;
         blocked++;
         if (_stats.blockCounter > 0) {
@@ -1877,6 +1934,7 @@ class Run {
   /// The hero takes [amount] damage (already capped by the caller or
   /// not). True if a revive saved them.
   bool _hurtHero(int amount) {
+    if (amount > 0) _blockStreak = 0;
     final dmg = min(amount, _hp);
     _hp -= dmg;
     _damageTaken += dmg;
@@ -2177,6 +2235,13 @@ class Run {
       return true;
     }
     if (_shield <= 0) return false;
+    if (!canBlock) {
+      _enemyEvents.add(
+        const EnemyEvent(EnemyEventKind.countered, 'Guard break!'),
+      );
+      return false;
+    }
+    _blockStreak++;
     _shield--;
     if (_shield == 0) _shieldCounter = 0;
     _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Blocked!'));

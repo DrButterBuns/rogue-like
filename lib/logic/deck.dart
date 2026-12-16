@@ -409,7 +409,7 @@ class CardPack {
   static const big = CardPack(
     id: 'big',
     name: 'Big Pack',
-    cost: 120,
+    cost: 160,
     cards: 4,
     weights: {
       DeckRarity.common: 35,
@@ -422,7 +422,7 @@ class CardPack {
   static const royal = CardPack(
     id: 'royal',
     name: 'Royal Pack',
-    cost: 300,
+    cost: 500,
     cards: 5,
     weights: {
       DeckRarity.uncommon: 40,
