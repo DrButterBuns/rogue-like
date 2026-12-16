@@ -34,15 +34,15 @@ const simple = Balance(
 
 void main() {
   group('Shard dust (0.27.0: gold is gone)', () {
-    test('every kill banks dust; 10 dust is 1 Shard', () {
+    test('every kill banks dust; 20 dust is 1 Shard (0.31.0)', () {
       final run = Run(balance: simple);
       final r = run.tap();
       expect(r.killed, isTrue);
       expect(r.gold, 20);
       expect(run.dust, 20);
       expect(run.dustEarned, 20);
-      expect(run.dustShards, 2);
-      expect(run.bonusShards, 2);
+      expect(run.dustShards, 1);
+      expect(run.bonusShards, 1);
     });
 
     test('hits that do not kill drop no dust', () {
@@ -68,7 +68,7 @@ void main() {
     });
   });
 
-  group('Card Shops (0.31.0)', () {
+  group('Card Shops (0.32.0)', () {
     test('a fresh run opens with the World-start pick of cards', () {
       final run = Run(balance: simple, random: Random(1), draft: true);
       expect(run.inShop, isTrue);

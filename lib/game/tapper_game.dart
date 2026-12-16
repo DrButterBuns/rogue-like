@@ -457,6 +457,10 @@ class TapperGame extends FlameGame {
     if (run.awaitingNext) {
       _monster.defeat();
       if (!run.isOver) overlays.add(stageClearOverlay);
+    } else if (run.autoNextPending) {
+      // 0.31.0: no button between normal monsters, the next one comes in
+      // a moment (see update).
+      _monster.defeat();
     } else if (shopOpened) {
       overlays.add(shopOverlay);
     } else {
@@ -899,7 +903,7 @@ class TapperGame extends FlameGame {
 
   /// Tapping the monster does nothing since 0.30.0: cards, bubbles and
   /// the build do the fighting.
-  /// Taps hurt the monster only with Tap cards (0.31.0; never in 0.30).
+  /// Taps hurt the monster only with Tap cards (0.32.0; never in 0.30).
   void _onMonsterTapped(Vector2 at) {
     final run = _run;
     if (run == null || run.isOver || run.inShop || !run.tapsDeal) return;
@@ -943,6 +947,7 @@ class TapperGame extends FlameGame {
       return;
     }
     final attack = run.tick(dt);
+    if (run.takeAutoAdvanced()) _monster.showEnemy(run.enemy);
     for (final play in run.takeAutoPlays()) {
       _showCardPlay(run, play);
     }

@@ -45,6 +45,8 @@ class Balance {
     this.maxDamageReduction = 0.5,
     this.maxAttackSlow = 0.5,
     this.maxBlocksPerStage = 1,
+    this.maxBlockStreak = 2,
+    this.autoNextSeconds = 0.6,
     this.monsterHpScale = 1,
     this.monsterDamageScale = 1,
     this.enrageAfterSeconds = 45,
@@ -150,7 +152,7 @@ class Balance {
   final int surpriseEvery;
   final int surpriseOffset;
 
-  /// Rest stops open a Card Shop (0.31.0): pick a card for this run's
+  /// Rest stops open a Card Shop (0.32.0): pick a card for this run's
   /// deck. On in [standard] and [road]; off by default so plain test
   /// balances walk through rest stops.
   final bool restShop;
@@ -247,6 +249,15 @@ class Balance {
   /// Blocks per stage from cards and skills never go above this.
   final int maxBlocksPerStage;
 
+  /// Guard break (0.31.0): after this many blocked hits in a row the next
+  /// monster hit always lands, and the block waits for the one after. Stops
+  /// Guard cards from blocking forever.
+  final int maxBlockStreak;
+
+  /// Without the Next stage button (0.31.0: between normal monsters), the
+  /// next monster comes this many seconds after a kill.
+  final double autoNextSeconds;
+
   static const standard = Balance(restShop: true);
 
   /// Challenge Road's rules (0.27.0): the old endless curve, no Worlds,
@@ -263,7 +274,7 @@ class Balance {
 
   /// Shard dust: kills and Gold cards bank dust during a run (the old gold
   /// numbers), and every this much dust pays 1 Shard when the run ends.
-  static const dustPerShard = 10;
+  static const dustPerShard = 20;
 
   /// The Elite boss that ends a World has this much more HP.
   static const eliteHpMultiplier = 1.2;
@@ -309,6 +320,8 @@ class Balance {
     double? maxDamageReduction,
     double? maxAttackSlow,
     int? maxBlocksPerStage,
+    int? maxBlockStreak,
+    double? autoNextSeconds,
     double? monsterHpScale,
     double? monsterDamageScale,
     double? enrageAfterSeconds,
@@ -361,6 +374,8 @@ class Balance {
     maxDamageReduction: maxDamageReduction ?? this.maxDamageReduction,
     maxAttackSlow: maxAttackSlow ?? this.maxAttackSlow,
     maxBlocksPerStage: maxBlocksPerStage ?? this.maxBlocksPerStage,
+    maxBlockStreak: maxBlockStreak ?? this.maxBlockStreak,
+    autoNextSeconds: autoNextSeconds ?? this.autoNextSeconds,
     monsterHpScale: monsterHpScale ?? this.monsterHpScale,
     monsterDamageScale: monsterDamageScale ?? this.monsterDamageScale,
     enrageAfterSeconds: enrageAfterSeconds ?? this.enrageAfterSeconds,

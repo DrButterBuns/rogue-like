@@ -202,7 +202,7 @@ class MetaProgress {
     if (cards != null && json['families'] != 1) {
       cards = [...cards, ...DeckCatalog.familyStarters];
     }
-    // 0.31.0 (lanes): older saves get the lane commons.
+    // 0.32.0 (lanes): older saves get the lane commons.
     if (cards != null && json['lanes'] != 1) {
       cards = [...cards, ...DeckCatalog.laneStarters];
     }

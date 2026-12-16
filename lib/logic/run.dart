@@ -520,6 +520,10 @@ class Run {
   int _critGoldThisMonster = 0;
   int _shield = 0;
   double _shieldCounter = 0;
+
+  /// Hits blocked in a row since the last one that landed (0.31.0 guard
+  /// break, see [Balance.maxBlockStreak]).
+  int _blockStreak = 0;
   double _bounty = 0;
   int _cardsPlayed = 0;
 
@@ -536,7 +540,7 @@ class Run {
   final List<ActiveTrap> _traps = [];
   bool _quickUsed = false;
 
-  // ---- Lanes, Toss and Hold (0.31.0) ----
+  // ---- Lanes, Toss and Hold (0.32.0) ----
 
   double _burn = 0;
   double _burnTimer = DeckRules.burnTick;
@@ -696,7 +700,7 @@ class Run {
   /// speed (Deck engine), never under [EngineRules.minCardSeconds].
   double get cardCooldown {
     var base = DeckRules.playCooldown;
-    // The Hourglass (held) and Overclock set a shorter timer (0.31.0).
+    // The Hourglass (held) and Overclock set a shorter timer (0.32.0).
     for (final h in _holds) {
       if (h.cooldown > 0) base = min(base, h.cooldown);
     }
@@ -743,6 +747,13 @@ class Run {
   /// Seconds the monster stays frozen.
   double get frozenSeconds => _frozen;
   bool get isFrozen => _frozen > 0;
+
+  /// True when the next hit can be blocked (fewer than
+  /// [Balance.maxBlockStreak] blocks in a row).
+  bool get canBlock => _blockStreak < balance.maxBlockStreak;
+
+  /// Blocked hits in a row so far.
+  int get blockStreak => _blockStreak;
 
   /// Hits the hero's shield will still block (Guard cards).
   int get shieldLeft => _shield;
@@ -989,8 +1000,32 @@ class Run {
   final bool autoAdvance;
 
   /// True while the run waits on a cleared stage for [nextStage].
-  bool get awaitingNext => _cleared;
+  bool get awaitingNext => _cleared && !_autoNext;
   bool _cleared = false;
+
+  /// True for a moment after a kill that needs no Next stage button
+  /// (0.31.0): [tick] starts the next monster after
+  /// [Balance.autoNextSeconds].
+  bool get autoNextPending => _cleared && _autoNext;
+  bool _autoNext = false;
+  double _autoNextIn = 0;
+  bool _autoAdvanced = false;
+
+  /// True once after [tick] moved on to the next monster by itself (the
+  /// game shows it).
+  bool takeAutoAdvanced() {
+    final out = _autoAdvanced;
+    _autoAdvanced = false;
+    return out;
+  }
+
+  /// True if clearing [cleared] stops on the Next stage button (0.31.0):
+  /// after a boss (its pick follows), before a boss, and before a rest
+  /// stop. Other kills move straight on to the next monster.
+  bool needsNextButton(int cleared) =>
+      balance.isBossStage(cleared) ||
+      balance.isBossStage(cleared + 1) ||
+      balance.isSurpriseStage(cleared + 1);
 
   /// What [nextStage] will lead to: an upgrade pick (after a boss), or
   /// just the next monster.
@@ -1017,6 +1052,7 @@ class Run {
   bool nextStage() {
     if (!_cleared || _isOver) return false;
     _cleared = false;
+    _autoNext = false;
     _autoTimer = autoAttackSeconds;
     return _advance();
   }
@@ -1292,7 +1328,7 @@ class Run {
     );
   }
 
-  /// Rhythm and Flurry of Fists count taps (0.31.0).
+  /// Rhythm and Flurry of Fists count taps (0.32.0).
   void _tapRules() {
     for (final b in [..._buffs]) {
       final every = b.def.tapCooldownEvery;
@@ -1371,6 +1407,8 @@ class Run {
     }
     if (!autoAdvance) {
       _cleared = true;
+      _autoNext = !needsNextButton(_stage);
+      _autoNextIn = balance.autoNextSeconds;
       return (gold: gold, shopOpened: false);
     }
     return (gold: gold, shopOpened: _advance());
@@ -1387,7 +1425,7 @@ class Run {
     _startStage(isRest ? restStage + 1 : restStage);
     if (isRest) {
       _lastRest = _restAt(restStage);
-      // A Card Shop at every rest stop (0.31.0).
+      // A Card Shop at every rest stop (0.32.0).
       if (balance.restShop) _openPicks(1, PickReason.rest);
     }
     if (!balance.isBossStage(cleared)) return _shop != null;
@@ -1475,7 +1513,7 @@ class Run {
     }
   }
 
-  /// Adds [card] to this run's deck until the World ends (0.31.0). It is
+  /// Adds [card] to this run's deck until the World ends (0.32.0). It is
   /// shuffled into the draw pile, or fills an empty hand slot.
   void addRunCard(PlayCard card) {
     _runCards.add(card);
@@ -1551,7 +1589,7 @@ class Run {
   SurpriseReward _rollSurprise() {
     var kind = Surprise.values[_random.nextInt(Surprise.values.length)];
     // Challenge runs pay no run Shards: no Shard Cache there (0.23.0).
-    // Rest stops with a Card Shop give no stat upgrades (0.31.0).
+    // Rest stops with a Card Shop give no stat upgrades (0.32.0).
     bool skip(Surprise k) =>
         (finalStage != null && k == Surprise.shardCache) ||
         (balance.restShop && (k == Surprise.smith || k == Surprise.tinker));
@@ -1684,7 +1722,7 @@ class Run {
   }
 
   /// Removes [card] from the run deck instead of taking an offer
-  /// (0.31.0). False if there is no pick open or the card can't go.
+  /// (0.32.0). False if there is no pick open or the card can't go.
   bool removeAtShop(PlayCard card) {
     if (_shop == null || !removeRunCard(card)) return false;
     _pickDone();
@@ -1788,7 +1826,7 @@ class Run {
 
   void _tickAutoAttack(double dt) {
     if (balance.autoAttackSeconds <= 0) return;
-    // Ancient Treant: no auto attacks this fight (0.31.0).
+    // Ancient Treant: no auto attacks this fight (0.32.0).
     if (_pact) return;
     var time = dt;
     while (!_idle && !_isOver && _autoTimer <= time) {
@@ -1870,6 +1908,16 @@ class Run {
   /// The companion acts first (see [takeCompanionActions]). If its attack
   /// opens the shop, the monster's turn is skipped.
   MonsterAttack tick(double dt) {
+    if (!_isOver && autoNextPending) {
+      _autoNextIn -= dt;
+      if (_autoNextIn > 0) return MonsterAttack.none;
+      _autoNext = false;
+      _cleared = false;
+      _autoTimer = autoAttackSeconds;
+      _advance();
+      _autoAdvanced = true;
+      return MonsterAttack.none;
+    }
     if (_isOver || _idle) return MonsterAttack.none;
     _fightSeconds += dt;
     _monsterSeconds += dt;
@@ -1917,16 +1965,24 @@ class Run {
             counterDamage: counter,
           );
         }
-        if (blocks) {
+        if (blocks && canBlock) {
+          _blockStreak++;
           blocked++;
           continue;
         }
       }
+      // Immortal ignores guard break, and doesn't count toward it.
       if (invulnerable) {
         blocked++;
         continue;
       }
-      if (_shield > 0) {
+      if (!canBlock && (_shield > 0 || _blocksLeft > 0)) {
+        _enemyEvents.add(
+          const EnemyEvent(EnemyEventKind.countered, 'Guard break!'),
+        );
+      }
+      if (_shield > 0 && canBlock) {
+        _blockStreak++;
         _shield--;
         blocked++;
         final strike = _shieldCounter;
@@ -1950,7 +2006,8 @@ class Run {
         }
         continue;
       }
-      if (_blocksLeft > 0) {
+      if (_blocksLeft > 0 && canBlock) {
+        _blockStreak++;
         _blocksLeft--;
         blocked++;
         if (_stats.blockCounter > 0) {
@@ -2091,6 +2148,7 @@ class Run {
   /// The hero takes [amount] damage (already capped by the caller or
   /// not). True if a revive saved them.
   bool _hurtHero(int amount) {
+    if (amount > 0) _blockStreak = 0;
     final dmg = min(amount, _hp);
     _hp -= dmg;
     _damageTaken += dmg;
@@ -2391,6 +2449,13 @@ class Run {
       return true;
     }
     if (_shield <= 0) return false;
+    if (!canBlock) {
+      _enemyEvents.add(
+        const EnemyEvent(EnemyEventKind.countered, 'Guard break!'),
+      );
+      return false;
+    }
+    _blockStreak++;
     _shield--;
     if (_shield == 0) _shieldCounter = 0;
     _enemyEvents.add(const EnemyEvent(EnemyEventKind.countered, 'Blocked!'));
@@ -2455,7 +2520,7 @@ class Run {
         card.quick ||
         (card.lane == CardLane.fire && _buffs.any((b) => b.def.fireQuick));
     if (_freeCards > 0) {
-      // The Hourglass and Bottomless Bag: free cards (0.31.0).
+      // The Hourglass and Bottomless Bag: free cards (0.32.0).
       _freeCards--;
     } else if (quick && !_quickUsed) {
       // Quick cards don't start the timer, one per timer (0.30.0).
@@ -2485,7 +2550,7 @@ class Run {
     _lastPlayedBefore = last;
     _lastPlayed = card;
     var first = _resolveCard(target, i, boost: boost);
-    // Pack Leader: every card makes the companion act (0.31.0).
+    // Pack Leader: every card makes the companion act (0.32.0).
     if (!_isOver && !_idle && _buffs.any((b) => b.def.cardsCallCompanion)) {
       if (_partyActs) {
         _companionAct();
@@ -2578,7 +2643,7 @@ class Run {
     }
   }
 
-  /// Tosses the card in hand slot [i] (0.31.0): it goes to the bottom of
+  /// Tosses the card in hand slot [i] (0.32.0): it goes to the bottom of
   /// the deck, the next card is drawn, and its Toss effect happens. Once
   /// per card timer (any number with Juggler). False if it can't.
   bool toss(int i) {
@@ -2639,7 +2704,7 @@ class Run {
   }
 
   /// Rough worth of playing the card in hand slot [i] now, in hits of
-  /// Power (0.31.0). Auto-play and the pacing sim play the best card and
+  /// Power (0.32.0). Auto-play and the pacing sim play the best card and
   /// toss the worst. Negative = keep it in hand (While-in-hand cards).
   double cardScore(int i) {
     if (i < 0 || i >= _hand.length) return -1;
@@ -2701,7 +2766,7 @@ class Run {
   }
 
   /// Picks the hand slot an auto-playing hero plays next, or -1: the card
-  /// with the best [cardScore] (0.31.0; the rarest card before). Keeps
+  /// with the best [cardScore] (0.32.0; the rarest card before). Keeps
   /// While-in-hand cards and holds everything while Thorn Bloom is up.
   int autoPickCard() {
     // Auto-play holds its cards while Thorn Bloom's thorns are up.
@@ -2763,7 +2828,7 @@ class Run {
   CardPlay _resolveCard(PlayCard card, int slot, {double boost = 1}) {
     var power = cardPower(card) * boost;
     if (card.type == DeckType.attack) {
-      // Titan Strike in hand: Attacks are stronger (0.31.0).
+      // Titan Strike in hand: Attacks are stronger (0.32.0).
       power *= 1 + _holds.fold(0.0, (s, h) => s + h.attackBonus);
     }
     // Expose and Kindling: the next (matching) card is stronger.
@@ -2828,9 +2893,10 @@ class Run {
       _autoTimer = min(_autoTimer, autoAttackSeconds);
     }
     if (card.freezeSeconds > 0) _freeze(card.freezeSeconds * _timeScale(card));
-    // Lanes (0.31.0).
-    if (card.burnMult > 0)
+    // Lanes (0.32.0).
+    if (card.burnMult > 0) {
       _burn = min(DeckRules.maxBurn, _burn * card.burnMult);
+    }
     if (card.burnStacks > 0) _addBurn(card.burnStacks * power, card);
     if (card.chillDouble) _chillDouble = true;
     if (card.chillStacks > 0) _addChill(card.chillStacks);
@@ -2897,7 +2963,7 @@ class Run {
     for (var n = 0; n < card.autoShots && !_isOver && !_idle; n++) {
       _autoAttack();
     }
-    // Ember Crown: all the Burn at once (0.31.0).
+    // Ember Crown: all the Burn at once (0.32.0).
     if (card.detonate > 0 && _burn > 0 && !_isOver && !_idle) {
       final roll = _roll(this.power);
       if (roll.isCrit) {
@@ -2982,7 +3048,7 @@ class Run {
       if (b.seconds <= 0) {
         _buffs.remove(b);
         changed = true;
-        // Overclock: a pause after the rush (0.31.0).
+        // Overclock: a pause after the rush (0.32.0).
         if (b.def.lockout > 0) _cardWait = max(_cardWait, b.def.lockout);
       }
     }
@@ -3031,7 +3097,7 @@ class Run {
     return false;
   }
 
-  /// Burn ticks and fades, Chill fades (0.31.0). True if a Burn tick ended
+  /// Burn ticks and fades, Chill fades (0.32.0). True if a Burn tick ended
   /// the fight.
   bool _tickBurnChill(double dt) {
     if (_chill > 0 && !_chillNoFade) {

@@ -51,6 +51,8 @@ void main() {
         game.leaveShop();
       } else if (run.awaitingNext) {
         game.nextStage();
+      } else if (run.autoNextPending) {
+        game.update(1);
       } else {
         run.tap();
       }

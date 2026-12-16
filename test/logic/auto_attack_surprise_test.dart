@@ -271,6 +271,7 @@ void main() {
       // Before the rest stop at 30 the button says so, and opens no pick.
       while (!(run.awaitingNext && run.stage == 29)) {
         if (run.awaitingNext) run.nextStage();
+        if (run.autoNextPending) run.tick(1);
         run.tap();
       }
       expect(run.nextIsRestStop, isTrue);

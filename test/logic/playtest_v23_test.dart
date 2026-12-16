@@ -81,19 +81,25 @@ void main() {
 
   group('Next stage (0.23.0)', () {
     test('the run waits on a cleared stage until nextStage', () {
+      // 0.31.0: the button only shows before a boss or a rest stop.
       final run = runWith(
         const [],
-        balance: plain.copyWith(baseMonsterHp: 10),
+        balance: plain.copyWith(
+          baseMonsterHp: 10,
+          surpriseEvery: 2,
+          surpriseOffset: 0,
+        ),
         autoAdvance: false,
       );
       expect(run.tap().killed, isTrue);
       expect(run.awaitingNext, isTrue);
+      expect(run.nextIsRestStop, isTrue);
       expect(run.stage, 1);
       expect(run.tap(), TapResult.ignored);
       expect(run.tick(30).happened, isFalse);
       expect(run.hp, run.playerMaxHp);
       expect(run.nextStage(), isFalse);
-      expect(run.stage, 2);
+      expect(run.stage, 3);
       expect(run.tap().damage, greaterThan(0));
     });
 

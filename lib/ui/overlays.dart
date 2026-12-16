@@ -121,7 +121,7 @@ class RunOverOverlay extends StatelessWidget {
   }
 }
 
-/// The Card Shop (0.31.0; an upgrade pick since 0.27.0): take 1 of 3
+/// The Card Shop (0.32.0; an upgrade pick since 0.27.0): take 1 of 3
 /// cards into this run's deck, remove a card, or skip. Opens at rest
 /// stops, after every boss, at the start of a World and in the restart
 /// draft (several picks in a row).

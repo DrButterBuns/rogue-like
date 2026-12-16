@@ -3,7 +3,7 @@ import 'dart:math';
 import 'balance.dart';
 import 'deck.dart';
 
-/// One card offered at a Card Shop (0.31.0; a stat upgrade before).
+/// One card offered at a Card Shop (0.32.0; a stat upgrade before).
 class ShopOffer {
   ShopOffer(this.card);
 
@@ -22,11 +22,11 @@ enum PickReason {
   /// picks the bosses behind it would have given.
   draft,
 
-  /// A rest stop's Card Shop (0.31.0).
+  /// A rest stop's Card Shop (0.32.0).
   rest,
 }
 
-/// A Card Shop (0.31.0; a pick of stat upgrades since 0.27.0, a gold shop
+/// A Card Shop (0.32.0; a pick of stat upgrades since 0.27.0, a gold shop
 /// before): take 1 of [Balance.pickOffers] cards, free. The card joins
 /// this run's deck until the World ends. The player can also remove a
 /// card from the run deck or skip. Created by [Run] at rest stops, after

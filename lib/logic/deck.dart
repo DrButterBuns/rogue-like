@@ -192,7 +192,7 @@ enum CardTag {
   final String rule;
 }
 
-/// A card's build lane (0.31.0): cards in a lane set up and cash in the
+/// A card's build lane (0.32.0): cards in a lane set up and cash in the
 /// same thing. Shops lean toward the lanes already in the deck.
 enum CardLane {
   none(''),
@@ -206,7 +206,7 @@ enum CardLane {
   final String label;
 }
 
-/// What a card does just by sitting in the hand (0.31.0, mostly
+/// What a card does just by sitting in the hand (0.32.0, mostly
 /// Legendaries). Keeping it takes a hand slot; playing it ends it.
 class HoldDef {
   const HoldDef({
@@ -464,7 +464,7 @@ class PlayCard {
   /// the draw pile (the top card if there is none).
   final DeckType? tutor;
 
-  // ---- Lanes, Toss and Hold (0.31.0) ----
+  // ---- Lanes, Toss and Hold (0.32.0) ----
 
   final CardLane lane;
 
@@ -565,7 +565,7 @@ class DeckRules {
   /// Chance a boss kill drops a card you don't own yet.
   static const bossCardChance = 0.25;
 
-  // ---- 0.31.0 ----
+  // ---- 0.32.0 ----
 
   /// Damage of one Burn stack each second, times Power.
   static const burnPerStack = 0.2;
@@ -626,7 +626,7 @@ class CardPack {
   static const big = CardPack(
     id: 'big',
     name: 'Big Pack',
-    cost: 120,
+    cost: 160,
     cards: 4,
     weights: {
       DeckRarity.common: 35,
@@ -639,7 +639,7 @@ class CardPack {
   static const royal = CardPack(
     id: 'royal',
     name: 'Royal Pack',
-    cost: 300,
+    cost: 500,
     cards: 5,
     weights: {
       DeckRarity.uncommon: 40,
@@ -1506,7 +1506,7 @@ class DeckCatalog {
     echoLast: 0.8,
   );
 
-  // ---- Tap, Toss and engine cards (0.31.0) ----
+  // ---- Tap, Toss and engine cards (0.32.0) ----
 
   static const knuckleUp = PlayCard(
     id: 'knuckle_up',
@@ -1736,7 +1736,7 @@ class DeckCatalog {
     shuffleUp,
   ];
 
-  /// Lane commons (0.31.0). New saves own them, and older saves are given
+  /// Lane commons (0.32.0). New saves own them, and older saves are given
   /// them once.
   static const laneStarters = <PlayCard>[knuckleUp];
 

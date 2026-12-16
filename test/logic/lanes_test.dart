@@ -34,7 +34,7 @@ CardPlay play(Run r, PlayCard c) {
 }
 
 void main() {
-  group('rarity is rules, not stats (0.31.0)', () {
+  group('rarity is rules, not stats (0.32.0)', () {
     test('per play, a Legendary hits no harder than a strong common', () {
       // Raw damage per play stays in one band; rarer cards bend rules.
       for (final c in DeckCatalog.collectible) {

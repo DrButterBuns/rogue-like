@@ -171,7 +171,7 @@ SimRun simulateRun(
       _shop(run, tapper: player.tapsPerSecond > 0);
       continue;
     }
-    // Taps only do something with Tap cards (0.31.0).
+    // Taps only do something with Tap cards (0.32.0).
     if (player.tapsPerSecond > 0 && run.tapsDeal) {
       tapClock += player.tapsPerSecond * dt;
       while (tapClock >= 1 && !run.isOver && !run.inShop) {
@@ -231,7 +231,7 @@ void _playCards(Run run) {
   if (best >= 0) run.playCard(best);
 }
 
-/// Takes picks the way the model player does (0.31.0): the rarest card,
+/// Takes picks the way the model player does (0.32.0): the rarest card,
 /// favouring lanes already in the deck; no Tap cards unless it taps.
 void _shop(Run run, {bool tapper = false}) {
   while (run.inShop) {
@@ -351,8 +351,15 @@ class SimCareer {
   /// Damage split of the last endless run.
   List<({String label, double share})> lastSplit = const [];
 
+  /// Every endless run: where it started and ended, and the Shards it
+  /// paid (run payout after skills, and first-time boss drops).
+  final List<({int from, int to, int runShards, int bossShards, int day})>
+  endlessLog = [];
+
   void _playEndless() {
     endlessRuns++;
+    final from = meta.startStage;
+    var bossShards = 0;
     final r = simulateRun(
       Run(
         meta: meta.bonuses,
@@ -377,14 +384,20 @@ class SimCareer {
       final reward = meta.reachCheckpoint(b, random);
       if (reward != null) {
         shardsEarned += meta.shards - before;
+        bossShards += meta.shards - before;
         bossRewards++;
       }
     }
     _buildDeck();
-    shardsEarned += meta.finishRun(
-      stageReached: r.stage,
-      runShards: r.runShards,
-    );
+    final paid = meta.finishRun(stageReached: r.stage, runShards: r.runShards);
+    shardsEarned += paid;
+    endlessLog.add((
+      from: from,
+      to: r.stage,
+      runShards: paid,
+      bossShards: bossShards,
+      day: days,
+    ));
   }
 
   void _playChallenge(ChallengeDef c) {

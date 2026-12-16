@@ -13,7 +13,7 @@ import '../ui/style.dart';
 /// the timer runs for [DeckRules.playCooldown] seconds, the cards fill up
 /// from the bottom, and when it is done they glow and a tap plays one.
 ///
-/// Swiping a card down tosses it (0.31.0): it goes to the bottom of the
+/// Swiping a card down tosses it (0.32.0): it goes to the bottom of the
 /// deck and the next card comes in.
 class CardHand extends PositionComponent with TapCallbacks, DragCallbacks {
   CardHand({required this.runProvider, required this.onPlay, this.onToss})
