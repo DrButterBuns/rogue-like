@@ -202,6 +202,10 @@ class MetaProgress {
     if (cards != null && json['families'] != 1) {
       cards = [...cards, ...DeckCatalog.familyStarters];
     }
+    // 0.32.0 (lanes): older saves get the lane commons.
+    if (cards != null && json['lanes'] != 1) {
+      cards = [...cards, ...DeckCatalog.laneStarters];
+    }
     // 0.27.0 (100-stage Worlds): everyone starts over on stage 1, keeping
     // everything else. Heroes unlocked by the old best stage stay unlocked.
     final worlds = json['worlds'] == 1;
@@ -1002,6 +1006,7 @@ class MetaProgress {
     'party': [for (final c in _party) c.id],
     'engines': 1,
     'families': 1,
+    'lanes': 1,
     'eggs': 1,
     'bossesSinceEgg': bossesSinceEgg,
     'eggsHatched': eggsHatched,

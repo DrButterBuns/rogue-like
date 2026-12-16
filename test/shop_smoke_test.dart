@@ -1,4 +1,4 @@
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rogue_like/logic/shop.dart';
 import 'package:rogue_like/main.dart';
@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'smoke_helpers.dart';
 
 void main() {
-  testWidgets('a run opens with a free upgrade pick, then the fight starts', (
+  testWidgets('a run opens with a free Card Shop pick, then the fight starts', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -30,7 +30,12 @@ void main() {
     await tester.pump();
     await waitTapGuard(tester);
     expect(find.text('World 1 begins'), findsOneWidget);
-    expect(find.text('Take'), findsNWidgets(run.shop!.offers.length));
+    for (var i = 0; i < run.shop!.offers.length; i++) {
+      expect(find.byKey(Key('offer$i')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('removeCard')), findsOneWidget);
+    expect(find.byKey(const Key('skipPick')), findsOneWidget);
+    final picked = run.shop!.offers.first.card;
 
     // The run is paused while picking.
     final hp = run.hp;
@@ -39,10 +44,11 @@ void main() {
     expect(run.hp, hp);
     expect(run.attackTimer, attackTimer);
 
-    await tester.tap(find.text('Take').first);
+    await tester.tap(find.byKey(const Key('offer0')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(run.upgrades, hasLength(1));
+    expect(run.runCards, [picked]);
+    expect(run.deck, contains(picked));
     expect(run.inShop, isFalse);
     expect(find.text('World 1 begins'), findsNothing);
     await tester.pump(const Duration(seconds: 1));

@@ -8,7 +8,6 @@ import '../game/companion_view.dart';
 import '../game/tapper_game.dart';
 import '../logic/armor.dart';
 import '../logic/balance.dart';
-import '../logic/cards.dart';
 import '../logic/deck.dart';
 import '../logic/eggs.dart';
 import '../logic/challenges.dart';
@@ -122,13 +121,24 @@ class RunOverOverlay extends StatelessWidget {
   }
 }
 
-/// The upgrade pick (0.27.0, replaced the gold shop): take 1 of 3
-/// upgrades at the start of a World, after every boss, and in the restart
+/// The Card Shop (0.32.0; an upgrade pick since 0.27.0): take 1 of 3
+/// cards into this run's deck, remove a card, or skip. Opens at rest
+/// stops, after every boss, at the start of a World and in the restart
 /// draft (several picks in a row).
-class ShopOverlay extends StatelessWidget {
+class ShopOverlay extends StatefulWidget {
   const ShopOverlay({super.key, required this.game});
 
   final TapperGame game;
+
+  @override
+  State<ShopOverlay> createState() => _ShopOverlayState();
+}
+
+class _ShopOverlayState extends State<ShopOverlay> {
+  /// Showing the run deck to pick a card to remove.
+  bool _removing = false;
+
+  TapperGame get game => widget.game;
 
   @override
   Widget build(BuildContext context) {
@@ -148,28 +158,37 @@ class ShopOverlay extends StatelessWidget {
   }
 
   String _title(Run run, Shop shop) {
+    if (_removing) return 'Remove a card';
     if (game.challenge != null) {
-      return shop.reason == PickReason.boss ? 'Boss reward' : 'Pick an upgrade';
+      return shop.reason == PickReason.boss ? 'Boss reward' : 'Card Shop';
     }
     final world = run.balance.worldOf(run.stage) + 1;
     return switch (shop.reason) {
       PickReason.draft => 'Restart draft',
       PickReason.worldStart => 'World $world begins',
       PickReason.boss => 'Boss reward',
+      PickReason.rest => 'Card Shop',
     };
   }
 
   String _subtitle(Run run, Shop shop) {
     final word = game.challenge == null ? 'stage' : 'level';
     return switch (shop.reason) {
+      _ when _removing => '',
       PickReason.draft => 'Start on $word ${run.stage}',
-      PickReason.worldStart when run.worldsCleared > 0 => 'Upgrades reset',
+      PickReason.worldStart when run.worldsCleared > 0 => 'Run cards reset',
       _ => '',
     };
   }
 
+  void _done(VoidCallback act) {
+    setState(() => _removing = false);
+    act();
+  }
+
   Widget _pickPage(Run run, Shop shop) {
     final many = shop.picksTotal > 1;
+    final sub = _subtitle(run, shop);
     return GameBackground(
       child: SafeArea(
         child: Align(
@@ -192,7 +211,7 @@ class ShopOverlay extends StatelessWidget {
                       shadows: kOutline,
                     ),
                   ),
-                  if (many)
+                  if (many && !_removing)
                     Text(
                       'Pick ${shop.pickNumber} of ${shop.picksTotal}',
                       textAlign: TextAlign.center,
@@ -203,8 +222,7 @@ class ShopOverlay extends StatelessWidget {
                         color: Color(0xFFFFD54F),
                       ),
                     ),
-                  if (_subtitle(run, shop) case final sub
-                      when sub.isNotEmpty) ...[
+                  if (sub.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
                       sub,
@@ -213,39 +231,10 @@ class ShopOverlay extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 16),
-                  for (final (i, offer) in shop.offers.indexed)
-                    _OfferTile(
-                      offer: offer,
-                      fits:
-                          offer.card.boostType != null &&
-                          run.deckTypes.contains(offer.card.boostType),
-                      onPick: () => game.pickUpgrade(i),
-                    ),
-                  _CardPowerRow(run: run),
-                  if (many) ...[
-                    const SizedBox(height: 8),
-                    ChunkyButton(
-                      key: const Key('autoPick'),
-                      label: 'Auto-pick',
-                      icon: Icons.auto_awesome_rounded,
-                      color: ChunkyColor.blue,
-                      onPressed: game.autoPick,
-                      height: 50,
-                      fontSize: 18,
-                    ),
-                  ],
-                  if (run.upgrades.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    Text(
-                      [
-                        for (final g in groupCards(run.upgrades))
-                          g.count > 1
-                              ? '${g.card.name} x${g.count}'
-                              : g.card.name,
-                      ].join(', '),
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                  ],
+                  if (_removing)
+                    ..._removeGrid(run)
+                  else
+                    ..._offerRow(run, shop),
                 ],
               ),
             ),
@@ -254,45 +243,110 @@ class ShopOverlay extends StatelessWidget {
       ),
     );
   }
-}
 
-/// The power each card type in the deck has from upgrades so far, so the
-/// shop shows what buying does for the deck.
-class _CardPowerRow extends StatelessWidget {
-  const _CardPowerRow({required this.run});
+  List<Widget> _offerRow(Run run, Shop shop) => [
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, offer) in shop.offers.indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              children: [
+                DeckCardTile(
+                  key: Key('offer$i'),
+                  card: offer.card,
+                  onTap: () => _done(() => game.pickUpgrade(i)),
+                ),
+                if (shop.fitsDeck(offer.card))
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Icon(
+                      Icons.star_rounded,
+                      key: Key('fitsDeck'),
+                      color: Color(0xFFFFE766),
+                      size: 22,
+                      shadows: kOutline,
+                      semanticLabel: 'Fits your deck',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+    const SizedBox(height: 18),
+    Row(
+      children: [
+        Expanded(
+          child: ChunkyButton(
+            key: const Key('removeCard'),
+            label: 'Remove',
+            icon: Icons.delete_outline_rounded,
+            color: ChunkyColor.blue,
+            onPressed: () => setState(() => _removing = true),
+            height: 50,
+            fontSize: 18,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ChunkyButton(
+            key: const Key('skipPick'),
+            label: 'Skip',
+            color: ChunkyColor.blue,
+            onPressed: () => _done(game.skipPick),
+            height: 50,
+            fontSize: 18,
+          ),
+        ),
+      ],
+    ),
+    if (shop.picksTotal > 1) ...[
+      const SizedBox(height: 8),
+      ChunkyButton(
+        key: const Key('autoPick'),
+        label: 'Auto-pick',
+        icon: Icons.auto_awesome_rounded,
+        color: ChunkyColor.blue,
+        onPressed: game.autoPick,
+        height: 50,
+        fontSize: 18,
+      ),
+    ],
+  ];
 
-  final Run run;
-
-  @override
-  Widget build(BuildContext context) {
-    final types = [
-      for (final t in DeckType.values)
-        if (run.deckTypes.contains(t) && run.powerOf(t) > 0) t,
+  List<Widget> _removeGrid(Run run) {
+    final cards = [
+      for (final c in run.deck)
+        if (!c.isHeroCard) c,
     ];
-    if (types.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 6,
-        runSpacing: 6,
+    return [
+      GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 8,
+        childAspectRatio: DeckCardTile.aspect,
         children: [
-          for (final t in types)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: Color(t.color),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Palette.ink, width: 2),
-              ),
-              child: Text(
-                '${t.label} +${(run.powerOf(t) * 100).round()}%',
-                style: displayStyle(13, outline: 1.2, drop: 1),
-              ),
+          for (final c in cards)
+            DeckCardTile(
+              card: c,
+              onTap: () => _done(() => game.removeAtShop(c)),
             ),
         ],
       ),
-    );
+      const SizedBox(height: 14),
+      ChunkyButton(
+        label: 'Back',
+        color: ChunkyColor.blue,
+        onPressed: () => setState(() => _removing = false),
+        height: 50,
+        fontSize: 18,
+      ),
+    ];
   }
 }
 
@@ -1404,118 +1458,6 @@ class _ArmorTile extends StatelessWidget {
                   ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _OfferTile extends StatelessWidget {
-  const _OfferTile({
-    required this.offer,
-    required this.fits,
-    required this.onPick,
-  });
-
-  final ShopOffer offer;
-
-  /// The upgrade boosts a card type in the deck.
-  final bool fits;
-  final VoidCallback onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final card = offer.card;
-    final type = card.boostType;
-    final color = type == null ? const Color(0xFF90A4AE) : Color(type.color);
-    return Opacity(
-      opacity: 1,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: cardDecoration(color: Colors.white),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // A coloured header in the color of the card type it boosts.
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color.lerp(color, Colors.white, 0.3)!, color],
-                ),
-                border: const Border(
-                  bottom: BorderSide(color: Palette.ink, width: 2.5),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      card.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: displayStyle(19, outline: 1.6, drop: 2),
-                    ),
-                  ),
-                  // Boosts a card type in the deck.
-                  if (fits)
-                    const Icon(
-                      Icons.star_rounded,
-                      key: Key('fitsDeck'),
-                      color: Color(0xFFFFE766),
-                      size: 24,
-                      shadows: kOutline,
-                      semanticLabel: 'Fits your deck',
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 10, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          card.description,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF26315F),
-                          ),
-                        ),
-                        if (card.boostText case final boost?)
-                          Text(
-                            boost,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: Color.lerp(color, Palette.ink, 0.35),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 96,
-                    child: ChunkyButton(
-                      label: 'Take',
-                      onPressed: onPick,
-                      height: 44,
-                      fontSize: 16,
-                      radius: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

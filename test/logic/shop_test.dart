@@ -68,8 +68,8 @@ void main() {
     });
   });
 
-  group('upgrade picks', () {
-    test('a fresh run opens with the World-start pick', () {
+  group('Card Shops (0.32.0)', () {
+    test('a fresh run opens with the World-start pick of cards', () {
       final run = Run(balance: simple, random: Random(1), draft: true);
       expect(run.inShop, isTrue);
       expect(run.shop!.reason, PickReason.worldStart);
@@ -82,14 +82,55 @@ void main() {
       expect(Run(balance: simple).inShop, isFalse);
     });
 
-    test('taking a pick is free, gives the upgrade and starts the fight', () {
-      final run = Run(balance: simple, random: Random(1), draft: true);
+    test('offers never repeat a card already in the deck', () {
+      for (var seed = 0; seed < 50; seed++) {
+        final run = Run(
+          balance: simple,
+          deck: DeckCatalog.starterDeck,
+          random: Random(seed),
+          draft: true,
+        );
+        for (final o in run.shop!.offers) {
+          expect(DeckCatalog.starterDeck, isNot(contains(o.card)));
+        }
+      }
+    });
+
+    test('taking a pick is free, adds the card to the run deck and starts '
+        'the fight', () {
+      final run = Run(
+        balance: simple,
+        deck: DeckCatalog.starterDeck,
+        random: Random(1),
+        draft: true,
+      );
       final card = run.shop!.offers[1].card;
       expect(run.buy(1), isTrue);
-      expect(run.upgrades, [card]);
+      expect(run.runCards, [card]);
+      expect(run.deck, contains(card));
+      expect(run.deck, hasLength(DeckCatalog.starterDeck.length + 1));
+      expect(run.upgrades, isEmpty);
       expect(run.inShop, isFalse);
       expect(run.dust, 0);
       expect(run.buy(0), isFalse);
+    });
+
+    test('remove takes a card out instead; skip takes nothing', () {
+      final run = Run(
+        balance: simple,
+        deck: DeckCatalog.starterDeck,
+        random: Random(1),
+        firstStage: 3,
+        draft: true,
+      );
+      final gone = DeckCatalog.starterDeck.first;
+      expect(run.removeAtShop(gone), isTrue);
+      expect(run.deck, isNot(contains(gone)));
+      expect(run.removedCards, [gone]);
+      expect(run.inShop, isTrue);
+      expect(run.skipPick(), isTrue);
+      expect(run.inShop, isFalse);
+      expect(run.deck, hasLength(DeckCatalog.starterDeck.length - 1));
     });
 
     test('the restart draft has 1 pick per boss behind, plus the start '
@@ -109,7 +150,7 @@ void main() {
       expect(run.shop!.pickNumber, 2);
       run.buy(0);
       expect(run.inShop, isFalse);
-      expect(run.upgrades, hasLength(2));
+      expect(run.runCards, hasLength(2));
     });
 
     test('leaving forfeits the picks still owed', () {
@@ -122,33 +163,62 @@ void main() {
       run.leaveShop();
       expect(run.inShop, isFalse);
       expect(run.picksLeft, 0);
-      expect(run.upgrades, isEmpty);
+      expect(run.runCards, isEmpty);
     });
 
-    test('every boss opens one pick', () {
-      final run = Run(balance: simple, random: Random(1));
-      run.tap(); // stage 1
-      expect(run.inShop, isFalse);
-      run.tap(); // stage 2: boss
+    test('every boss opens one pick, one offer Rare or better', () {
+      for (var seed = 0; seed < 30; seed++) {
+        final run = Run(balance: simple, random: Random(seed));
+        run.tap(); // stage 1
+        expect(run.inShop, isFalse);
+        run.tap(); // stage 2: boss
+        expect(run.inShop, isTrue);
+        expect(run.shop!.reason, PickReason.boss);
+        expect(run.shop!.picksTotal, 1);
+        expect(
+          run.shop!.offers.first.card.rarity.index,
+          greaterThanOrEqualTo(DeckRarity.rare.index),
+        );
+      }
+    });
+
+    test('rest stops open a Card Shop when the balance says so', () {
+      final run = Run(
+        balance: simple.copyWith(
+          surpriseEvery: 20,
+          surpriseOffset: 2,
+          bossEvery: 20,
+          worldLength: 100,
+          restShop: true,
+        ),
+        random: Random(1),
+      );
+      run.tap(); // stage 1; stage 2 is the rest stop
       expect(run.inShop, isTrue);
-      expect(run.shop!.reason, PickReason.boss);
-      expect(run.shop!.picksTotal, 1);
+      expect(run.shop!.reason, PickReason.rest);
+      expect(run.stage, 3);
+      expect(Balance.standard.restShop, isTrue);
     });
 
-    test('a new World clears the upgrades and opens its start pick', () {
-      final run = Run(balance: simple, random: Random(1));
+    test('a new World clears the run cards and opens its start pick', () {
+      final run = Run(
+        balance: simple,
+        deck: DeckCatalog.starterDeck,
+        random: Random(1),
+      );
       run.tap();
       run.tap();
       run.buy(0);
       run.tap();
-      expect(run.upgrades, hasLength(1));
+      expect(run.runCards, hasLength(1));
       // Stage 4: the World boss, an Elite with 20% more HP.
       expect(run.isElite, isTrue);
       while (run.stage == 4) {
         run.tap();
       }
       expect(run.worldsCleared, 1);
-      expect(run.upgrades, isEmpty);
+      expect(run.runCards, isEmpty);
+      expect(run.deck.toSet(), DeckCatalog.starterDeck.toSet());
       expect(run.shop!.reason, PickReason.worldStart);
       expect(run.stage, 5);
     });
@@ -174,23 +244,22 @@ void main() {
   });
 
   group('fits the deck', () {
-    test('upgrades for card types in the deck come up more often', () {
-      var attack = 0, spell = 0;
+    test('cards in lanes the deck uses come up more often', () {
+      var fire = 0, frost = 0;
       for (var seed = 0; seed < 200; seed++) {
         final run = Run(
           balance: simple,
-          deck: const [DeckCatalog.quickJab, DeckCatalog.heavyBlow],
+          deck: const [DeckCatalog.spark, DeckCatalog.ember],
           random: Random(seed),
           draft: true,
         );
-        expect(run.shop!.deckTypes, {DeckType.attack});
+        expect(run.shop!.deckLanes, {CardLane.fire});
         for (final o in run.shop!.offers) {
-          if (o.card.boostType == DeckType.attack) attack++;
-          if (o.card.boostType == DeckType.spell) spell++;
+          if (o.card.lane == CardLane.fire) fire++;
+          if (o.card.lane == CardLane.frost) frost++;
         }
       }
-      // 3 attack and 3 spell upgrades exist; attack ones weigh 3x.
-      expect(attack, greaterThan(spell * 2));
+      expect(fire, greaterThan(frost * 1.5));
     });
   });
 }

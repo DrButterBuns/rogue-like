@@ -14,8 +14,8 @@
 /// - plays a deck card as soon as the charge meter holds its cost, leftmost
 ///   first, but keeps Guard cards for when it is hurt (under 70% HP)
 ///   unless the whole hand is Guard cards;
-/// - in the shop, buys upgrades for its deck's card types first, then any
-///   others, while gold lasts; never rerolls;
+/// - at Card Shops, takes the rarest card, favouring lanes in its deck
+///   (no Tap cards unless it taps); taps only with Tap cards;
 /// - builds its deck from the rarest cards it owns, and buys a Card Pack
 ///   when nothing else is worth saving for (or a Big Pack once rich);
 /// - between runs, saves for the cheapest next skill node or companion
@@ -163,12 +163,22 @@ SimRun simulateRun(
   double dt = 0.05,
 }) {
   var shops = 0;
+  var tapClock = 0.0;
   run.autoPlayCards = player.autoPlayCards;
   while (!run.isOver && run.fightSeconds < player.maxFightSeconds) {
     if (run.inShop) {
       shops++;
-      _shop(run);
+      _shop(run, tapper: player.tapsPerSecond > 0);
       continue;
+    }
+    // Taps only do something with Tap cards (0.32.0).
+    if (player.tapsPerSecond > 0 && run.tapsDeal) {
+      tapClock += player.tapsPerSecond * dt;
+      while (tapClock >= 1 && !run.isOver && !run.inShop) {
+        tapClock -= 1;
+        run.tap();
+      }
+      if (run.isOver || run.inShop) continue;
     }
     // An attentive player (tapsPerSecond > 0) pops a bubble about a
     // second after it shows, and taps Ember Breath's weak spot once it
@@ -211,26 +221,21 @@ SimRun simulateRun(
 }
 
 /// Plays deck cards the way the model player does: when the timer
-/// allows, the rarest card in hand (Guard only when hurt), the same pick
-/// as auto-play ([Run.autoPickCard]).
+/// allows, tosses a dead card and plays the best one, the same picks as
+/// auto-play ([Run.autoTossCard], [Run.autoPickCard]).
 void _playCards(Run run) {
+  if (!run.cardReady) return;
+  final toss = run.autoTossCard();
+  if (toss >= 0) run.toss(toss);
   final best = run.autoPickCard();
   if (best >= 0) run.playCard(best);
 }
 
-/// Takes picks the way the model player does (0.27.0): the first offer
-/// that fits the deck, else the first, until no pick is owed.
-void _shop(Run run) {
+/// Takes picks the way the model player does (0.32.0): the rarest card,
+/// favouring lanes already in the deck; no Tap cards unless it taps.
+void _shop(Run run, {bool tapper = false}) {
   while (run.inShop) {
-    final shop = run.shop!;
-    var pick = 0;
-    for (var i = 0; i < shop.offers.length; i++) {
-      if (shop.fitsDeck(shop.offers[i].card)) {
-        pick = i;
-        break;
-      }
-    }
-    run.buy(pick);
+    run.buy(run.shop!.autoPick(tapper: tapper));
   }
 }
 

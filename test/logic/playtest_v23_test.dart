@@ -53,7 +53,7 @@ void main() {
       run.tick(2.01);
       run.readyCard();
       run.playCard(slotOf(run, DeckCatalog.blizzard));
-      expect(run.frozenSeconds, closeTo(0.75, 1e-9));
+      expect(run.frozenSeconds, closeTo(1.5, 1e-9));
     });
 
     test('a new monster can be frozen fully again', () {
@@ -66,7 +66,7 @@ void main() {
       expect(run.stage, 2);
       run.readyCard();
       run.playCard(slotOf(run, DeckCatalog.blizzard));
-      expect(run.frozenSeconds, closeTo(1.5, 1e-9));
+      expect(run.frozenSeconds, closeTo(3, 1e-9));
     });
 
     test('shields do not stack', () {

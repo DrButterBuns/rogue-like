@@ -116,6 +116,7 @@ class TapperGame extends FlameGame {
   late final CardHand _cardHand = CardHand(
     runProvider: () => _run,
     onPlay: playCard,
+    onToss: tossCard,
   );
 
   @override
@@ -578,21 +579,29 @@ class TapperGame extends FlameGame {
     }
   }
 
-  /// Takes the first offer that fits the deck (else the first) for every
-  /// pick still owed (the draft's Auto-pick button).
+  /// Takes the model player's pick (the rarest card, favouring the deck's
+  /// lanes) for every pick still owed (the draft's Auto-pick button).
   void autoPick() {
     final run = _run;
     if (run == null) return;
     while (run.inShop) {
-      final shop = run.shop!;
-      var pick = 0;
-      for (var i = 0; i < shop.offers.length; i++) {
-        if (shop.fitsDeck(shop.offers[i].card)) {
-          pick = i;
-          break;
-        }
-      }
-      pickUpgrade(pick);
+      pickUpgrade(run.shop!.autoPick());
+    }
+  }
+
+  /// Removes [card] from the run deck at the open Card Shop.
+  void removeAtShop(PlayCard card) => _afterPick(_run?.removeAtShop(card));
+
+  /// Takes nothing at the open Card Shop.
+  void skipPick() => _afterPick(_run?.skipPick());
+
+  void _afterPick(bool? done) {
+    final run = _run;
+    if (run == null || done != true) return;
+    shopChanged.value++;
+    if (!run.inShop) {
+      overlays.remove(shopOverlay);
+      _monster.showEnemy(run.enemy);
     }
   }
 
@@ -894,7 +903,38 @@ class TapperGame extends FlameGame {
 
   /// Tapping the monster does nothing since 0.30.0: cards, bubbles and
   /// the build do the fighting.
-  void _onMonsterTapped(Vector2 at) {}
+  /// Taps hurt the monster only with Tap cards (0.32.0; never in 0.30).
+  void _onMonsterTapped(Vector2 at) {
+    final run = _run;
+    if (run == null || run.isOver || run.inShop || !run.tapsDeal) return;
+    final result = run.tap();
+    if (result.damage <= 0 && !result.killed) return;
+    add(
+      DamageNumber(
+        damage: result.damage,
+        isCrit: result.isCrit,
+        isEcho: result.isEcho,
+        position: at,
+        drift: ((_tapCount++ * 37) % 80) - 40.0,
+      ),
+    );
+    for (final play in run.takeAutoPlays()) {
+      _showCardPlay(run, play);
+    }
+    if (result.killed) {
+      _showKill(run, gold: result.gold, shopOpened: result.shopOpened);
+    } else {
+      _monster.hit(isCrit: result.isCrit);
+    }
+  }
+
+  int _tapCount = 0;
+
+  /// Tosses the card in hand slot [slot] (swiped down).
+  void tossCard(int slot) {
+    if (isPaused) return;
+    _run?.toss(slot);
+  }
 
   @override
   void update(double dt) {

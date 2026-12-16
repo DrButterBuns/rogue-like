@@ -238,7 +238,8 @@ class Hud extends PositionComponent {
     }
 
     // Banked Shards, top left, with a drawn gem (0.27.0: was gold). In
-    // Challenge Road (no run Shards) the pill shows the upgrades instead.
+    // Challenge Road (no run Shards) the pill shows the deck size instead
+    // (0.32.0: Card Shops add cards; it showed upgrades before).
     final coin = Offset(28, safeTop - 34);
     final pill = RRect.fromRectAndRadius(
       Rect.fromLTWH(coin.dx - 15, coin.dy - 17, 96, 34),
@@ -269,9 +270,7 @@ class Hud extends PositionComponent {
     canvas.drawPath(gem, Paint()..color = const Color(0xFF7FE3FF));
     _goldText.render(
       canvas,
-      run.finalStage == null
-          ? shardText(run.dust)
-          : '${run.upgrades.length} up',
+      run.finalStage == null ? shardText(run.dust) : '${run.deck.length} cards',
       Vector2(coin.dx + 18, coin.dy),
       anchor: Anchor.centerLeft,
     );
