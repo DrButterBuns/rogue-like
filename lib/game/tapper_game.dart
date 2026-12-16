@@ -456,6 +456,10 @@ class TapperGame extends FlameGame {
     if (run.awaitingNext) {
       _monster.defeat();
       if (!run.isOver) overlays.add(stageClearOverlay);
+    } else if (run.autoNextPending) {
+      // 0.31.0: no button between normal monsters, the next one comes in
+      // a moment (see update).
+      _monster.defeat();
     } else if (shopOpened) {
       overlays.add(shopOverlay);
     } else {
@@ -903,6 +907,7 @@ class TapperGame extends FlameGame {
       return;
     }
     final attack = run.tick(dt);
+    if (run.takeAutoAdvanced()) _monster.showEnemy(run.enemy);
     for (final play in run.takeAutoPlays()) {
       _showCardPlay(run, play);
     }

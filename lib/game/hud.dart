@@ -280,7 +280,9 @@ class Hud extends PositionComponent {
     final left = (w - barW) / 2;
 
     // Monster HP bar (hidden on a cleared stage, under Next stage).
-    if (!run.awaitingNext) _monsterBars(canvas, run, left, barW);
+    if (!run.awaitingNext && !run.autoNextPending) {
+      _monsterBars(canvas, run, left, barW);
+    }
 
     // Hero HP bar, near the bottom.
     final heroY = heroBarY(game.size.y);
