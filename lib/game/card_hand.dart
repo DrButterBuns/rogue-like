@@ -12,14 +12,24 @@ import '../ui/style.dart';
 /// card timer above it. Cards cost nothing (0.24.0): after one is played
 /// the timer runs for [DeckRules.playCooldown] seconds, the cards fill up
 /// from the bottom, and when it is done they glow and a tap plays one.
-class CardHand extends PositionComponent with TapCallbacks {
-  CardHand({required this.runProvider, required this.onPlay})
+///
+/// Swiping a card down tosses it (0.31.0): it goes to the bottom of the
+/// deck and the next card comes in.
+class CardHand extends PositionComponent with TapCallbacks, DragCallbacks {
+  CardHand({required this.runProvider, required this.onPlay, this.onToss})
     : super(priority: 6);
 
   final Run? Function() runProvider;
 
   /// Called with the hand slot the player tapped, when it can be played.
   final void Function(int slot) onPlay;
+
+  /// Called with the hand slot the player swiped down, when it can be
+  /// tossed.
+  final void Function(int slot)? onToss;
+
+  /// Most hand slots (Bottomless Bag adds one to [DeckRules.handSize]).
+  static const maxSlots = DeckRules.handSize + 1;
 
   /// Height of the status line, the card timer bar and the gap under it.
   static const topHeight = 16.0 + 8 + 8;
@@ -30,8 +40,12 @@ class CardHand extends PositionComponent with TapCallbacks {
   double _time = 0;
 
   /// Seconds of slide-in left for each slot (a new card was drawn).
-  final List<double> _drawAnim = List.filled(DeckRules.handSize, 0);
-  final List<PlayCard?> _shown = List.filled(DeckRules.handSize, null);
+  final List<double> _drawAnim = List.filled(maxSlots, 0);
+  final List<PlayCard?> _shown = List.filled(maxSlots, null);
+
+  /// The slot being dragged and how far down (toss).
+  int _dragSlot = -1;
+  double _dragY = 0;
 
   static final _statusText = TextPaint(
     style: const TextStyle(
@@ -46,19 +60,48 @@ class CardHand extends PositionComponent with TapCallbacks {
   /// Text layouts, cached by card and width.
   final Map<String, TextPainter> _layouts = {};
 
-  /// Four cards across since 0.27.0 (was three).
-  static const slots = DeckRules.handSize;
+  /// Four cards across since 0.27.0 (was three); five while Bottomless
+  /// Bag is held.
+  int get slots => max(1, runProvider()?.hand.length ?? DeckRules.handSize);
 
   double get _cardWidth => (size.x - gap * (slots - 1)) / slots;
 
+  int _slotAt(Vector2 p) =>
+      (p.x / (_cardWidth + gap)).floor().clamp(0, slots - 1);
+
   @override
-  void onTapDown(TapDownEvent event) {
+  void onTapUp(TapUpEvent event) {
     final run = runProvider();
     if (run == null) return;
     final p = event.localPosition;
     if (p.y < topHeight - 4) return;
-    final slot = (p.x / (_cardWidth + gap)).floor().clamp(0, slots - 1);
+    final slot = _slotAt(p);
     if (run.canPlay(slot)) onPlay(slot);
+  }
+
+  @override
+  void onDragStart(DragStartEvent event) {
+    super.onDragStart(event);
+    final p = event.localPosition;
+    _dragSlot = p.y < topHeight - 4 ? -1 : _slotAt(p);
+    _dragY = 0;
+  }
+
+  @override
+  void onDragUpdate(DragUpdateEvent event) {
+    if (_dragSlot >= 0) _dragY = max(0, _dragY + event.localDelta.y);
+  }
+
+  @override
+  void onDragEnd(DragEndEvent event) {
+    super.onDragEnd(event);
+    final run = runProvider();
+    final slot = _dragSlot;
+    _dragSlot = -1;
+    final far = _dragY > 30;
+    _dragY = 0;
+    if (run == null || slot < 0 || !far || !run.canToss) return;
+    onToss?.call(slot);
   }
 
   @override
@@ -90,7 +133,8 @@ class CardHand extends PositionComponent with TapCallbacks {
       if (card == null) continue;
       final slide = _drawAnim[i] / 0.25;
       final ready = run.canPlay(i);
-      final lift = ready ? -4.0 - 2 * sin(_time * 6) : 0.0;
+      var lift = ready ? -4.0 - 2 * sin(_time * 6) : 0.0;
+      if (i == _dragSlot) lift += min(_dragY, 60);
       final rect = Rect.fromLTWH(
         i * (w + gap),
         topHeight + lift + 50 * slide,
@@ -108,7 +152,6 @@ class CardHand extends PositionComponent with TapCallbacks {
       if (run.isFrozen) 'Frozen ${run.frozenSeconds.ceil()}s',
       if (run.shieldLeft > 0) 'Shield x${run.shieldLeft}',
       for (final s in run.summons) '${s.def.name} ${s.seconds.ceil()}s',
-      if (run.burns.isNotEmpty) 'Burning',
       if (run.bounty > 0) 'Bounty',
       if (run.hasteSeconds > 0) 'Haste ${run.hasteSeconds.ceil()}s',
       if (run.bubblePowerSeconds > 0) 'Power ${run.bubblePowerSeconds.ceil()}s',
@@ -117,6 +160,11 @@ class CardHand extends PositionComponent with TapCallbacks {
       if (run.markBonus > 0) 'Marked',
       if (run.doomed) 'Death Mark',
       for (final t in run.traps) t.card.name,
+      if (run.burn > 0) 'Burn ${run.burn.ceil()}',
+      if (run.chill > 0) 'Chill ${run.chill}',
+      if (run.echoesLeft > 0) 'Echo x${run.echoesLeft}',
+      if (run.freeCards > 0) 'Free x${run.freeCards}',
+      if (run.tapCharges > 0) 'Fists ${run.tapCharges}',
     ];
     if (parts.isNotEmpty) {
       _statusText.render(
@@ -174,6 +222,13 @@ class CardHand extends PositionComponent with TapCallbacks {
       canvas.drawRRect(
         r.inflate(5 + 1.5 * sin(_time * 6)),
         Paint()..color = const Color(0xFFFFE766).withValues(alpha: 0.55),
+      );
+    }
+    // While-in-hand cards glow purple: they work just by being held.
+    if (card.hold != null) {
+      canvas.drawRRect(
+        r.inflate(3.5),
+        Paint()..color = const Color(0xFFE040FB).withValues(alpha: 0.7),
       );
     }
     canvas.drawRRect(

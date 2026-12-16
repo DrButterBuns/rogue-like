@@ -267,7 +267,7 @@ void main() {
       expect(run.stage, 21);
       run.buy(0);
       expect(run.inShop, isFalse);
-      expect(run.upgrades, hasLength(1));
+      expect(run.runCards, hasLength(1));
       // Before the rest stop at 30 the button says so, and opens no pick.
       while (!(run.awaitingNext && run.stage == 29)) {
         if (run.awaitingNext) run.nextStage();

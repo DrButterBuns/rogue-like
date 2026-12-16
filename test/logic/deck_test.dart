@@ -95,7 +95,7 @@ void main() {
     test('cards cost nothing: one can be played every 3 seconds', () {
       final run = Run(
         balance: plain,
-        deck: const [DeckCatalog.heavyBlow, DeckCatalog.quickJab],
+        deck: const [DeckCatalog.heavyBlow, DeckCatalog.twinDaggers],
         random: Random(1),
       );
       // Ready from the first second of the run.
@@ -165,17 +165,20 @@ void main() {
       expect(run.buffs.single.seconds, closeTo(4 * 1.45, 1e-9));
     });
 
-    test('burns tick on the monster and stop when it dies', () {
+    test('Burn stacks tick on the monster, fade, and stop when it dies', () {
       final run = runWith(const [DeckCatalog.ember]);
       run.playCard(0);
+      expect(run.burn, closeTo(3, 1e-9));
       final hp = run.monsterHp;
       run.tick(2.0);
       final hits = run.takeCardHits();
       expect(hits, hasLength(4));
       expect(hits.every((h) => h.isBurn), isTrue);
-      expect(run.monsterHp, hp - 4 * 2);
-      run.tick(10);
-      expect(run.burns, isEmpty);
+      expect(run.monsterHp, lessThan(hp));
+      // It fades: 20% a second.
+      expect(run.burn, lessThan(3 * 0.8 * 0.8 + 0.01));
+      run.tick(20);
+      expect(run.burn, 0);
 
       // A kill clears the burn.
       final weak = runWith(const [
@@ -186,7 +189,7 @@ void main() {
         weak.tap();
       }
       expect(weak.stage, 2);
-      expect(weak.burns, isEmpty);
+      expect(weak.burn, 0);
     });
 
     test('summons fight on their own for a while', () {
@@ -271,7 +274,7 @@ void main() {
       final meta = MetaProgress();
       expect(meta.deck, DeckCatalog.starterDeck);
       expect(meta.deckReady, isTrue);
-      expect(meta.collection, hasLength(17));
+      expect(meta.collection, hasLength(18));
       expect(meta.deckForRun, hasLength(DeckRules.deckSize));
     });
 

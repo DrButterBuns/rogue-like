@@ -40,7 +40,7 @@ int slotOf(Run r, PlayCard c) => r.hand.indexOf(c);
 void main() {
   group('Bubbles', () {
     test('haste makes the card timer run twice as fast', () {
-      final r = run([DeckCatalog.heavyBlow, DeckCatalog.quickJab]);
+      final r = run([DeckCatalog.heavyBlow, DeckCatalog.twinDaggers]);
       r.playCard(0);
       expect(r.cardWait, DeckRules.playCooldown);
       r.showBubble(BubbleKind.haste);
@@ -96,7 +96,7 @@ void main() {
       expect(r.cardReady, isTrue);
       expect(r.prime, 1);
       final dmg = r.playCard(slotOf(r, DeckCatalog.spark))!.damage;
-      expect(dmg, 400);
+      expect(dmg, 300);
       expect(r.prime, 0);
       expect(r.cardReady, isFalse);
     });

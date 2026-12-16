@@ -6,11 +6,12 @@ import 'dart:math';
 /// tested on any machine with `flutter test`.
 class Balance {
   const Balance({
-    this.baseMonsterHp = 30,
-    this.hpGrowthPerStage = 1.042,
+    this.baseMonsterHp = 22,
+    this.hpGrowthPerStage = 1.041,
     this.bossEvery = 20,
     this.surpriseEvery = 20,
     this.surpriseOffset = 10,
+    this.restShop = false,
     this.worldLength = 100,
     this.laterHpGrowthPerStage = 1.0187,
     this.worldHpStep = 2.0,
@@ -149,6 +150,11 @@ class Balance {
   final int surpriseEvery;
   final int surpriseOffset;
 
+  /// Rest stops open a Card Shop (0.31.0): pick a card for this run's
+  /// deck. On in [standard] and [road]; off by default so plain test
+  /// balances walk through rest stops.
+  final bool restShop;
+
   /// Seconds between the hero's own attacks (on top of tapping). 0 turns
   /// auto attacks off (some tests do).
   final double autoAttackSeconds;
@@ -241,11 +247,12 @@ class Balance {
   /// Blocks per stage from cards and skills never go above this.
   final int maxBlocksPerStage;
 
-  static const standard = Balance();
+  static const standard = Balance(restShop: true);
 
   /// Challenge Road's rules (0.27.0): the old endless curve, no Worlds,
   /// a boss every 10 levels and rest stops on 5, 15 and 25.
   static const road = Balance(
+    restShop: true,
     hpGrowthPerStage: 1.21,
     monsterDamageGrowthPerStage: 1.08,
     bossEvery: 10,
@@ -268,6 +275,7 @@ class Balance {
     int? bossEvery,
     int? surpriseEvery,
     int? surpriseOffset,
+    bool? restShop,
     int? worldLength,
     double? laterHpGrowthPerStage,
     double? worldHpStep,
@@ -316,6 +324,7 @@ class Balance {
     bossEvery: bossEvery ?? this.bossEvery,
     surpriseEvery: surpriseEvery ?? this.surpriseEvery,
     surpriseOffset: surpriseOffset ?? this.surpriseOffset,
+    restShop: restShop ?? this.restShop,
     worldLength: worldLength ?? this.worldLength,
     laterHpGrowthPerStage: laterHpGrowthPerStage ?? this.laterHpGrowthPerStage,
     worldHpStep: worldHpStep ?? this.worldHpStep,

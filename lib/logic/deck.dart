@@ -68,9 +68,62 @@ class BuffDef {
     this.invulnerable = false,
     this.healPerHit = 0,
     this.healPerSecond = 0,
+    this.tapShare = 0,
+    this.tapCooldownEvery = 0,
+    this.tapRecastEvery = 0,
+    this.tapRecastPower = 0,
+    this.cooldown = 0,
+    this.lockout = 0,
+    this.chillNoFade = false,
+    this.frozenVuln = 0,
+    this.fireQuick = false,
+    this.burnHeal = 0,
+    this.cardsCrit = false,
+    this.cardsCallCompanion = false,
+    this.tossTwice = false,
   });
 
   final double seconds;
+
+  // ---- v0.31 rules ----
+
+  /// Taps deal this times Power while it lasts (Tap cards).
+  final double tapShare;
+
+  /// Every this many taps, the card timer drops 1 second (Rhythm).
+  final int tapCooldownEvery;
+
+  /// Every this many taps, the last card plays again at
+  /// [tapRecastPower] (Flurry of Fists).
+  final int tapRecastEvery;
+  final double tapRecastPower;
+
+  /// The card timer is this many seconds while it lasts (Overclock).
+  final double cooldown;
+
+  /// When it ends, no card can be played for this long (Overclock).
+  final double lockout;
+
+  /// Chill doesn't fade (Permafrost).
+  final bool chillNoFade;
+
+  /// A frozen monster takes this much more damage (0.5 = +50%).
+  final double frozenVuln;
+
+  /// Fire cards are Quick (Phoenix Heart).
+  final bool fireQuick;
+
+  /// Share of max HP healed every second while the monster burns.
+  final double burnHeal;
+
+  /// Every card hit crits (Assassinate).
+  final bool cardsCrit;
+
+  /// Every card played makes the companion act (Pack Leader).
+  final bool cardsCallCompanion;
+
+  /// Toss effects happen twice and tossing has no limit (Juggler).
+  final bool tossTwice;
 
   /// Stats added while it lasts (any upgrade stat: damage, crit, thorns,
   /// echo, gold, slow...).
@@ -101,7 +154,11 @@ class SummonDef {
     required this.seconds,
     this.hit = 0,
     this.heal = 0,
+    this.burn = 0,
   });
+
+  /// Burn stacks each action adds (Dragon Whelp).
+  final double burn;
 
   final String name;
 
@@ -133,6 +190,47 @@ enum CardTag {
 
   /// One line on what the family does (card details).
   final String rule;
+}
+
+/// A card's build lane (0.31.0): cards in a lane set up and cash in the
+/// same thing. Shops lean toward the lanes already in the deck.
+enum CardLane {
+  none(''),
+  fire('Fire'),
+  frost('Frost'),
+  beast('Beast'),
+  tap('Tap'),
+  toss('Toss');
+
+  const CardLane(this.label);
+  final String label;
+}
+
+/// What a card does just by sitting in the hand (0.31.0, mostly
+/// Legendaries). Keeping it takes a hand slot; playing it ends it.
+class HoldDef {
+  const HoldDef({
+    this.burnNoFade = false,
+    this.extraHand = 0,
+    this.cooldown = 0,
+    this.tapShare = 0,
+    this.attackBonus = 0,
+  });
+
+  /// Burn on the monster doesn't fade (Ember Crown).
+  final bool burnNoFade;
+
+  /// Extra hand slots (Bottomless Bag).
+  final int extraHand;
+
+  /// The card timer is this many seconds (The Hourglass).
+  final double cooldown;
+
+  /// Taps deal this times Power (Thousand Fists).
+  final double tapShare;
+
+  /// Attack cards are this much stronger (Titan Strike, 0.5 = +50%).
+  final double attackBonus;
 }
 
 /// What a Trap card does when the monster next attacks (or, with
@@ -214,6 +312,29 @@ class PlayCard {
     this.redraw = false,
     this.echoLast = 0,
     this.tutor,
+    this.lane = CardLane.none,
+    this.burnStacks = 0,
+    this.burnMult = 0,
+    this.perBurn = 0,
+    this.detonate = 0,
+    this.wildfire = false,
+    this.chillStacks = 0,
+    this.chillPerHit = 0,
+    this.perChill = 0,
+    this.consumeChill = false,
+    this.critIfChilled = false,
+    this.chillDouble = false,
+    this.tossBurn = 0,
+    this.tossChill = 0,
+    this.tossPrime = 0,
+    this.tossHeal = 0,
+    this.hold,
+    this.freeCards = 0,
+    this.echoNext = 0,
+    this.summonsAct = 0,
+    this.pact = false,
+    this.tapCharges = 0,
+    this.tapChargePower = 0,
   });
 
   final String id;
@@ -343,6 +464,76 @@ class PlayCard {
   /// the draw pile (the top card if there is none).
   final DeckType? tutor;
 
+  // ---- Lanes, Toss and Hold (0.31.0) ----
+
+  final CardLane lane;
+
+  /// Burn stacks added (times the card's power). Each stack deals
+  /// [DeckRules.burnPerStack] x Power a second and fades over time.
+  final double burnStacks;
+
+  /// The monster's Burn is multiplied by this (2 = doubled).
+  final double burnMult;
+
+  /// Each hit deals this much more per Burn stack (0.5 = +0.5x each).
+  final double perBurn;
+
+  /// Deals this times Power per Burn stack at once, then clears the Burn.
+  final double detonate;
+
+  /// When this monster dies, its Burn moves to the next one.
+  final bool wildfire;
+
+  /// Chill stacks added. Each slows the monster's attacks; at
+  /// [DeckRules.chillToFreeze] it freezes.
+  final int chillStacks;
+
+  /// Chill added by each hit.
+  final int chillPerHit;
+
+  /// Each hit deals this much more per Chill stack (1 = +1x each).
+  final double perChill;
+
+  /// Clears the Chill after hitting.
+  final bool consumeChill;
+
+  /// Hits always crit on a Chilled or frozen monster.
+  final bool critIfChilled;
+
+  /// Chill added to this monster counts double until it dies (Ice Age).
+  final bool chillDouble;
+
+  /// Toss: what happens when the card is swiped away instead of played.
+  final double tossBurn;
+  final int tossChill;
+  final double tossPrime;
+  final double tossHeal;
+
+  bool get hasToss =>
+      tossBurn > 0 || tossChill > 0 || tossPrime > 0 || tossHeal > 0;
+
+  /// While in hand: what the card does just by being held.
+  final HoldDef? hold;
+
+  /// The next this many cards don't start the card timer.
+  final int freeCards;
+
+  /// The next this many cards also play a copy at
+  /// [DeckRules.echoNextPower] (Echo Chamber).
+  final int echoNext;
+
+  /// Summons out now act this many extra times at once (Pack Howl).
+  final int summonsAct;
+
+  /// For this fight summons don't leave, but auto attacks stop
+  /// (Ancient Treant).
+  final bool pact;
+
+  /// The next this many taps deal [tapChargePower] x Power each
+  /// (Thousand Fists).
+  final int tapCharges;
+  final double tapChargePower;
+
   /// Most power a Charge card can reach (1 + rate x max seconds).
   double get chargeMax => 1 + chargeRate * chargeMaxSeconds;
 
@@ -373,6 +564,32 @@ class DeckRules {
 
   /// Chance a boss kill drops a card you don't own yet.
   static const bossCardChance = 0.25;
+
+  // ---- 0.31.0 ----
+
+  /// Damage of one Burn stack each second, times Power.
+  static const burnPerStack = 0.2;
+
+  /// Share of the Burn that fades each second.
+  static const burnFade = 0.2;
+
+  /// Most Burn a monster can carry.
+  static const maxBurn = 60.0;
+
+  /// Each Chill stack makes the monster attack this much slower.
+  static const chillSlow = 0.08;
+
+  /// Chill that freezes the monster (and resets to 0).
+  static const chillToFreeze = 5;
+
+  /// How long a Chill freeze lasts (before repeat-freeze halving).
+  static const chillFreezeSeconds = 2.0;
+
+  /// One Chill stack fades every this many seconds.
+  static const chillFadeSeconds = 3.0;
+
+  /// Power of the copies Echo Chamber plays.
+  static const echoNextPower = 0.5;
 }
 
 /// Shard-bought packs of random cards. Copies already owned turn into
@@ -468,11 +685,12 @@ class DeckCatalog {
 
   static const quickJab = PlayCard(
     id: 'quick_jab',
-    name: 'Quick Jab',
+    name: 'Jab',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    text: '2.5x damage.',
-    damage: 2.5,
+    quick: true,
+    text: 'Quick. 1.5x damage.',
+    damage: 1.5,
   );
   static const heavyBlow = PlayCard(
     id: 'heavy_blow',
@@ -487,8 +705,8 @@ class DeckCatalog {
     name: 'Twin Daggers',
     type: DeckType.attack,
     rarity: DeckRarity.common,
-    text: '2 hits of 1.3x.',
-    damage: 1.3,
+    text: '2 hits of 1.5x.',
+    damage: 1.5,
     hits: 2,
   );
   static const openingStrike = PlayCard(
@@ -523,8 +741,11 @@ class DeckCatalog {
     name: 'Shatter',
     type: DeckType.attack,
     rarity: DeckRarity.uncommon,
-    text: '3x damage. Breaks shells and shields, stops boss specials.',
-    damage: 3,
+    lane: CardLane.frost,
+    text: '2x damage, +1x per Chill, then clear Chill. Breaks shells.',
+    damage: 2,
+    perChill: 1,
+    consumeChill: true,
     breaks: true,
   );
   static const flurry = PlayCard(
@@ -532,34 +753,40 @@ class DeckCatalog {
     name: 'Flurry',
     type: DeckType.attack,
     rarity: DeckRarity.rare,
-    text: '4 hits of 0.9x.',
-    damage: 0.9,
+    lane: CardLane.frost,
+    text: '4 hits of 0.75x. Each hit adds 1 Chill.',
+    damage: 0.75,
     hits: 4,
+    chillPerHit: 1,
   );
   static const meteor = PlayCard(
     id: 'meteor',
     name: 'Meteor',
     type: DeckType.attack,
     rarity: DeckRarity.rare,
-    text: '4x damage.',
-    damage: 4,
+    lane: CardLane.fire,
+    text: '2x damage, +0.4x per Burn on the monster.',
+    damage: 2,
+    perBurn: 0.4,
   );
   static const assassinate = PlayCard(
     id: 'assassinate',
     name: 'Assassinate',
     type: DeckType.attack,
     rarity: DeckRarity.epic,
-    text: '2.5x damage. Always crits.',
-    damage: 2.5,
+    text: '2x damage. 8s: every card hit crits.',
+    damage: 2,
     alwaysCrit: true,
+    buff: BuffDef(seconds: 8, cardsCrit: true),
   );
   static const titanStrike = PlayCard(
     id: 'titan_strike',
     name: 'Titan Strike',
     type: DeckType.attack,
     rarity: DeckRarity.legendary,
-    text: '5x damage. Stuns: its next attack starts over.',
-    damage: 5,
+    text: 'While in hand: Attacks +50%. Play: 3x damage and stun.',
+    hold: HoldDef(attackBonus: 0.5),
+    damage: 3,
     stuns: true,
   );
 
@@ -570,94 +797,102 @@ class DeckCatalog {
     name: 'Spark',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    text: '2x damage, then burn 0.3x a second for 4s.',
-    damage: 2,
-    burn: 0.3,
-    burnSeconds: 4,
+    lane: CardLane.fire,
+    text: '1.5x damage and 2 Burn.',
+    damage: 1.5,
+    burnStacks: 2,
   );
   static const ember = PlayCard(
     id: 'ember',
     name: 'Ember',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    text: 'Burn: 0.45x damage a second for 5s.',
-    burn: 0.45,
-    burnSeconds: 5,
+    lane: CardLane.fire,
+    quick: true,
+    text: 'Quick. Add 3 Burn.',
+    burnStacks: 3,
   );
   static const frostBite = PlayCard(
     id: 'frost_bite',
     name: 'Frost Bite',
     type: DeckType.spell,
     rarity: DeckRarity.common,
-    text: '1.5x damage. Monsters attack 25% slower for 4s.',
-    damage: 1.5,
-    buff: BuffDef(
-      seconds: 4,
-      bonus: CardDef(id: 'frost_bite', attackSlow: 0.25),
-    ),
+    lane: CardLane.frost,
+    text: '1x damage and 2 Chill. Toss: 2 Chill.',
+    damage: 1,
+    chillStacks: 2,
+    tossChill: 2,
   );
   static const frostNova = PlayCard(
     id: 'frost_nova',
     name: 'Frost Nova',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    text: 'Freeze the monster for 2s. Stops boss specials.',
+    lane: CardLane.frost,
+    text: 'Freeze for 2s. Stops boss specials.',
     freezeSeconds: 2,
   );
   static const poisonCloud = PlayCard(
     id: 'poison_cloud',
-    name: 'Poison Cloud',
+    name: 'Fan the Flames',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    text: 'Burn: 0.4x damage a second for 8s.',
-    burn: 0.4,
-    burnSeconds: 8,
+    lane: CardLane.fire,
+    text: 'Double the Burn on the monster, then add 1.',
+    burnMult: 2,
+    burnStacks: 1,
   );
   static const chainLightning = PlayCard(
     id: 'chain_lightning',
     name: 'Chain Lightning',
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
-    text: '3 bolts of 1x.',
-    damage: 1,
+    lane: CardLane.frost,
+    text: '3 bolts of 0.9x. Always crit on Chilled or frozen.',
+    damage: 0.9,
     hits: 3,
+    critIfChilled: true,
   );
   static const fireball = PlayCard(
     id: 'fireball',
-    name: 'Fireball',
+    name: 'Wildfire',
     type: DeckType.spell,
     rarity: DeckRarity.rare,
-    text: '2.5x damage, then burn 0.3x a second for 4s.',
-    damage: 2.5,
-    burn: 0.3,
-    burnSeconds: 4,
+    lane: CardLane.fire,
+    text: '1.5x damage and 3 Burn. When it dies, its Burn spreads on.',
+    damage: 1.5,
+    burnStacks: 3,
+    wildfire: true,
   );
   static const timeWarp = PlayCard(
     id: 'time_warp',
-    name: 'Time Warp',
+    name: 'Permafrost',
     type: DeckType.spell,
     rarity: DeckRarity.rare,
-    text: 'Monsters attack 40% slower for 4s.',
-    buff: BuffDef(seconds: 4, bonus: CardDef(id: 'time_warp', attackSlow: 0.4)),
+    lane: CardLane.frost,
+    text: '2 Chill. 10s: Chill stays, frozen monsters take +50%.',
+    chillStacks: 2,
+    buff: BuffDef(seconds: 10, chillNoFade: true, frozenVuln: 0.5),
   );
   static const blizzard = PlayCard(
     id: 'blizzard',
-    name: 'Blizzard',
+    name: 'Ice Age',
     type: DeckType.spell,
     rarity: DeckRarity.epic,
-    text: 'Freeze for 1.5s and burn 0.5x a second for 6s.',
-    freezeSeconds: 1.5,
-    burn: 0.5,
-    burnSeconds: 6,
+    lane: CardLane.frost,
+    text: 'Freeze for 3s. Chill counts double on this monster.',
+    freezeSeconds: 3,
+    chillDouble: true,
   );
   static const inferno = PlayCard(
     id: 'inferno',
-    name: 'Inferno',
+    name: 'Ember Crown',
     type: DeckType.spell,
     rarity: DeckRarity.legendary,
-    text: 'Burn: 0.75x damage a second for 6s.',
-    burn: 0.75,
-    burnSeconds: 6,
+    lane: CardLane.fire,
+    text: 'While in hand: Burn never fades. Play: 1.2x per Burn, then clear.',
+    hold: HoldDef(burnNoFade: true),
+    detonate: 1.2,
   );
 
   // ---- Guard: heal and block. ----
@@ -667,8 +902,9 @@ class DeckCatalog {
     name: 'Bandage',
     type: DeckType.guard,
     rarity: DeckRarity.common,
-    text: 'Heal 6% HP.',
+    text: 'Heal 6% HP. Toss: heal 2%.',
     heal: 0.06,
+    tossHeal: 0.02,
   );
   static const shieldUp = PlayCard(
     id: 'shield_up',
@@ -822,11 +1058,13 @@ class DeckCatalog {
   );
   static const frenzy = PlayCard(
     id: 'frenzy',
-    name: 'Frenzy',
+    name: 'Juggler',
     type: DeckType.buff,
     rarity: DeckRarity.rare,
-    text: '3s: damage x2, auto attacks twice as fast.',
-    buff: BuffDef(seconds: 3, damageMult: 2, autoSpeedMult: 2),
+    lane: CardLane.toss,
+    quick: true,
+    text: 'Quick. 12s: toss freely, and Toss effects happen twice.',
+    buff: BuffDef(seconds: 12, tossTwice: true),
   );
   static const staticCharge = PlayCard(
     id: 'static_charge',
@@ -852,28 +1090,23 @@ class DeckCatalog {
   );
   static const avatar = PlayCard(
     id: 'avatar',
-    name: 'Avatar',
+    name: 'Phoenix Heart',
     type: DeckType.buff,
     rarity: DeckRarity.epic,
-    text: '4s: damage x1.5 and +20% crit chance.',
-    buff: BuffDef(
-      seconds: 4,
-      damageMult: 1.5,
-      bonus: CardDef(id: 'avatar', critChanceBonus: 0.2),
-    ),
+    lane: CardLane.fire,
+    text: '3 Burn. 10s: Fire cards are Quick, Burn heals you.',
+    burnStacks: 3,
+    buff: BuffDef(seconds: 10, fireQuick: true, burnHeal: 0.01),
   );
   static const ascension = PlayCard(
     id: 'ascension',
-    name: 'Ascension',
+    name: 'The Hourglass',
     type: DeckType.buff,
     rarity: DeckRarity.legendary,
-    text: '4s: damage x2, autos twice as fast, crits heal 2%.',
-    buff: BuffDef(
-      seconds: 4,
-      damageMult: 2,
-      autoSpeedMult: 2,
-      bonus: CardDef(id: 'ascension', critHeal: 0.02),
-    ),
+    text: 'While in hand: card timer 2s. Play: freeze 3s, next 3 cards free.',
+    hold: HoldDef(cooldown: 2),
+    freezeSeconds: 3,
+    freeCards: 3,
   );
 
   // ---- Summon: helpers that fight for a while. ----
@@ -883,6 +1116,7 @@ class DeckCatalog {
     name: 'Wolf Pup',
     type: DeckType.summon,
     rarity: DeckRarity.common,
+    lane: CardLane.beast,
     text: 'A wolf bites for 0.6x every second for 4s.',
     summon: SummonDef(name: 'Wolf', hit: 0.6, every: 1, seconds: 4),
   );
@@ -891,6 +1125,7 @@ class DeckCatalog {
     name: 'Skeleton',
     type: DeckType.summon,
     rarity: DeckRarity.common,
+    lane: CardLane.beast,
     text: 'A skeleton hits for 0.8x every 2s for 7s.',
     summon: SummonDef(name: 'Skeleton', hit: 0.8, every: 2, seconds: 7),
   );
@@ -899,6 +1134,7 @@ class DeckCatalog {
     name: 'Whistle',
     type: DeckType.summon,
     rarity: DeckRarity.common,
+    lane: CardLane.beast,
     text: 'Your companion acts now. None? A spirit bites for 2x.',
     companionActions: 1,
     spiritBite: 2,
@@ -908,6 +1144,7 @@ class DeckCatalog {
     name: 'Archers',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
+    lane: CardLane.beast,
     text: 'Archers shoot 0.4x every 0.5s for 4s.',
     summon: SummonDef(name: 'Archers', hit: 0.4, every: 0.5, seconds: 4),
   );
@@ -916,56 +1153,58 @@ class DeckCatalog {
     name: 'Healing Sprite',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
+    lane: CardLane.beast,
     text: 'A sprite heals 2% HP every 2s for 6s.',
     summon: SummonDef(name: 'Sprite', heal: 0.02, every: 2, seconds: 6),
   );
   static const beastCall = PlayCard(
     id: 'beast_call',
-    name: 'Beast Call',
+    name: 'Pack Howl',
     type: DeckType.summon,
     rarity: DeckRarity.uncommon,
-    text: 'Your companion acts twice now. None? A spirit bites for 3x.',
-    companionActions: 2,
-    spiritBite: 3,
+    lane: CardLane.beast,
+    text: 'Summons act twice now. Your companion acts. None? 2x bite.',
+    summonsAct: 2,
+    companionActions: 1,
+    spiritBite: 2,
   );
   static const golem = PlayCard(
     id: 'golem',
     name: 'Golem',
     type: DeckType.summon,
     rarity: DeckRarity.rare,
+    lane: CardLane.beast,
     text: 'Blocks the next hit, and smashes for 1.2x every 1.5s for 4.5s.',
     blocks: 1,
     summon: SummonDef(name: 'Golem', hit: 1.2, every: 1.5, seconds: 4.5),
   );
   static const swarm = PlayCard(
     id: 'swarm',
-    name: 'Swarm',
+    name: 'Pack Leader',
     type: DeckType.summon,
     rarity: DeckRarity.rare,
-    text: 'Bees sting for 0.3x every 0.25s for 3s.',
-    summon: SummonDef(name: 'Bees', hit: 0.3, every: 0.25, seconds: 3),
+    lane: CardLane.beast,
+    text: '10s: every card you play makes your companion act.',
+    buff: BuffDef(seconds: 10, cardsCallCompanion: true),
   );
   static const dragonWhelp = PlayCard(
     id: 'dragon_whelp',
     name: 'Dragon Whelp',
     type: DeckType.summon,
     rarity: DeckRarity.epic,
-    text: 'A whelp breathes 1.5x fire every second for 3s.',
-    summon: SummonDef(name: 'Whelp', hit: 1.5, every: 1, seconds: 3),
+    lane: CardLane.beast,
+    text: 'A whelp breathes 0.8x every second for 5s, adding 1 Burn.',
+    summon: SummonDef(name: 'Whelp', hit: 0.8, every: 1, seconds: 5, burn: 1),
   );
   static const ancientTreant = PlayCard(
     id: 'ancient_treant',
     name: 'Ancient Treant',
     type: DeckType.summon,
     rarity: DeckRarity.legendary,
-    text: 'Slams for 1.5x and heals 1% HP every second for 3s.',
-    summon: SummonDef(
-      name: 'Treant',
-      hit: 1.5,
-      heal: 0.01,
-      every: 1,
-      seconds: 3,
-    ),
+    lane: CardLane.beast,
+    text: 'A treant slams 1.2x a second. This fight: summons stay, no autos.',
+    summon: SummonDef(name: 'Treant', hit: 1.2, every: 1, seconds: 4),
+    pact: true,
   );
 
   // ---- Greed (was Gold): bank Shards during the run (0.27.0: gold left
@@ -1162,10 +1401,10 @@ class DeckCatalog {
     type: DeckType.spell,
     rarity: DeckRarity.uncommon,
     tag: CardTag.charge,
-    text: 'Burn 0.3x a second for 5s. +30% a second held, up to x4.',
-    burn: 0.3,
-    burnSeconds: 5,
-    chargeRate: 0.3,
+    lane: CardLane.fire,
+    text: '2 Burn. +40% a second held, up to x5.',
+    burnStacks: 2,
+    chargeRate: 0.4,
     chargeMaxSeconds: 10,
   );
   static const windUp = PlayCard(
@@ -1232,6 +1471,7 @@ class DeckCatalog {
     name: 'Ambush',
     type: DeckType.summon,
     rarity: DeckRarity.rare,
+    lane: CardLane.beast,
     tag: CardTag.trap,
     text: 'Its next attack is blocked: companions act twice, 2 auto attacks.',
     trap: TrapDef(blocks: true, companionActions: 2, autoShots: 2),
@@ -1264,6 +1504,107 @@ class DeckCatalog {
     tag: CardTag.hand,
     text: 'Play your last card again at 80%.',
     echoLast: 0.8,
+  );
+
+  // ---- Tap, Toss and engine cards (0.31.0) ----
+
+  static const knuckleUp = PlayCard(
+    id: 'knuckle_up',
+    name: 'Knuckle Up',
+    type: DeckType.buff,
+    rarity: DeckRarity.common,
+    lane: CardLane.tap,
+    quick: true,
+    text: 'Quick. 8s: taps deal 0.12x damage.',
+    buff: BuffDef(seconds: 8, tapShare: 0.12),
+  );
+  static const spareParts = PlayCard(
+    id: 'spare_parts',
+    name: 'Spare Parts',
+    type: DeckType.buff,
+    rarity: DeckRarity.uncommon,
+    lane: CardLane.toss,
+    quick: true,
+    text: 'Quick. Next card +30%. Toss: next card +50%.',
+    prime: 0.3,
+    tossPrime: 0.5,
+  );
+  static const rhythm = PlayCard(
+    id: 'rhythm',
+    name: 'Rhythm',
+    type: DeckType.buff,
+    rarity: DeckRarity.uncommon,
+    lane: CardLane.tap,
+    text: '10s: taps deal 0.08x, and every 15 taps the card timer drops 1s.',
+    buff: BuffDef(seconds: 10, tapShare: 0.08, tapCooldownEvery: 15),
+  );
+  static const flurryOfFists = PlayCard(
+    id: 'flurry_of_fists',
+    name: 'Flurry of Fists',
+    type: DeckType.buff,
+    rarity: DeckRarity.rare,
+    lane: CardLane.tap,
+    text: '8s: taps deal 0.08x; every 10th tap replays your last card at 40%.',
+    buff: BuffDef(
+      seconds: 8,
+      tapShare: 0.08,
+      tapRecastEvery: 10,
+      tapRecastPower: 0.4,
+    ),
+  );
+  static const echoChamber = PlayCard(
+    id: 'echo_chamber',
+    name: 'Echo Chamber',
+    type: DeckType.buff,
+    rarity: DeckRarity.epic,
+    quick: true,
+    text: 'Quick. Your next 3 cards also play a copy at 50%.',
+    echoNext: 3,
+  );
+  static const overclock = PlayCard(
+    id: 'overclock',
+    name: 'Overclock',
+    type: DeckType.buff,
+    rarity: DeckRarity.epic,
+    quick: true,
+    text: 'Quick. 8s: card timer 1.5s. Then no cards for 3s.',
+    buff: BuffDef(seconds: 8, cooldown: 1.5, lockout: 3),
+  );
+  static const glassFist = PlayCard(
+    id: 'glass_fist',
+    name: 'Glass Fist',
+    type: DeckType.buff,
+    rarity: DeckRarity.epic,
+    lane: CardLane.tap,
+    quick: true,
+    text: 'Quick. 10s: taps deal 0.3x, but you take 30% more damage.',
+    buff: BuffDef(
+      seconds: 10,
+      tapShare: 0.3,
+      bonus: CardDef(id: 'glass_fist', damageTakenBonus: 0.3),
+    ),
+  );
+  static const thousandFists = PlayCard(
+    id: 'thousand_fists',
+    name: 'Thousand Fists',
+    type: DeckType.buff,
+    rarity: DeckRarity.legendary,
+    lane: CardLane.tap,
+    text: 'While in hand: taps deal 0.1x. Play: next 40 taps deal 0.5x.',
+    hold: HoldDef(tapShare: 0.1),
+    tapCharges: 40,
+    tapChargePower: 0.5,
+  );
+  static const bottomlessBag = PlayCard(
+    id: 'bottomless_bag',
+    name: 'Bottomless Bag',
+    type: DeckType.buff,
+    rarity: DeckRarity.legendary,
+    lane: CardLane.toss,
+    text: 'While in hand: hold 5 cards. Play: new hand, next 3 cards free.',
+    hold: HoldDef(extraHand: 1),
+    redraw: true,
+    freeCards: 3,
   );
 
   static const heroCards = [shieldBash, volley, rampage, wildCall];
@@ -1348,6 +1689,15 @@ class DeckCatalog {
     shuffleUp,
     callToArms,
     encore,
+    knuckleUp,
+    spareParts,
+    rhythm,
+    flurryOfFists,
+    echoChamber,
+    overclock,
+    glassFist,
+    thousandFists,
+    bottomlessBag,
   ];
 
   static const all = <PlayCard>[...collectible, ...heroCards];
@@ -1373,6 +1723,7 @@ class DeckCatalog {
     frostBite,
     focus,
     ...familyStarters,
+    ...laneStarters,
   ];
 
   /// One common of each card family (0.30.0). New saves own them, and
@@ -1384,6 +1735,10 @@ class DeckCatalog {
     bearTrap,
     shuffleUp,
   ];
+
+  /// Lane commons (0.31.0). New saves own them, and older saves are given
+  /// them once.
+  static const laneStarters = <PlayCard>[knuckleUp];
 
   /// Saves from before 0.22 also get the five ability cards they used to
   /// buy in the run shop.

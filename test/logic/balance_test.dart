@@ -5,7 +5,7 @@ void main() {
   const b = Balance.standard;
 
   test('stage 1 monster has the base HP', () {
-    expect(b.monsterHpForStage(1), 30);
+    expect(b.monsterHpForStage(1), 22);
   });
 
   test('normal monster HP grows every stage', () {
